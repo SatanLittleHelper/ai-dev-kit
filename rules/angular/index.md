@@ -1,6 +1,6 @@
 # Angular Personal Conventions
 
-**REQUIRED SUB-SKILL:** Invoke `angular-best-practices` first — it covers generic modern Angular (signals, RxJS, performance, testing). This directory is a personal layer on top of it: DI, inputs/outputs, forms, and async-data conventions this developer applies to every Angular project.
+**REQUIRED SUB-SKILL:** Invoke `angular-best-practices:angular-best-practices` first — it covers generic modern Angular (signals, RxJS, performance, testing). This directory is a personal layer on top of it: DI, inputs/outputs, forms, and async-data conventions this developer applies to every Angular project.
 
 Baseline testing (an agent asked to build a component with an input, output, reactive form, and HTTP-loaded data — no rule loaded) already defaults to `inject()`, signal-based `input()`/`output()`, and `NonNullableFormBuilder` on its own — modern Angular idioms are now mainstream enough that most of this layer reinforces rather than corrects. The one reliable gap: see `async-data.md`.
 
@@ -17,6 +17,7 @@ Baseline testing (an agent asked to build a component with an input, output, rea
 | Component structure, styling, Taiga UI, layout spacing | See file | `component.md` |
 | Pagination pattern | Plain pagination, reusable controller, fixed bottom bar | `pagination.md` |
 | Routing | Lazy-loaded route components | `routing.md` |
+| Resolvers vs. loading data in the page | Resolver only decides navigation; page/store loads display data | `resolvers.md` |
 | Porting design px values | Nearest scale class, no arbitrary bracket values | `typography.md` |
 | `HttpParams`/headers/`FormData`, jsdom gotcha | See file | `http.md` |
 

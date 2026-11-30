@@ -5,6 +5,7 @@
 # project's settings.json is shared and merged with, never replaces, the user's own settings.
 #
 # Also installs the mods through the claude CLI (project scope), when it is on PATH.
+# The marketplace entry gets autoUpdate: true, so Claude Code refreshes the plugins itself.
 #
 # Usage: bash .claude/ai-dev-kit/mods/install-mods.sh <mod>...
 
@@ -16,6 +17,20 @@ MARKETPLACE="ai-dev-kit"
 [ "$#" -gt 0 ] || { echo "Usage: install-mods.sh <mod>..." >&2; exit 1; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Every argument must be exactly one mod name from the kit's marketplace.json. Checked before any
+# write: "polish pr-flow" passed as one argument used to land in settings.json as a bogus plugin key.
+MARKETPLACE_JSON="$SCRIPT_DIR/../.claude-plugin/marketplace.json"
+if [ -f "$MARKETPLACE_JSON" ]; then
+  KNOWN_MODS="$(node -e 'for (const p of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).plugins) console.log(p.name)' "$MARKETPLACE_JSON")"
+  for MOD in "$@"; do
+    if ! printf '%s\n' "$KNOWN_MODS" | grep -Fxq -- "$MOD"; then
+      echo "Error: unknown mod '$MOD' (pass each mod name as a separate argument). Known mods: $(printf '%s' "$KNOWN_MODS" | tr '\n' ' ')" >&2
+      exit 1
+    fi
+  done
+fi
+
 git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "Error: run this inside a git repository (project root)." >&2; exit 1; }
 PROJECT_ROOT="$(git rev-parse --show-toplevel)"
 
@@ -27,7 +42,7 @@ SETTINGS_FILE="$SETTINGS_DIR/settings.json"
 mkdir -p "$SETTINGS_DIR"
 [ -f "$SETTINGS_FILE" ] || echo "{}" > "$SETTINGS_FILE"
 
-node "$MERGE_JS" "$SETTINGS_FILE" "$MARKETPLACE" "$REPO" "$@"
+node "$MERGE_JS" "$SETTINGS_FILE" "$MARKETPLACE" "$REPO" --auto-update "$@"
 
 # Writing enabledPlugins is not an install: the plugin must also be installed on this machine, or it
 # silently never loads ("enabled but not installed"). Done through the CLI when it is available;
@@ -45,3 +60,7 @@ if command -v claude >/dev/null 2>&1; then
 else
   echo "-- claude CLI not found; install the mods by hand: claude plugin install <mod>@$MARKETPLACE --scope project" >&2
 fi
+
+# `claude plugin marketplace add` rewrites the marketplace entry in settings.json and drops the
+# autoUpdate field the first merge added; put it back (idempotent, only adds a missing field).
+node "$MERGE_JS" "$SETTINGS_FILE" "$MARKETPLACE" "$REPO" --auto-update "$@" >/dev/null

@@ -1,0 +1,131 @@
+<!doctype html>
+<meta charset="utf-8">
+<h1 id="key-val"></h1>
+<div id="opsbar-opsbar-transitions"></div>
+<script>
+  const { key, status, options, layout, users, assignee, summary, description } = __DATA__
+  const toolbar = document.querySelector('#opsbar-opsbar-transitions')
+  document.querySelector('#key-val').textContent = key
+
+  const newElement = (tag, options, parent) => {
+    const element = Object.assign(document.createElement(tag), options)
+    parent.append(element)
+    return element
+  }
+
+  const trigger = layout === 'classic' ? null : newElement('a', {
+    id: 'opsbar-transitions_more', href: '#', textContent: layout === 'menu' ? status : 'Workflow',
+  }, toolbar)
+  const statusNode = layout === 'menu'
+    ? trigger
+    : newElement('span', { id: 'status-val', textContent: status }, document.body)
+  const menu = trigger
+    ? newElement('div', { id: 'opsbar-transitions_more_drop', hidden: true }, toolbar)
+    : toolbar
+  if (trigger) {
+    trigger.setAttribute(layout === 'menu' ? 'aria-controls' : 'aria-owns', menu.id)
+    trigger.addEventListener('click', event => {
+      event.preventDefault()
+      menu.hidden = false
+    })
+  }
+
+  options.forEach(({ label, destination }, option) => {
+    const item = layout === 'menu' ? newElement('div', { className: 'issueaction-workflow-transition' }, menu) : menu
+    const action = newElement('a', { href: '#', className: layout !== 'menu' ? 'issueaction-workflow-transition' : '' }, item)
+    if (layout === 'menu') {
+      action.setAttribute('role', 'menuitem')
+      const itemLabel = newElement('div', { className: 'transition-label' }, action)
+      const labelCell = newElement('div', { className: 'workflow-cell' }, itemLabel)
+      newElement('span', { textContent: label }, labelCell)
+      const destinationCell = newElement('div', { className: 'workflow-cell' }, itemLabel)
+      newElement('span', { className: 'jira-issue-status-lozenge', textContent: destination }, destinationCell)
+    } else {
+      action.textContent = label
+    }
+    action.addEventListener('click', async event => {
+      event.preventDefault()
+      const result = await fetch(location.pathname, { method: 'POST', body: JSON.stringify({ option }) })
+      const data = await result.json()
+      if (!result.ok) {
+        newElement('div', { className: 'aui-message-error', textContent: data.error }, document.body).setAttribute('role', 'alert')
+      } else {
+        statusNode.textContent = data.status
+      }
+    })
+  })
+  if (trigger) {
+    newElement('a', { href: '#', textContent: 'View workflow' }, menu).setAttribute('role', 'menuitem')
+  }
+  newElement('span', { id: 'assignee-val', textContent: assignee }, document.body)
+  newElement('a', { id: 'assign-issue', href: '#', textContent: 'Assign' }, document.body).addEventListener('click', event => {
+    event.preventDefault()
+    const dialog = newElement('div', { id: 'assign-dialog' }, document.body)
+    const input = newElement('input', { id: 'assignee-field', autocomplete: 'off' }, dialog)
+    input.setAttribute('role', 'combobox')
+    const list = newElement('ul', {}, dialog)
+    list.setAttribute('role', 'listbox')
+    list.setAttribute('aria-busy', 'false')
+    let chosen = ''
+    input.addEventListener('input', () => {
+      list.replaceChildren()
+      const query = input.value.toLowerCase()
+      if (!query) return
+      users.filter(user => `${user.login} ${user.name} ${user.email}`.toLowerCase().includes(query)).forEach(user => {
+        const option = newElement('li', { textContent: `${user.name} (${user.login}) - ${user.email}` }, list)
+        option.setAttribute('role', 'option')
+        option.addEventListener('click', () => {
+          chosen = user.login
+          input.value = user.name
+          list.replaceChildren()
+        })
+      })
+    })
+    newElement('button', { id: 'assign-issue-form-submit', textContent: 'Assign' }, dialog).addEventListener('click', async () => {
+      const result = await fetch(location.pathname, { method: 'POST', body: JSON.stringify({ assignee: chosen }) })
+      const data = await result.json()
+      if (!result.ok) {
+        newElement('div', { className: 'aui-message-error', textContent: data.error }, document.body).setAttribute('role', 'alert')
+        return
+      }
+      document.querySelector('#assignee-val').textContent = data.assignee
+      dialog.remove()
+    })
+  })
+  let currentDescription = description
+  newElement('h2', { id: 'summary-val', textContent: summary }, document.body)
+  const comments = newElement('div', { id: 'comments' }, document.body)
+  const showError = text => newElement('div', { className: 'aui-message-error', textContent: text }, document.body).setAttribute('role', 'alert')
+  const post = async body => {
+    const result = await fetch(location.pathname, { method: 'POST', body: JSON.stringify(body) })
+    return { ok: result.ok, data: await result.json() }
+  }
+  newElement('a', { id: 'comment-issue', href: '#', textContent: 'Comment' }, document.body).addEventListener('click', event => {
+    event.preventDefault()
+    const form = newElement('form', { id: 'addcomment' }, document.body)
+    const field = newElement('textarea', { id: 'comment' }, form)
+    newElement('button', { id: 'issue-comment-add-submit', type: 'button', textContent: 'Add' }, form).addEventListener('click', async () => {
+      const { ok, data } = await post({ comment: field.value })
+      if (!ok) return showError(data.error)
+      newElement('div', { className: 'activity-comment', textContent: field.value }, comments)
+      form.remove()
+    })
+  })
+  newElement('a', { id: 'edit-issue', href: '#', textContent: 'Edit' }, document.body).addEventListener('click', event => {
+    event.preventDefault()
+    const dialog = newElement('div', { id: 'edit-issue-dialog' }, document.body)
+    const title = newElement('input', { id: 'summary', value: document.querySelector('#summary-val').textContent }, dialog)
+    const text = newElement('textarea', { id: 'description', value: currentDescription }, dialog)
+    newElement('a', { className: 'cancel', href: '#', textContent: 'Cancel' }, dialog).addEventListener('click', e => {
+      e.preventDefault()
+      dialog.remove()
+    })
+    newElement('button', { id: 'edit-issue-submit', type: 'button', textContent: 'Update' }, dialog).addEventListener('click', async () => {
+      const { ok, data } = await post({ edit: { summary: title.value, description: text.value } })
+      if (!ok) return showError(data.error)
+      document.querySelector('#summary-val').textContent = title.value
+      currentDescription = text.value
+      dialog.remove()
+    })
+  })
+</script>
