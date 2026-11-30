@@ -8,7 +8,7 @@ import { JIRA_STATUS } from '../statuses.mts'
 import { assignIssue } from './assign-issue.mts'
 
 type Target = 'in-progress' | 'review' | 'testing'
-type AlreadyThere = 'already-in-progress' | 'already-in-review' | 'already-in-testing'
+type AlreadyThere = 'already-in-progress' | 'already-in-review' | 'already-in-testing' | 'already-in-status'
 
 const TARGETS: Record<Target, { names: readonly string[]; already: AlreadyThere }> = {
   'in-progress': { names: [JIRA_STATUS.IN_PROGRESS, 'In Progress'], already: 'already-in-progress' },
@@ -20,6 +20,7 @@ const matches = (value: string, names: readonly string[]): boolean => names.some
 
 interface Request {
   target?: Target
+  statusName?: string
   assignee?: string
   key: string
   config: JiraConfig
@@ -84,10 +85,10 @@ function describeAction(action: Action) {
   }), { label: sel.menuActionLabel, status: sel.menuActionStatus })
 }
 
-async function chooseAction(page: Page, request: Request, statusNames: readonly string[]) {
+async function chooseAction(page: Page, request: Request, statusNames: readonly string[], currentStatus: string) {
   const actions = await (await availableActions(page)).elementHandles()
   const labels = await Promise.all(actions.map(describeAction))
-  const preferred = (request.target ?? 'in-progress') === 'in-progress' ? request.config.inProgressTransition : undefined
+  const preferred = !request.statusName && (request.target ?? 'in-progress') === 'in-progress' ? request.config.inProgressTransition : undefined
   const found = labels.flatMap(({ label, destination }, index) => {
     const targetMatches = destination !== '' && matches(destination, statusNames)
     if (destination && !targetMatches) return []
@@ -95,7 +96,13 @@ async function chooseAction(page: Page, request: Request, statusNames: readonly 
     return targetMatches || matches(label, statusNames) ? [index] : []
   })
   const names = statusNames.join(' / ')
-  if (found.length === 0) throw new CliError(`Переход задачи ${request.key} в «${names}» не найден.`, EXIT.NOT_FOUND)
+  if (found.length === 0) {
+    const reachable = labels.filter(({ destination }) => destination !== '').map(({ label, destination }) => `«${destination}» (переход «${label}»)`)
+    const hint = reachable.length > 0
+      ? `Из статуса «${currentStatus}» доступны: ${reachable.join(', ')}. Прямого перехода нет: идите по цепочке — выполните переход в промежуточный статус командой «node ${process.argv[1] ?? '<jira CLI>'} transition ${request.key} --status "<статус>" --no-dry-run» (статус из списка выше, ближайший к целевому) и повторите исходную команду. Так по шагу до цели.`
+      : `Из статуса «${currentStatus}» ни один переход не виден.`
+    throw new CliError(`Переход задачи ${request.key} в «${names}» не найден. ${hint}`, EXIT.NOT_FOUND)
+  }
   if (found.length > 1) throw new CliError(`Найдено несколько переходов задачи ${request.key} в «${names}». Уточните jira.inProgressTransition.`, EXIT.FAILURE)
   const [index] = found
   const action = actions[index]
@@ -118,21 +125,23 @@ export async function transitionIssue(page: Page, request: Request): Promise<Tra
   const { key, config, dryRun, pause, timeoutMs, assignee } = request
   const target = request.target ?? 'in-progress'
   const url = issueUrl(config.baseUrl, key)
-  const names = target === 'in-progress' && config.inProgressStatus ? [config.inProgressStatus] : TARGETS[target].names
+  const names = request.statusName ? [request.statusName]
+    : target === 'in-progress' && config.inProgressStatus ? [config.inProgressStatus] : TARGETS[target].names
+  const already: AlreadyThere = request.statusName ? 'already-in-status' : TARGETS[target].already
   const extra = assignee ? { assignee } : {}
   page.setDefaultTimeout(timeoutMs)
   page.setDefaultNavigationTimeout(timeoutMs)
 
   const initial = await readIssue(page, url, key)
   const alreadyThere = matches(initial.status, names)
-  const selected = alreadyThere ? null : await chooseAction(page, request, names)
+  const selected = alreadyThere ? null : await chooseAction(page, request, names, initial.status)
   if (dryRun) {
     await pause?.()
     return { key, url, status: 'dry-run', issueStatus: initial.status, ...extra }
   }
   if (!selected) {
     await assignAfterTransition(page, request, initial.status)
-    return { key, url, status: TARGETS[target].already, issueStatus: initial.status, ...extra }
+    return { key, url, status: already, issueStatus: initial.status, ...extra }
   }
 
   await assertIssue(page, url, key)
