@@ -159,6 +159,21 @@ export function stackParentOf(pull: PullRequest, pulls: readonly PullRequest[]):
   return pull.state !== 'open' ? null : pulls.find(other => other.number !== pull.number && other.state === 'open' && !other.fromFork && other.headRef === pull.baseRef)?.number ?? null
 }
 
+// Открытые PR, лежащие в стеке выше этого (прямые и дальние дети по цепочке head → base), по возрастанию номера.
+export function stackDescendantsOf(pull: PullRequest, pulls: readonly PullRequest[]): number[] {
+  const found = new Set<number>()
+  const heads = [pull.headRef]
+  while (heads.length > 0) {
+    const head = heads.pop() as string
+    for (const other of pulls) {
+      if (other.number === pull.number || other.state !== 'open' || other.fromFork || other.baseRef !== head || found.has(other.number)) continue
+      found.add(other.number)
+      heads.push(other.headRef)
+    }
+  }
+  return [...found].sort((a, b) => a - b)
+}
+
 // Одобрен, CI не красный, без конфликта и без запроса изменений; открытые диалоги здесь не учитываются.
 function approvedAndClean(data: PrData): boolean {
   const active = activeReviews(data)

@@ -6,7 +6,7 @@ export const USAGE = `Использование:
   status
   create --title-file <файл> --body-file <файл> [--type <тип>] [--project <код>] [--assignee me|<логин>] [--parent <KEY-N>] [--sprint <имя>] [--dry-run | --no-dry-run]
   transition <ключ> [--to in-progress|review|testing] [--assignee <email>] [--dry-run | --no-dry-run]
-  after-merge --head-ref <ветка> [--title <заголовок PR>] [--tester-email <email>] [--no-assignee] [--dry-run | --no-dry-run]
+  after-merge --head-ref <ветка> [--title <заголовок PR>] [--stack-open <N,N|"">] [--tester-email <email>] [--no-assignee] [--dry-run | --no-dry-run]
   get <ключ> [--with-description]
   comment <ключ> --body-file <файл> [--dry-run | --no-dry-run]
   edit <ключ> [--title-file <файл>] [--body-file <файл>] [--dry-run | --no-dry-run]
@@ -123,14 +123,14 @@ function readInput(path: string, readFile: (path: string) => string): string {
   }
 }
 
-export function parseAfterMergeArgs(argv: string[]): { headRef: string; title: string; testerEmail?: string; noAssignee: boolean; dryRun?: boolean } {
+export function parseAfterMergeArgs(argv: string[]): { headRef: string; title: string; testerEmail?: string; noAssignee: boolean; stackOpen: number[]; dryRun?: boolean } {
   const values: Record<string, string> = {}
   const switches = new Set<string>()
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index]
     if (!flag.startsWith('--')) throw usageError(`лишний аргумент «${flag}»`)
     const name = flag.slice(2)
-    if (['head-ref', 'title', 'tester-email'].includes(name)) {
+    if (['head-ref', 'title', 'tester-email', 'stack-open'].includes(name)) {
       const value = argv[++index]
       if (value === undefined) throw usageError(`у флага ${flag} нет значения`)
       values[name] = value
@@ -140,6 +140,8 @@ export function parseAfterMergeArgs(argv: string[]): { headRef: string; title: s
     switches.add(name)
   }
   if (!values['head-ref']) throw usageError('нужен --head-ref')
+  // Значение берётся из вывода успешного `pr merge --confirm`; без него слияние не подтверждено, Jira трогать нельзя.
+  if (values['stack-open'] === undefined) throw usageError('нужен --stack-open из вывода успешного pr merge --confirm (пустая строка, если стека нет)')
   const testerEmail = values['tester-email']
   if (testerEmail !== undefined) requireEmail(testerEmail, '--tester-email')
   if (testerEmail !== undefined && switches.has('no-assignee')) throw usageError('--tester-email и --no-assignee нельзя использовать вместе')
@@ -148,8 +150,16 @@ export function parseAfterMergeArgs(argv: string[]): { headRef: string; title: s
     title: values.title ?? '',
     ...(testerEmail ? { testerEmail } : {}),
     noAssignee: switches.has('no-assignee'),
+    stackOpen: parseStackOpen(values['stack-open']),
     dryRun: dryRunFlag(switches),
   }
+}
+
+function parseStackOpen(value: string | undefined): number[] {
+  if (!value?.trim()) return []
+  const numbers = value.split(',').map(part => Number(part.trim()))
+  if (numbers.some(number => !Number.isInteger(number) || number <= 0)) throw usageError('--stack-open: номера PR через запятую')
+  return numbers
 }
 
 export function parseGetArgs(argv: string[]): { key: string; withDescription: boolean } {
