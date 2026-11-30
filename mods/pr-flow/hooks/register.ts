@@ -77,7 +77,7 @@ async function checkPr($: EngineInterface, pr: PrCreate): Promise<string | undef
     const text = await $.fs.read(pr.file).catch(() => undefined)
 
     if (typeof text !== 'string') {
-      return `файл «${pr.file}» с описанием ПР не найден. Сначала запиши его отдельным шагом, затем создавай ПР.`
+      return `файл «${pr.file}» с описанием ПР не найден. Запиши его инструментом Write отдельным вызовом, затем создавай ПР с буквальным абсолютным путём (без переменных и подстановок).`
     }
 
     if (pr.kind === 'gh') {
