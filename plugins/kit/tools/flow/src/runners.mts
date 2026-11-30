@@ -93,8 +93,17 @@ export const defaultRunners: Runners = {
   review: {
     run({ draft, type, max, profile, focus, cwd }) {
       const raw = docReview(cwd, ['next', draft, `--type=${type}`, `--max=${max}`, `--profile=${profile}`, `--focus=${focus}`])
+      let out: any
       try {
-        const out = JSON.parse(raw)
+        out = JSON.parse(raw)
+      } catch {
+        throw new ReviewUnavailable('doc-review вернул некорректный результат итерации.')
+      }
+      // doc-review уже повторил запрос с напоминанием; verdict == null значит, что ревьюер так и не выдал отчёт с вердиктом.
+      if (out?.verdict === null) {
+        throw new ReviewUnavailable(`ревьюер не выдал вердикт за итерацию ${out.iter} даже после автоповторов (auto_retries=${out.auto_retries ?? '?'}); отчёт: ${out.report_path}. Смените модель или профиль (--profile=codex).`)
+      }
+      try {
         if (!Number.isInteger(out?.iter) || !Number.isInteger(out.max) || typeof out.verdict !== 'string' || typeof out.converged !== 'boolean' || !Number.isInteger(out.blocking_count) || typeof out.report_path !== 'string' || typeof out.at_cap !== 'boolean') {
           throw new Error('неполный ответ')
         }

@@ -57,39 +57,6 @@ Be rigorous but honest — don't invent nits to keep iterating.`;
 // ---------- entrypoint ----------
 const [cmd, ...rest] = process.argv.slice(2);
 
-try {
-  switch (cmd) {
-    case "status":
-      await cmdStatus(rest);
-      break;
-    case "next":
-      await cmdNext(rest);
-      break;
-    case "record-iteration":
-      await cmdRecordIteration(rest);
-      break;
-    case "finish":
-      await cmdFinish(rest);
-      break;
-    case "reset":
-      await cmdReset(rest);
-      break;
-    case "--help":
-    case "-h":
-      printUsage();
-      break;
-    case undefined:
-      printUsage();
-      break;
-    default:
-      die(`unknown command: ${cmd}\n\n${usageText()}`);
-  }
-} catch (err) {
-  process.stderr.write(`doc-review: ${err.message}\n`);
-  if (process.env.DOC_REVIEW_DEBUG) process.stderr.write(`${err.stack}\n`);
-  process.exit(err.exitCode ?? 1);
-}
-
 // ---------- CLI parsing ----------
 function parseArgs(args) {
   const positional = [];
@@ -926,4 +893,39 @@ Git: this sidecar never touches git. The skill handles pre-flight dirty-doc chec
 
 function printUsage() {
   process.stdout.write(usageText() + "\n");
+}
+
+// ---------- entry point ----------
+// Must stay last: module-level consts above (e.g. SEVERITY_*) have to be initialised before any command runs.
+try {
+  switch (cmd) {
+    case "status":
+      await cmdStatus(rest);
+      break;
+    case "next":
+      await cmdNext(rest);
+      break;
+    case "record-iteration":
+      await cmdRecordIteration(rest);
+      break;
+    case "finish":
+      await cmdFinish(rest);
+      break;
+    case "reset":
+      await cmdReset(rest);
+      break;
+    case "--help":
+    case "-h":
+      printUsage();
+      break;
+    case undefined:
+      printUsage();
+      break;
+    default:
+      die(`unknown command: ${cmd}\n\n${usageText()}`);
+  }
+} catch (err) {
+  process.stderr.write(`doc-review: ${err.message}\n`);
+  if (process.env.DOC_REVIEW_DEBUG) process.stderr.write(`${err.stack}\n`);
+  process.exit(err.exitCode ?? 1);
 }
