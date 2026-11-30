@@ -105,6 +105,7 @@ async function transition(rest: string[], io: Io): Promise<number> {
     const result = await transitionIssue(page, {
       key: args.key,
       target: args.target,
+      statusName: args.statusName,
       assignee: args.assignee,
       config,
       dryRun,

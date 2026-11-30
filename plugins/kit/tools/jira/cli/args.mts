@@ -5,7 +5,7 @@ export const USAGE = `Использование:
   login
   status
   create --title-file <файл> --body-file <файл> [--type <тип>] [--project <код>] [--assignee me|<логин>] [--parent <KEY-N>] [--sprint <имя>] [--dry-run | --no-dry-run]
-  transition <ключ> [--to in-progress|review|testing] [--assignee <email>] [--dry-run | --no-dry-run]
+  transition <ключ> [--to in-progress|review|testing | --status "<название статуса>"] [--assignee <email>] [--dry-run | --no-dry-run]
   after-merge --head-ref <ветка> [--title <заголовок PR>] [--stack-open <N,N|"">] [--tester-email <email>] [--no-assignee] [--dry-run | --no-dry-run]
   get <ключ> [--with-description]
   comment <ключ> --body-file <файл> [--dry-run | --no-dry-run]
@@ -54,17 +54,26 @@ function requireEmail(value: string | undefined, flag: string): string {
   return value
 }
 
-export function parseTransitionArgs(argv: string[]): { key: string; dryRun?: boolean; target: TransitionTarget; assignee?: string } {
+export function parseTransitionArgs(argv: string[]): { key: string; dryRun?: boolean; target: TransitionTarget; statusName?: string; assignee?: string } {
   const [key, ...flags] = argv
   const issueKey = requireIssueKey(key)
   const switches = new Set<string>()
   let target: TransitionTarget = 'in-progress'
   let assignee: string | undefined
+  let statusName: string | undefined
+  let toSeen = false
   for (let index = 0; index < flags.length; index++) {
     const flag = flags[index]
     if (!flag.startsWith('--')) throw usageError(`лишний аргумент «${flag}»`)
     const name = flag.slice(2)
+    if (name === 'status') {
+      const value = flags[++index]?.trim()
+      if (!value || value.startsWith('--')) throw usageError('--status принимает название статуса, например "Доработка"')
+      statusName = value
+      continue
+    }
     if (name === 'to') {
+      toSeen = true
       const value = flags[++index]
       if (!TRANSITION_TARGETS.includes(value as TransitionTarget)) throw usageError(`--to принимает: ${TRANSITION_TARGETS.join(', ')}`)
       target = value as TransitionTarget
@@ -77,7 +86,8 @@ export function parseTransitionArgs(argv: string[]): { key: string; dryRun?: boo
     if (!SWITCH_FLAGS.includes(name)) throw usageError(`неизвестный флаг ${flag}`)
     switches.add(name)
   }
-  return { key: issueKey, dryRun: dryRunFlag(switches), target, ...(assignee ? { assignee } : {}) }
+  if (statusName && toSeen) throw usageError('--to и --status взаимоисключающие')
+  return { key: issueKey, dryRun: dryRunFlag(switches), target, ...(statusName ? { statusName } : {}), ...(assignee ? { assignee } : {}) }
 }
 
 export function parseCreateArgs(argv: string[], readFile: (path: string) => string): CreateArgs {
