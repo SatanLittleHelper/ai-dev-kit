@@ -136,6 +136,7 @@ export interface PendingResponse {
   draft: string
   review?: ReviewSummary
   reset?: ResetNotice
+  instruction?: string
 }
 
 export type ReviewProgress = { draft: string } & (

@@ -84,9 +84,9 @@ function consumeDecision(root: string, id: string, resultFile: string): FlowResp
 
 // Замечания по более детальному документу: сначала доводим до approved именно его, верхние документы актуализируем после.
 function annotatedInstruction(stage: Session['stage']): { instruction?: string } {
-  if (stage !== 'test-plan' && stage !== 'plan') return {}
+  if (stage !== 'test-plan' && stage !== 'plan') return { instruction: 'Исправьте замечания в том же файле, снова выполните flow submit и сразу после него flow wait: без него решение не придёт.' }
 
-  return { instruction: `Исправьте замечания только в черновике стадии ${stage} и снова выполните flow submit. Не открывайте для правок спеку и тест-план: сначала нужен approved этого документа. После него flow потребует привести более ранние документы к принятым изменениям (flow sync), пользователь эти правки не проверяет.` }
+  return { instruction: `Исправьте замечания только в черновике стадии ${stage}, снова выполните flow submit и сразу после него flow wait. Не открывайте для правок спеку и тест-план: сначала нужен approved этого документа. После него flow потребует привести более ранние документы к принятым изменениям (flow sync), пользователь эти правки не проверяет.` }
 }
 
 function markAnnotated(root: string, state: TaskState, session: Session): void {
