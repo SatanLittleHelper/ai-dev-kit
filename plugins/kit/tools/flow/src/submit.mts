@@ -21,6 +21,8 @@ interface SubmitOptions {
   now: Date
 }
 
+const WAIT_HINT = 'Показ открыт в Plannotator. Выполните flow wait: решение пользователя приходит только через него.'
+
 export function submitDraft(options: SubmitOptions): FlowResponse {
   const { root, id } = options
   const loaded = loadTask({ root, id })
@@ -39,7 +41,7 @@ function submit({ root, cwd, id, draft, runners, now }: SubmitOptions & { id: st
   if (unsynced) return unsynced
   const session = state.session
   if (session?.status === 'open' && session.stage === currentStage(state)) {
-    return { result: 'pending', task: state.id, stage: session.stage, draft: session.draft }
+    return { result: 'pending', task: state.id, stage: session.stage, draft: session.draft, instruction: WAIT_HINT }
   }
 
   if (currentStage(state) === 'review') return submitCodeReview({ root, state, runners, now, previous: session })
@@ -87,7 +89,7 @@ function submit({ root, cwd, id, draft, runners, now }: SubmitOptions & { id: st
     return blocked(`Не удалось запустить показ в Plannotator: ${(error as Error).message}`)
   }
 
-  return { result: 'pending', task: state.id, stage, draft: draftFile, ...(review ? { review } : {}) }
+  return { result: 'pending', task: state.id, stage, draft: draftFile, ...(review ? { review } : {}), instruction: WAIT_HINT }
 }
 
 function submitCodeReview({ root, state, runners, now, previous }: { root: string; state: TaskState; runners: Runners; now: Date; previous?: Session }): FlowResponse {
@@ -112,5 +114,5 @@ function submitCodeReview({ root, state, runners, now, previous }: { root: strin
     return blocked(`Не удалось запустить ревью кода в Plannotator: ${(error as Error).message}`)
   }
 
-  return { result: 'pending', task: state.id, stage: 'review', draft: '' }
+  return { result: 'pending', task: state.id, stage: 'review', draft: '', instruction: WAIT_HINT }
 }
