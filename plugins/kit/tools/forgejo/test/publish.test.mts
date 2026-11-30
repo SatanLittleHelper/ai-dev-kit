@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ReviewDraft } from '../src/types.mts'
+import { digestOf } from '../cli/preview.mts'
 import { API, REVIEWS_KEY, USER_KEY, failure, list, ok, provider } from './helpers.mts'
 
 const POST_REVIEW = `POST ${API}/pulls/42/reviews`
@@ -76,7 +77,7 @@ test('U25: если ревью не нашлось за 3 попытки, оши
       const result = spawnSync(process.execPath, [
         '--import', `data:text/javascript,${encodeURIComponent(preload)}`,
         fileURLToPath(new URL('../cli/main.mts', import.meta.url)),
-        'pr', 'review', '42', '--file', draft, '--confirm', '--host', 'git.example.org', '--owner', 'team', '--repo', 'app',
+        'pr', 'review', '42', '--file', draft, '--confirm', '--digest', digestOf(42, { action: 'review', draft: JSON.parse(readFileSync(draft, 'utf8')) }), '--host', 'git.example.org', '--owner', 'team', '--repo', 'app',
       ], { encoding: 'utf8', timeout: 2000, env: { ...process.env, FORGEJO_TOKEN: 'test-token' } })
       assert.equal(result.status, found ? 0 : 3, `${result.stderr} ${result.error ?? ''}`)
       if (found) assert.equal(JSON.parse(result.stdout).url, 'https://x/review-99')

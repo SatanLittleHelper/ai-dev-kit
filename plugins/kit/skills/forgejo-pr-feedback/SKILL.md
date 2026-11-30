@@ -41,10 +41,10 @@ node <base>/../../tools/forgejo/cli/main.mts pr ci <N>
 node <base>/../../tools/forgejo/cli/main.mts pr files <N>
 node <base>/../../tools/forgejo/cli/main.mts pr reviews <N>
 node <base>/../../tools/forgejo/cli/main.mts pr threads <N>
-node <base>/../../tools/forgejo/cli/main.mts pr reply <N> --file <replies.json> [--confirm]
+node <base>/../../tools/forgejo/cli/main.mts pr reply <N> --file <replies.json> [--confirm --digest <hash>]
 ```
 
-`pr reply` without `--confirm` is a dry run: it validates the file and prints the payload, posting nothing.
+`pr reply` without `--confirm` is a dry run: it validates the file and prints the readable text of every reply plus a `--digest`, posting nothing. `--confirm` is accepted only with that `--digest` (it changes if the file changes), so the dry run cannot be skipped. The same holds for `pr review`.
 
 `pr merge` without `--confirm` is a dry run: it checks that the PR can be merged now and prints what would happen.
 
@@ -214,8 +214,8 @@ Make the changes of items with `valid` (comments and CI items; and the `todo` it
 ## 6. Post the replies
 
 1. Write `tmp/drafts/forgejo-pr-feedback-<N>-replies.json`: an array of `{ "threadId", "body" }` for `thread` items; for `issue` and `review` items omit `threadId` and add `"quote"` with the first line of the comment. One reply per approved item, text from the plan.
-2. Dry run: `pr reply <N> --file <path>`. Show the printed payload to the user in chat and ask for confirmation with AskUserQuestion.
-3. Confirmed → run the same command with `--confirm`.
+2. Dry run: `pr reply <N> --file <path>` prints the ready-to-show text of every reply and the `--digest`. Whenever you propose to post a comment or reply to the PR, put the **full text of every comment right in the chat message** (copy it from the dry-run output): per reply the place (`path:line` or «общий») and the exact text as a quote block, not shortened, not «см. план/документ». The user must not have to look for the text in the Plannotator plan, in `tmp/drafts/` or in the CLI output. Then ask for confirmation with AskUserQuestion.
+3. Confirmed → run the same command with `--confirm --digest <hash from the dry run>`. A changed file means a new dry run and a new showing of the text.
 4. Exit code 3 means the post may or may not have gone through: do **not** retry. Run `pr threads <N>`, check which replies are already there and report it to the user.
 5. Delete the files in `tmp/drafts/` created by this skill, then step 7.
 

@@ -5,13 +5,15 @@ import { renderDashboard } from '../src/dashboard.mts'
 import { PublishUnknownError } from '../src/types.mts'
 import type { ForgeProvider, PullDraft, MergeMethod } from '../src/types.mts'
 import { CliError, parseDraft, parsePullDraft, parseReplies } from './draft.mts'
+import { digestOf, renderPreview } from './preview.mts'
+import type { Payload } from './preview.mts'
 
 const USAGE_CODE = 2
 const UNKNOWN_STATUS_CODE = 3
 const FAILURE_CODE = 1
 const MERGE_METHODS: readonly MergeMethod[] = ['merge', 'squash', 'rebase']
 const isMergeMethod = (value: unknown): value is MergeMethod => MERGE_METHODS.includes(value as MergeMethod)
-const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format']
+const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest']
 const BOOLEAN_FLAGS: readonly string[] = ['confirm']
 const USAGE = `Использование:
   whoami
@@ -23,8 +25,8 @@ const USAGE = `Использование:
   pr dashboard [--format markdown|json]
   pr route <N>
   pr merge <N> [--method merge|squash|rebase] [--confirm]
-  pr review <N> --file draft.json [--confirm]
-  pr reply <N> --file replies.json [--confirm]
+  pr review <N> --file draft.json [--confirm --digest <отпечаток из dry-run>]
+  pr reply <N> --file replies.json [--confirm --digest <отпечаток из dry-run>]
 Репозиторий — из git remote origin или флагов --host --owner --repo. Токен — переменная FORGEJO_TOKEN или GITEA_TOKEN.`
 
 export interface Io {
@@ -109,6 +111,13 @@ async function execute(argv: string[], io: Io): Promise<void> {
   if (pullDraft && !confirm) return print(io, { dryRun: true, action: 'create', payload: pullDraft })
   const draft = command === 'review' ? parseDraft(fileArg(args, io)) : undefined
   const replies = command === 'reply' ? parseReplies(fileArg(args, io)) : undefined
+  const payload: Payload | undefined = draft ? { action: 'review', draft } : replies ? { action: 'reply', replies } : undefined
+  if (payload) {
+    if (!confirm) return io.out(renderPreview(number, payload))
+    if (args.flags.digest !== digestOf(number, payload)) {
+      throw new CliError('публикация без показа текста: сначала запустите команду без --confirm, покажите текст пользователю и передайте --digest из её вывода (файл изменился — отпечаток тоже)', USAGE_CODE)
+    }
+  }
 
   const config = resolveConfig({ flags: repoFlags(args), env: name => io.env(name), remoteUrl: io.remoteUrl() })
   const provider = io.createProvider(config)
@@ -146,7 +155,6 @@ async function execute(argv: string[], io: Io): Promise<void> {
     await provider.mergePull(number, method as MergeMethod, route.headSha)
     return print(io, { merged: true, pull: number, method, stackOpen })
   }
-  if (!confirm) return print(io, { dryRun: true, action: command, pull: number, payload: draft ?? replies })
   if (draft) return print(io, { published: true, ...(await provider.publishReview(number, draft)) })
   await provider.publishReplies(number, replies ?? [])
   return print(io, { published: true, count: replies?.length ?? 0 })
