@@ -29,6 +29,14 @@ const HARD_TIMEOUT_MIN = 60;
 const STATE_ROOT = ".doc-review";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Local / proxied backends sometimes end a turn with a status sentence ("I'll read the rest first") instead of a
+// tool call, or break the Responses SSE event order. Both are retried automatically inside one `next` call, in
+// the same Codex session, up to this many times in total.
+const MAX_AUTO_RETRIES = 2;
+const NO_VERDICT_NUDGE = `Your previous message ended without the report. Do not announce what you will do next: read whatever you still need with your tools right now, then reply with the complete review and finish with exactly one line "VERDICT: NO_MAJOR_ISSUES" or "VERDICT: ISSUES_REMAIN".`;
+// Server-side stream glitches that a plain re-run usually clears (Codex rejects out-of-order SSE events).
+const TRANSIENT_STREAM_RE = /OutputTextDelta without active item|stream (?:disconnected|closed|ended) before|error decoding response body/i;
+
 // Shared across prompt builders. Declared up here so the top-level
 // `await cmdNext(...)` entry point can use them without a TDZ error —
 // `const` declarations later in the file wouldn't be initialized yet
@@ -39,6 +47,7 @@ const FINDING_AND_VERDICT = `For each finding:
 - **Issue**: what's wrong
 - **Recommendation**: specific fix
 
+Your last message must be the complete report. Never end a message with an announcement of what you are about to read or do next ("I'll read the rest of the plan first"): do the reading with your tools now, then write the report.
 End your report with exactly one of these verdict lines on its own line:
   VERDICT: NO_MAJOR_ISSUES   (no critical/high findings left; only nits)
   VERDICT: ISSUES_REMAIN     (at least one critical/high finding)
@@ -388,6 +397,14 @@ function modelArgsFor({ model, effort, overrides }) {
   return args;
 }
 
+function isTransientStreamError(err) {
+  let text = String(err?.stderrTail ?? "");
+  try {
+    if (err?.stdoutPath && existsSync(err.stdoutPath)) text += "\n" + readFileSync(err.stdoutPath, "utf8").slice(-8000);
+  } catch {}
+  return TRANSIENT_STREAM_RE.test(text);
+}
+
 async function runCodex({ stateDir, iter, sessionId, prompt, model, effort, overrides, cwd, timeoutMs }) {
   const promptPath = join(stateDir.dir, `iter-${iter}-prompt.md`);
   writeFileSync(promptPath, prompt);
@@ -414,6 +431,7 @@ async function runCodex({ stateDir, iter, sessionId, prompt, model, effort, over
   let capturedSessionId = sessionId ?? null;
   let exitCode = null;
   let timedOut = false;
+  let stderrTail = "";
 
   await new Promise((resolvePromise, rejectPromise) => {
     const child = spawn("codex", argv, { cwd, stdio: ["ignore", "pipe", "pipe"] });
@@ -433,7 +451,10 @@ async function runCodex({ stateDir, iter, sessionId, prompt, model, effort, over
       }
     });
 
-    child.stderr.on("data", (chunk) => process.stderr.write(chunk));
+    child.stderr.on("data", (chunk) => {
+      process.stderr.write(chunk);
+      stderrTail = (stderrTail + chunk.toString()).slice(-4000);
+    });
 
     child.on("error", (err) => {
       clearTimeout(timeout);
@@ -458,6 +479,8 @@ async function runCodex({ stateDir, iter, sessionId, prompt, model, effort, over
     const err = new Error(`codex exec exited with code ${exitCode} (check ${stdoutPath})`);
     err.capturedSessionId = capturedSessionId;
     err.exitCode = exitCode || 1;
+    err.stdoutPath = stdoutPath;
+    err.stderrTail = stderrTail;
     if (exitCode !== 0) err.hint = "run `codex login` or `/codex:setup` if this is an auth issue";
     throw err;
   }
@@ -621,33 +644,49 @@ async function cmdNext(args) {
       prompt = buildFollowupPrompt(docInfo.rel, state.iter_notes ?? [], state.doc_type);
     }
 
-    // Invoke Codex.
+    // Invoke Codex. A transient stream error or a turn that ends without a verdict is retried in the same
+    // session (up to MAX_AUTO_RETRIES in total) before the failure/empty verdict is surfaced.
     let result;
-    try {
-      result = await runCodex({
-        stateDir,
-        iter: candidateIter,
-        // Reuse session_id whenever it's set — covers N>=2 (warm context)
-        // and iter-1 retries after a crash (preserve Codex reasoning).
-        sessionId: state.session_id ?? null,
-        prompt,
-        model: state.model,
-        effort: state.effort,
-        overrides: state.codex_overrides ?? [],
-        cwd: docInfo.cwd,
-        timeoutMs,
-      });
-    } catch (err) {
-      // Persist any captured session id so a resume is still possible.
-      if (err.capturedSessionId && !state.session_id) {
-        state.session_id = err.capturedSessionId;
-        saveState(stateDir, state);
+    let attempt = 0;
+    let currentPrompt = prompt;
+    for (;;) {
+      try {
+        result = await runCodex({
+          stateDir,
+          iter: candidateIter,
+          // Reuse session_id whenever it's set — covers N>=2 (warm context)
+          // and iter-1 retries after a crash (preserve Codex reasoning).
+          sessionId: state.session_id ?? null,
+          prompt: currentPrompt,
+          model: state.model,
+          effort: state.effort,
+          overrides: state.codex_overrides ?? [],
+          cwd: docInfo.cwd,
+          timeoutMs,
+        });
+      } catch (err) {
+        // Persist any captured session id so a resume is still possible.
+        if (err.capturedSessionId && !state.session_id) {
+          state.session_id = err.capturedSessionId;
+          saveState(stateDir, state);
+        }
+        if (attempt < MAX_AUTO_RETRIES && isTransientStreamError(err)) {
+          attempt++;
+          process.stderr.write(`transient stream error from the model backend, retrying (${attempt}/${MAX_AUTO_RETRIES})\n`);
+          continue;
+        }
+        if (err.hint) process.stderr.write(`hint: ${err.hint}\n`);
+        throw err;
       }
-      if (err.hint) process.stderr.write(`hint: ${err.hint}\n`);
-      throw err;
-    }
 
-    if (result.sessionId && !state.session_id) state.session_id = result.sessionId;
+      if (result.sessionId && !state.session_id) state.session_id = result.sessionId;
+      const hasVerdict = parseVerdict(readFileSync(result.reportPath, "utf8")) !== null;
+      if (hasVerdict || !state.session_id || attempt >= MAX_AUTO_RETRIES) break;
+      attempt++;
+      process.stderr.write(`report has no VERDICT line (turn ended early), asking the model to continue (${attempt}/${MAX_AUTO_RETRIES})\n`);
+      saveState(stateDir, state);
+      currentPrompt = NO_VERDICT_NUDGE;
+    }
 
     const parsed = parseReport(result.reportPath);
     const converged = parsed.verdict === "NO_MAJOR_ISSUES";
@@ -678,6 +717,7 @@ async function cmdNext(args) {
       total_count: parsed.total,
       max: state.max,
       at_cap: candidateIter >= state.max,
+      auto_retries: attempt,
     };
     process.stdout.write(JSON.stringify(out) + "\n");
   } finally {

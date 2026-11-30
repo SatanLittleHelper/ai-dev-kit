@@ -78,6 +78,7 @@ Full field reference (`provider`, `modelProvider`, `codexProfile`, `envKey` rule
 - The profile is resolved once at the first `next` and stored in `state.json`; later iterations reuse it. To change it, `--reset`.
 - The API key env var named by `provider.envKey` must be exported in the shell that launches the sidecar; the first `next` fails early if it is not.
 - A non-Codex model may be weaker at verifying plan claims against the code and at producing the exact `VERDICT:` line; a report without a parseable `VERDICT:` line never counts as converged, so the loop keeps going until the iteration cap.
+- Local and proxied backends sometimes end a turn with a status sentence («сейчас дочитаю план…») instead of the report, or break the Responses stream order (`OutputTextDelta without active item`, exit code 1). `next` handles both inside one call, in the same Codex session: a report without a `VERDICT:` line triggers a «continue, read with your tools and give the full review» follow-up, and a stream error is re-run — up to 2 automatic retries in total (reported as `auto_retries` in the output). Other failures (auth, timeout) are not retried. If the verdict is still missing after that, `verdict` stays `null` — treat it as a failed iteration and see the profile notes above (a different model or `--profile=codex`), do not edit the doc on the basis of that report.
 
 ## Git discipline
 

@@ -16,9 +16,15 @@
 // Profile backend fields (any profile, built-in or custom):
 //   modelProvider - id of a provider already declared in ~/.codex/config.toml   (-c model_provider)
 //   codexProfile  - a [profiles.<name>] entry from ~/.codex/config.toml          (-c profile)
-//   provider      - inline provider { id?, name?, baseUrl, envKey, wireApi?, queryParams? } declared on
-//                   the fly via -c model_providers.<id>.*. The API key itself is never stored — only
-//                   the NAME of the env var holding it (envKey).
+//   provider      - inline provider { id?, name?, baseUrl, envKey, wireApi?, queryParams?, headers?, envHeaders? }
+//                   declared on the fly via -c model_providers.<id>.*. The API key itself is never stored —
+//                   only the NAME of the env var holding it (envKey). headers = { "X-Name": "value" } are
+//                   static request headers; envHeaders = { "X-Name": "ENV_VAR" } take the value from an env
+//                   var (use it for secrets; start fails early if the variable is not set).
+//
+// Model metadata (any profile): Codex does not know a custom model's limits ("Model metadata ... not found,
+// falling back") and then mis-sizes compaction. contextWindow -> -c model_context_window,
+// autoCompactTokenLimit -> -c model_auto_compact_token_limit (positive integers, tokens).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -29,6 +35,12 @@ export const DEFAULT_PROFILE = "codex";
 const PLACEHOLDER_RE = /YOUR-/;
 const hasPlaceholder = (profile) =>
   PLACEHOLDER_RE.test(String(profile?.model ?? "")) || PLACEHOLDER_RE.test(String(profile?.provider?.baseUrl ?? ""));
+
+// `-c key=value` values are parsed as TOML, so a map must be an inline table {"k"="v"}, not JSON {"k":"v"}.
+const tomlInlineTable = (obj) =>
+  `{${Object.entries(obj).map(([k, v]) => `${JSON.stringify(k)}=${JSON.stringify(String(v))}`).join(",")}}`;
+const isStringMap = (v) =>
+  v && typeof v === "object" && !Array.isArray(v) && Object.entries(v).every(([k, x]) => k && typeof x === "string" && x);
 
 function fail(msg) {
   const err = new Error(msg);
@@ -105,9 +117,26 @@ export function resolveProfile({ flags = {}, cwd, role, defaults }) {
     if (prov.envKey) q("env_key", prov.envKey);
     q("wire_api", prov.wireApi ?? "responses");
     if (prov.queryParams && typeof prov.queryParams === "object") {
-      overrides.push(`model_providers.${id}.query_params=${JSON.stringify(prov.queryParams)}`);
+      overrides.push(`model_providers.${id}.query_params=${tomlInlineTable(prov.queryParams)}`);
+    }
+    if (prov.headers != null) {
+      if (!isStringMap(prov.headers)) fail(`profile "${name}": provider.headers must be an object of string values`);
+      overrides.push(`model_providers.${id}.http_headers=${tomlInlineTable(prov.headers)}`);
+    }
+    if (prov.envHeaders != null) {
+      if (!isStringMap(prov.envHeaders)) fail(`profile "${name}": provider.envHeaders must be an object { "Header": "ENV_VAR_NAME" }`);
+      for (const [header, envVar] of Object.entries(prov.envHeaders)) {
+        if (!process.env[envVar]) fail(`profile "${name}": env var ${envVar} (provider.envHeaders.${header}) is not set — export it before running`);
+      }
+      overrides.push(`model_providers.${id}.env_http_headers=${tomlInlineTable(prov.envHeaders)}`);
     }
     modelProvider = id;
+  }
+  for (const [key, flag] of [["contextWindow", "model_context_window"], ["autoCompactTokenLimit", "model_auto_compact_token_limit"]]) {
+    const v = merged[key];
+    if (v == null) continue;
+    if (!Number.isInteger(v) || v <= 0) fail(`profile "${name}": ${key} must be a positive integer (tokens)`);
+    overrides.push(`${flag}=${v}`);
   }
   if (merged.codexProfile) overrides.push(`profile=${JSON.stringify(merged.codexProfile)}`);
   if (modelProvider) overrides.push(`model_provider=${JSON.stringify(modelProvider)}`);
