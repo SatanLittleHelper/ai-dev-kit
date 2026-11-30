@@ -41,7 +41,7 @@ const TRANSIENT_STREAM_RE = /OutputTextDelta without active item|stream (?:disco
 // `await cmdNext(...)` entry point can use them without a TDZ error —
 // `const` declarations later in the file wouldn't be initialized yet
 // when cmdNext runs.
-const FINDING_AND_VERDICT = `For each finding:
+const FINDING_AND_VERDICT = `For each finding, start with a line in exactly this form (the severity word is always one of the English words below, even when the rest of the report is in another language; no parentheses, no translation):
 - **Severity**: critical | high | medium | low
 - **Location**: section / step / screen (with line numbers if helpful)
 - **Issue**: what's wrong
@@ -531,13 +531,24 @@ function parseVerdict(text) {
   return match ? match[1] : null;
 }
 
+// Severity words a model may use instead of the requested English ones (local models drift to the document's
+// language). Mapped to the canonical keys so the counters and the blocking count stay correct.
+const SEVERITY_WORDS = {
+  critical: "critical", "критическая": "critical", "критичная": "critical", "критический": "critical", "критичный": "critical",
+  high: "high", "высокая": "high", "высокий": "high",
+  medium: "medium", "средняя": "medium", "средний": "medium",
+  low: "low", "низкая": "low", "низкий": "low",
+};
+const SEVERITY_ALT = Object.keys(SEVERITY_WORDS).join("|");
+// 1) `**Severity**: low`, `Severity: low`, `**Severity:** low`, `Серьёзность: низкая`
+const SEVERITY_LABELLED_RE = new RegExp(`(?:severity|серь[её]зность|важность)\\**\\s*:\\s*\\**\\s*\\(?(${SEVERITY_ALT})(?![\\p{L}\\p{N}])`, "giu");
+// 2) a finding bullet that starts with the severity in brackets: `- (низкая) Секция…`, `* [high] …`
+const SEVERITY_BULLET_RE = new RegExp(`^\\s*(?:[-*]|\\d+[.)])\\s*[(\\[](${SEVERITY_ALT})[)\\]]`, "gimu");
+
 function countSeverities(text) {
   const counts = { critical: 0, high: 0, medium: 0, low: 0 };
-  const re = /\*\*Severity\*\*:\s*(critical|high|medium|low)\b/gi;
-  let m;
-  while ((m = re.exec(text)) !== null) {
-    const key = m[1].toLowerCase();
-    counts[key] = (counts[key] || 0) + 1;
+  for (const re of [SEVERITY_LABELLED_RE, SEVERITY_BULLET_RE]) {
+    for (const m of text.matchAll(re)) counts[SEVERITY_WORDS[m[1].toLowerCase()]] += 1;
   }
   return counts;
 }
