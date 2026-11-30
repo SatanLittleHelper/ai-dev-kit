@@ -13,7 +13,6 @@ This file is always in context through `rules/RULES.md`. It routes work to detai
 | Test scope, assertions, or coverage | Read `rules/base/testing.md` |
 | Test-worthy implementation or bug fix | Read `rules/base/testing.md` and `rules/base/test-execution-policy.md`, then invoke `superpowers:test-driven-development` |
 | Commit or branch | Read `rules/base/git-and-commits.md` |
-| Known file path, Bash vs MCP, or dedicated-tool choice | Read `rules/base/mcp-tool-priority.md` |
 | Claim work complete, fixed, or passing | Read `rules/skills/verification-before-completion.md` and run its required checks |
 | Test the current changes by hand ("протестируй изменения", "test my changes") | Invoke `testing-changes` |
 | Create a PR ("сделай ПР", "open a PR") | In Codex, use the `pr-flow` skill from the `pr-flow` plugin. In Claude Code, follow instructions injected by the `pr-flow` mod. If unavailable, read `rules/base/workflow-dependencies.md`. |

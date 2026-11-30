@@ -91,7 +91,6 @@ rules/
 | `workflow-and-misc.md` | `let`+переприсваивание, magic numbers, язык документации (rules — English, docs — русский) |
 | `testing.md` | **on-demand**: что покрывать тестами, стиль ассертов, tautology check |
 | `test-execution-policy.md` | **on-demand**: TDD по умолчанию — кто и когда пишет тесты |
-| `mcp-tool-priority.md` | **on-demand**: когда предпочитать выделенный MCP-инструмент простому Bash |
 | `git-and-commits.md` | **on-demand**: ветки, коммиты, формат сообщения, тикет-префикс |
 | `local-vs-shared.md` | on-demand. `*.local.md` vs обычный `*.md` |
 | `artifacts-and-tmp.md` | on-demand. Куда класть планы/спеки/отчёты/логи |
