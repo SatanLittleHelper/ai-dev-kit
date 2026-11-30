@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { run } from '../cli/run.mts'
+import { digestOf } from '../cli/preview.mts'
+import { parseReplies } from '../cli/draft.mts'
 import { PublishUnknownError } from '../src/types.mts'
 import { fakeProvider } from './fake.mts'
 import type { FakeData } from './fake.mts'
@@ -8,6 +10,8 @@ import { comment, pull, review, thread } from './helpers.mts'
 
 const DRAFT = { verdict: 'request-changes', body: 'Итог', comments: [{ path: 'src/a.ts', line: 5, body: 'Тут null' }] }
 const REPLIES = [{ threadId: '11:src/a.ts:7', body: 'Исправил' }, { body: 'Общий', quote: 'Когда?' }]
+const reviewDigest = () => digestOf(42, { action: 'review', draft: DRAFT as never })
+const replyDigest = () => digestOf(42, { action: 'reply', replies: parseReplies(JSON.stringify(REPLIES)) })
 
 function harness(data: Partial<FakeData> = {}, files: Record<string, string> = {}, env: Record<string, string> = { FORGEJO_TOKEN: 'SECRET' }) {
   const fake = fakeProvider({ me: 'me', pulls: [pull({ number: 42 })], ...data })
@@ -82,14 +86,30 @@ test('U51: pr feedback N печатает замечания; без замеч�
 test('U52: pr review без --confirm — dry-run, ничего не публикует', async () => {
   const h = harness({}, { 'draft.json': JSON.stringify(DRAFT) })
   assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json'), 0)
-  assert.deepEqual(JSON.parse(h.out.join('\n')).payload, DRAFT)
-  assert.equal(JSON.parse(h.out.join('\n')).dryRun, true)
+  const text = h.out.join('\n')
+  assert.ok(text.includes(`> ${DRAFT.body}`), text)
+  for (const comment of DRAFT.comments) assert.ok(text.includes(`${comment.path}:${comment.line}`) && text.includes(`> ${comment.body}`), text)
+  assert.ok(text.includes(`--confirm --digest ${reviewDigest()}`), text)
+  assert.equal(h.fake.published.length, 0)
+})
+
+test('U52a: pr review --confirm без --digest или с чужим — код 2, ничего не публикует', async () => {
+  const h = harness({}, { 'draft.json': JSON.stringify(DRAFT) })
+  assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', '--confirm'), 2)
+  assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', '--confirm', '--digest', 'wrong'), 2)
+  assert.match(h.err.join('\n'), /--digest/)
+  assert.equal(h.fake.published.length, 0)
+})
+
+test('U52b: правка файла после dry-run меняет отпечаток и блокирует публикацию', async () => {
+  const h = harness({}, { 'draft.json': JSON.stringify({ ...DRAFT, body: 'другой текст' }) })
+  assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', '--confirm', '--digest', reviewDigest()), 2)
   assert.equal(h.fake.published.length, 0)
 })
 
 test('U53: pr review --confirm публикует и печатает url', async () => {
   const h = harness({}, { 'draft.json': JSON.stringify(DRAFT) })
-  assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', '--confirm'), 0)
+  assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', '--confirm', '--digest', reviewDigest()), 0)
   assert.deepEqual(h.fake.published, [{ number: 42, draft: DRAFT }])
   assert.equal(JSON.parse(h.out.join('\n')).url, 'fake://42/review/1')
 })
@@ -102,7 +122,7 @@ test('U54: невалидный черновик ревью отклоняетс
     ['не json', 'не JSON'],
   ]
   for (const [text, fragment] of cases) {
-    for (const flags of [[], ['--confirm']]) {
+    for (const flags of [[], ['--confirm', '--digest', 'x']]) {
       const h = harness({}, { 'draft.json': text })
       assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', ...flags), 2)
       assert.ok(h.err.join('\n').includes(fragment), `${fragment}: ${h.err.join('\n')}`)
@@ -114,16 +134,20 @@ test('U54: невалидный черновик ревью отклоняетс
 test('U55: pr reply без --confirm — dry-run, с --confirm — публикация', async () => {
   const h = harness({}, { 'replies.json': JSON.stringify(REPLIES) })
   assert.equal(await h.exec('pr', 'reply', '42', '--file', 'replies.json'), 0)
-  assert.equal(JSON.parse(h.out.join('\n')).dryRun, true)
+  const text = h.out.join('\n')
+  for (const reply of REPLIES) assert.ok(text.includes(`> ${reply.body}`), text)
+  assert.ok(text.includes(`--confirm --digest ${replyDigest()}`), text)
   assert.equal(h.fake.replied.length, 0)
-  assert.equal(await h.exec('pr', 'reply', '42', '--file', 'replies.json', '--confirm'), 0)
+  assert.equal(await h.exec('pr', 'reply', '42', '--file', 'replies.json', '--confirm'), 2)
+  assert.equal(h.fake.replied.length, 0)
+  assert.equal(await h.exec('pr', 'reply', '42', '--file', 'replies.json', '--confirm', '--digest', replyDigest()), 0)
   assert.deepEqual(h.fake.replied, [{ number: 42, replies: REPLIES }])
 })
 
 test('U56: невалидный файл ответов отклоняется кодом 2', async () => {
   const cases: Array<[string, string]> = [['{"body":"x"}', 'массив'], ['[]', 'массив'], ['[{"threadId":"11:a.ts:1"}]', 'body']]
   for (const [text, fragment] of cases) {
-    for (const flags of [[], ['--confirm']]) {
+    for (const flags of [[], ['--confirm', '--digest', 'x']]) {
       const h = harness({}, { 'replies.json': text })
       assert.equal(await h.exec('pr', 'reply', '42', '--file', 'replies.json', ...flags), 2)
       assert.ok(h.err.join('\n').includes(fragment), `${fragment}: ${h.err.join('\n')}`)
@@ -142,16 +166,16 @@ test('U57: неизвестная команда и отсутствие ном�
 
 test('U58: неизвестный статус публикации — код 3', async () => {
   const h = harness({ publishReviewError: new PublishUnknownError('POST: сеть; статус публикации неизвестен — проверьте PR 42 перед повтором') }, { 'draft.json': JSON.stringify(DRAFT) })
-  assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', '--confirm'), 3)
+  assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', '--confirm', '--digest', reviewDigest()), 3)
   assert.match(h.err.join('\n'), /статус публикации неизвестен/)
   const replies = harness({ publishRepliesError: new PublishUnknownError('статус публикации неизвестен — проверьте PR 42') }, { 'replies.json': JSON.stringify(REPLIES) })
-  assert.equal(await replies.exec('pr', 'reply', '42', '--file', 'replies.json', '--confirm'), 3)
+  assert.equal(await replies.exec('pr', 'reply', '42', '--file', 'replies.json', '--confirm', '--digest', replyDigest()), 3)
   assert.match(replies.err.join('\n'), /статус публикации неизвестен/)
 })
 
 test('U59: остальные ошибки — код 1; токен не попадает в вывод', async () => {
   const h = harness({ publishReviewError: new Error('HTTP 500 echo SECRET') }, { 'draft.json': JSON.stringify(DRAFT) })
-  assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', '--confirm'), 1)
+  assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json', '--confirm', '--digest', reviewDigest()), 1)
   assert.ok(!`${h.out.join('')}${h.err.join('')}`.includes('SECRET'))
 })
 
