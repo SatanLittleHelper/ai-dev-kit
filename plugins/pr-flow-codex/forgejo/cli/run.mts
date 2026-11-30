@@ -1,6 +1,6 @@
 import { resolveConfig, TOKEN_ENV } from '../src/config.mts'
 import type { Config } from '../src/config.mts'
-import { groupRows, intakeItems, loadPr, pullRows, routeOf } from '../src/status.mts'
+import { groupRows, intakeItems, loadPr, pullRows, routeOf, stackDescendantsOf } from '../src/status.mts'
 import { renderDashboard } from '../src/dashboard.mts'
 import { PublishUnknownError } from '../src/types.mts'
 import type { ForgeProvider, PullDraft, MergeMethod } from '../src/types.mts'
@@ -141,8 +141,10 @@ async function execute(argv: string[], io: Io): Promise<void> {
       throw new CliError(`PR ${number} нельзя влить сейчас: ${reason}`, FAILURE_CODE)
     }
     if (!confirm) return print(io, { dryRun: true, action: 'merge', pull: number, base: route.baseRef, method, ci: route.ci })
+    // Дети считаем до слияния: после него Forgejo перенацеливает их на основную ветку и связь теряется.
+    const stackOpen = stackDescendantsOf((await provider.getPull(number)), await provider.listPulls('open'))
     await provider.mergePull(number, method as MergeMethod, route.headSha)
-    return print(io, { merged: true, pull: number, method })
+    return print(io, { merged: true, pull: number, method, stackOpen })
   }
   if (!confirm) return print(io, { dryRun: true, action: command, pull: number, payload: draft ?? replies })
   if (draft) return print(io, { published: true, ...(await provider.publishReview(number, draft)) })

@@ -186,7 +186,13 @@ test('U74: pr merge --confirm --method squash вливает PR', async () => {
   const h = harness({ pulls: [pull({ number: 42 })], reviews: { 42: [review()] } })
   assert.equal(await h.exec('pr', 'merge', '42', '--method', 'squash', '--confirm'), 0)
   assert.deepEqual(h.fake.merged, [{ number: 42, method: 'squash', headSha: 'h2' }])
-  assert.deepEqual(JSON.parse(h.out.join('\n')), { merged: true, pull: 42, method: 'squash' })
+  assert.deepEqual(JSON.parse(h.out.join('\n')), { merged: true, pull: 42, method: 'squash', stackOpen: [] })
+})
+
+test('U75: pr merge --confirm отдаёт открытые PR стека выше слитого, в том числе дальние', async () => {
+  const h = harness({ pulls: [pull({ number: 42, headRef: 'a' }), pull({ number: 43, headRef: 'b', baseRef: 'a' }), pull({ number: 44, headRef: 'c', baseRef: 'b' }), pull({ number: 50, headRef: 'x' })], reviews: { 42: [review()] } })
+  assert.equal(await h.exec('pr', 'merge', '42', '--confirm'), 0)
+  assert.deepEqual(JSON.parse(h.out.join('\n')).stackOpen, [43, 44])
 })
 
 test('U75: pr merge отказывает, если PR сейчас нельзя влить', async () => {

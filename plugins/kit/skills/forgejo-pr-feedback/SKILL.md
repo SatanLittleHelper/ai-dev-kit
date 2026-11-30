@@ -221,18 +221,19 @@ Make the changes of items with `valid` (comments and CI items; and the `todo` it
 
 ## After the merge
 
-Runs after every successful `pr merge <N> --confirm`, wherever it was offered (the table of step 1 or of step 7), before step 7. It moves the Jira task to «Тестирование» and hands it to the tester. It never blocks the merge and never undoes it. All the logic (issue key, tester email, the move) lives in the `jira` CLI; this section only runs it and reports.
+Runs only after `pr merge <N> --confirm` exited with code 0 and printed `merged: true` — a separate command, never chained to the merge with `;` and never run when the merge failed or was only a dry run. The CLI refuses to start without `--stack-open`, which exists only in that output. Runs after every successful `pr merge <N> --confirm`, wherever it was offered (the table of step 1 or of step 7), before step 7. It moves the Jira task to «Тестирование» and hands it to the tester. When the PR was one of a stack of PRs of the same task, the move happens only after the last one is merged: the CLI decides, not you. It never blocks the merge and never undoes it. All the logic (issue key, tester email, the move) lives in the `jira` CLI; this section only runs it and reports.
 
-1. `pr get <N>` → `headRef` and `title`.
+1. `pr get <N>` → `headRef` and `title`; `stackOpen` is the array from the `pr merge --confirm` output (open PRs of the stack above the merged one), joined with commas, e.g. `43,44`; an empty array → pass `--stack-open ""` (the flag is mandatory).
 2. Run (quote the title for the shell as one argument):
    ```bash
-   node <base>/../../tools/jira/cli/main.mts after-merge --head-ref <headRef> --title "<title>"
+   node <base>/../../tools/jira/cli/main.mts after-merge --head-ref <headRef> --title "<title>" --stack-open <stackOpen>
    ```
    It obeys `jira.dryRun`. stdout is one JSON line; branch by `result`:
 
 | `result` | What to do |
 |---|---|
 | `skipped`, `reason: no-jira` | The project does not use Jira. Say nothing, go to step 7. |
+| `skipped`, `reason: stack-open` | Say «<key>: в стеке ещё открыты #<open через запятую>, перевод в «Тестирование» после слияния последнего», go to step 7. Do not move the task. |
 | `skipped`, `reason: no-key` | Say «В PR нет ключа задачи Jira, перевод в «Тестирование» пропущен», go to step 7. |
 | `needs-tester-email` | Ask once with AskUserQuestion «Email тестировщика, которого назначить исполнителем?» with the option «Без смены исполнителя». An email → run the same command again with `--tester-email <email>` (the CLI saves it as `jira.testerEmail`). «Без смены исполнителя» → run it again with `--no-assignee`. |
 | `done`, `status: transitioned` or `already-in-testing` | Say «<key> → «Тестирование»» and, when the JSON has `assignee`, «исполнитель <assignee>». |

@@ -10,6 +10,7 @@ interface ProjectJson {
 
 export type Plan =
   | { result: 'skipped'; reason: 'no-jira' | 'no-key' }
+  | { result: 'skipped'; reason: 'stack-open'; key: string; open: number[] }
   | { result: 'needs-tester-email'; key: string }
   | { result: 'ready'; key: string; assignee?: string }
 
@@ -18,6 +19,7 @@ export interface AfterMergeInput {
   title: string
   testerEmail?: string
   noAssignee: boolean
+  stackOpen?: readonly number[]
 }
 
 export function findIssueKey(texts: readonly string[], ticketPrefix?: string): string | undefined {
@@ -33,6 +35,8 @@ export function planAfterMerge(json: ProjectJson, input: AfterMergeInput): Plan 
   if (!text(json.jira?.baseUrl)) return { result: 'skipped', reason: 'no-jira' }
   const key = findIssueKey([input.headRef, input.title], text(json.ticketPrefix))
   if (!key) return { result: 'skipped', reason: 'no-key' }
+  // Задача уходит в тестирование только после слияния последнего PR стека.
+  if (input.stackOpen?.length) return { result: 'skipped', reason: 'stack-open', key, open: [...input.stackOpen] }
   if (input.noAssignee) return { result: 'ready', key }
   const assignee = input.testerEmail ?? text(json.jira?.testerEmail)
   return assignee ? { result: 'ready', key, assignee } : { result: 'needs-tester-email', key }

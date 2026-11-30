@@ -34,6 +34,14 @@ test('M1 U3: план — email из флага главнее сохранён�
   assert.deepEqual(planAfterMerge(configured, { ...input, noAssignee: true }), { result: 'ready', key: 'ABC-1' })
 })
 
+test('M1 U3b: пока в стеке есть открытые PR, перевод пропускается; пустой стек не мешает', () => {
+  const input = { headRef: 'ABC-1-x', title: '', noAssignee: true }
+  assert.deepEqual(planAfterMerge(configured, { ...input, stackOpen: [43, 44] }), { result: 'skipped', reason: 'stack-open', key: 'ABC-1', open: [43, 44] })
+  assert.deepEqual(planAfterMerge(configured, { ...input, stackOpen: [] }), { result: 'ready', key: 'ABC-1' })
+  assert.deepEqual(parseAfterMergeArgs(['--head-ref', 'x', '--stack-open', '43, 44']).stackOpen, [43, 44])
+  assert.throws(() => parseAfterMergeArgs(['--head-ref', 'x', '--stack-open', 'a']), CliError)
+})
+
 test('M1 U4: withTesterEmail дописывает ключ и сохраняет остальное', () => {
   const raw = JSON.stringify({ ticketPrefix: 'ABC', jira: { baseUrl: 'https://j', dryRun: true } })
   assert.deepEqual(JSON.parse(withTesterEmail(raw, TESTER)), { ticketPrefix: 'ABC', jira: { baseUrl: 'https://j', dryRun: true, testerEmail: TESTER } })
@@ -41,11 +49,11 @@ test('M1 U4: withTesterEmail дописывает ключ и сохраняет
 
 test('M1 U5: разбор аргументов after-merge', () => {
   assert.deepEqual(
-    parseAfterMergeArgs(['--head-ref', 'ABC-1-x', '--title', 'ABC-1: Заголовок', '--tester-email', TESTER, '--no-dry-run']),
-    { headRef: 'ABC-1-x', title: 'ABC-1: Заголовок', testerEmail: TESTER, noAssignee: false, dryRun: false },
+    parseAfterMergeArgs(['--head-ref', 'ABC-1-x', '--stack-open', '', '--title', 'ABC-1: Заголовок', '--tester-email', TESTER, '--no-dry-run']),
+    { headRef: 'ABC-1-x', title: 'ABC-1: Заголовок', testerEmail: TESTER, noAssignee: false, stackOpen: [], dryRun: false },
   )
-  assert.deepEqual(parseAfterMergeArgs(['--head-ref', 'x', '--no-assignee']), { headRef: 'x', title: '', noAssignee: true, dryRun: undefined })
-  for (const args of [[], ['--title', 'a'], ['--head-ref', 'x', '--tester-email', 'petrov'], ['--head-ref', 'x', '--no-assignee', '--tester-email', TESTER]]) {
+  assert.deepEqual(parseAfterMergeArgs(['--head-ref', 'x', '--stack-open', '', '--no-assignee']), { headRef: 'x', title: '', noAssignee: true, stackOpen: [], dryRun: undefined })
+  for (const args of [[], ['--title', 'a'], ['--head-ref', 'x'], ['--head-ref', 'x', '--stack-open', '', '--tester-email', 'petrov'], ['--head-ref', 'x', '--stack-open', '', '--no-assignee', '--tester-email', TESTER]]) {
     assert.throws(() => parseAfterMergeArgs(args), CliError)
   }
 })
