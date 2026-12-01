@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { dueDrift } from './drift.mts'
 import { fileHash, pathsAlias, repoRelative } from './evidence.mts'
 import { parseDecision, parseReviewDecision } from './plannotator.mts'
+import { planReviewPath, releaseSessionView } from './plan-review.mts'
 import { blocked, currentStage } from './responses.mts'
 import { isDocumentStage } from './stages.mts'
 import type { DocumentStageName } from './stages.mts'
@@ -67,6 +68,7 @@ function consumeDecision(root: string, id: string, resultFile: string): FlowResp
   if (decision.kind !== 'approved' && session.status === 'open') {
     session.status = 'resolved'
     writeState(root, state)
+    releaseSessionView(root, session)
   }
 
   if (decision.kind === 'invalid') return blocked(`Не удалось разобрать ответ Plannotator: ${decision.error ?? session.resultFile}.`)
@@ -140,7 +142,17 @@ function finalize(root: string, state: TaskState, session: Session, feedback?: s
     if (!bytes || hash !== session.draftHash) {
       session.status = 'stale'
       writeState(root, state)
+      releaseSessionView(root, session)
       return staleDraft()
+    }
+
+    const view = session.reviewView
+    if (view && (view.path !== planReviewPath(session.draft) || repoRelative(root, root, view.path) === null ||
+      fileHash(root, view.path) !== view.hash)) {
+      session.status = 'stale'
+      writeState(root, state)
+      releaseSessionView(root, session)
+      return blocked('Копия плана изменена после показа в Plannotator. Повторите flow submit.')
     }
 
     const previous = fileHash(root, target)
@@ -171,6 +183,7 @@ function finalize(root: string, state: TaskState, session: Session, feedback?: s
     if (state.superseded) state.superseded = state.superseded.filter(entry => entry.path !== session.target)
     requireActualization(state, stage.name as DocumentStageName)
     writeState(root, state)
+    releaseSessionView(root, session)
     removeApprovedDraft(root, session)
 
     return approved(state, session)

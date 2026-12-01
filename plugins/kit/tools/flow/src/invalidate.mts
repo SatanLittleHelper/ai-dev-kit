@@ -1,4 +1,5 @@
 import { fileHash } from './evidence.mts'
+import { releaseSessionView } from './plan-review.mts'
 import { isDocumentStage } from './stages.mts'
 import type { DocumentStageName } from './stages.mts'
 import type { ResetNotice, TaskState } from './types.mts'
@@ -36,7 +37,10 @@ export function invalidate(root: string, state: TaskState): ResetNotice | undefi
 
     const file = stage.evidence
     const reset = state.stages.slice(index)
-    if (state.session && reset.some(target => target.name === state.session?.stage)) delete state.session
+    if (state.session && reset.some(target => target.name === state.session?.stage)) {
+      releaseSessionView(root, state.session)
+      delete state.session
+    }
     if (state.drift) {
       state.drift = state.drift.filter(entry => !reset.some(target => target.name === entry.stage))
       if (state.drift.length === 0) delete state.drift

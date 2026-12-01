@@ -6,6 +6,7 @@ const TEMPLATE_LABELS = /\b(For agentic workers|REQUIRED SUB-SKILL|Global Constr
 
 export function checkRussian(markdown: string): string[] {
   const prose = stripCode(markdown)
+    .replace(/^<!-- (?:plan-review:[a-z][a-z0-9-]*|plan-review-disagreement:end) -->\r?$/gm, '')
     .replace(/^>.*For agentic workers.*$/gm, '')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/\S*[\\/]\S*/g, '')
