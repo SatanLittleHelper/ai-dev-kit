@@ -3,7 +3,7 @@
 <h1 id="key-val"></h1>
 <div id="opsbar-opsbar-transitions"></div>
 <script>
-  const { key, status, options, layout, users, assignee, summary, description } = __DATA__
+  const { key, status, options, layout, users, assignee, summary, description, comments: savedComments } = __DATA__
   const toolbar = document.querySelector('#opsbar-opsbar-transitions')
   document.querySelector('#key-val').textContent = key
 
@@ -95,6 +95,7 @@
   let currentDescription = description
   newElement('h2', { id: 'summary-val', textContent: summary }, document.body)
   const comments = newElement('div', { id: 'comments' }, document.body)
+  savedComments.forEach(text => newElement('div', { className: 'activity-comment', textContent: text }, comments))
   const showError = text => newElement('div', { className: 'aui-message-error', textContent: text }, document.body).setAttribute('role', 'alert')
   const post = async body => {
     const result = await fetch(location.pathname, { method: 'POST', body: JSON.stringify(body) })

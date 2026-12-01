@@ -16,6 +16,7 @@ test('E18: ключ не получен после Create — код 5, Create �
   fake.state.failMode = 'noKey'
   const result = await sandbox(fake).run(CREATE)
   assert.equal(result.code, 5)
+  assert.match(result.stderr, /\[jira create\/confirmation\]/)
   assert.match(result.stderr, /Состояние неизвестно/)
   assert.equal(fake.state.submits, 1)
 })
@@ -25,6 +26,7 @@ test('E19: Jira показала ошибку после Create — код 5, Cr
   const result = await sandbox(fake).run(CREATE)
   assert.equal(result.code, 5)
   assert.equal(result.stdout, '')
+  assert.match(result.stderr, /\[jira create\/confirmation\].*ошибк/i)
   assert.equal(fake.state.submits, 1)
 })
 
@@ -42,5 +44,16 @@ test('E23: сбой самого нажатия Create — код 5', async () =
   const result = await sandbox(fake).run([...CREATE])
   assert.equal(result.code, 5)
   assert.equal(result.stdout, '')
+  assert.match(result.stderr, /\[jira create\/submit\]/)
   assert.match(result.stderr, /Состояние неизвестно/)
+})
+
+test('ссылка без ключа имеет отдельную причину', async () => {
+  fake.state.flavor = 'server'
+  fake.state.types = ['Задача']
+  fake.state.failMode = 'linkWithoutKey'
+  const result = await sandbox(fake).run([...CREATE, '--type', 'Задача'])
+  assert.equal(result.code, 5)
+  assert.match(result.stderr, /ссылк.*ключ/i)
+  assert.equal(fake.state.submits, 1)
 })

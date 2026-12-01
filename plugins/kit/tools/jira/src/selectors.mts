@@ -47,7 +47,8 @@ export const sel = {
   listboxReady: (page: Page): Locator => page.locator('[role="listbox"][aria-busy="false"]').or(page.locator('a.aui-list-item-link[role="option"]')).first(),
   options: (page: Page): Locator => page.getByRole('option').and(page.locator(':not(option)')),
   createdLink: (page: Page): Locator => page.getByRole('status').getByRole('link', { name: ISSUE_KEY }).or(page.locator('a.issue-created-key')).first(),
-  errorAlert: (page: Page): Locator => page.getByRole('alert'),
+  errorAlert: (page: Page): Locator => page.locator('.aui-message-error, [role="alert"][data-type="error"]').or(page.getByRole('alert')),
+  formError: (dialog: Locator): Locator => dialog.locator('.error, .error-message, [data-error]').filter({ visible: true }),
   issueHeading: (page: Page, key: string): Locator => page.getByRole('heading', { name: key, exact: true }),
 }
 

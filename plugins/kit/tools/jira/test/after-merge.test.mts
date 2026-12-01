@@ -67,7 +67,7 @@ function issue(): void {
 test('M1 I1: переход и назначение; email из флага сохраняется в dev-conventions', async () => {
   issue()
   const box = sandbox(fake)
-  const response = await box.run(['after-merge', '--head-ref', `${KEY}-fix`, '--title', 'Заголовок', '--tester-email', TESTER, '--no-dry-run'])
+  const response = await box.run(['after-merge', '--stack-open', '', '--head-ref', `${KEY}-fix`, '--title', 'Заголовок', '--tester-email', TESTER, '--no-dry-run'])
 
   assert.equal(response.code, 0, response.stderr)
   assert.deepEqual(JSON.parse(response.stdout), {
@@ -81,7 +81,7 @@ test('M1 I1: переход и назначение; email из флага со�
 
 test('M1 I2: сохранённый jira.testerEmail используется без флага', async () => {
   issue()
-  const response = await sandbox(fake, { jira: { testerEmail: TESTER } }).run(['after-merge', '--head-ref', `${KEY}-fix`, '--no-dry-run'])
+  const response = await sandbox(fake, { jira: { testerEmail: TESTER } }).run(['after-merge', '--stack-open', '', '--head-ref', `${KEY}-fix`, '--no-dry-run'])
 
   assert.equal(response.code, 0, response.stderr)
   assert.equal(JSON.parse(response.stdout).assignee, TESTER)
@@ -90,7 +90,7 @@ test('M1 I2: сохранённый jira.testerEmail используется б
 
 test('M1 I3: без email — needs-tester-email, Jira не тронута', async () => {
   issue()
-  const response = await sandbox(fake).run(['after-merge', '--head-ref', `${KEY}-fix`, '--no-dry-run'])
+  const response = await sandbox(fake).run(['after-merge', '--stack-open', '', '--head-ref', `${KEY}-fix`, '--no-dry-run'])
 
   assert.equal(response.code, 0, response.stderr)
   assert.deepEqual(JSON.parse(response.stdout), { result: 'needs-tester-email', key: KEY })
@@ -99,7 +99,7 @@ test('M1 I3: без email — needs-tester-email, Jira не тронута', asy
 
 test('M1 I4: --no-assignee — только переход', async () => {
   issue()
-  const response = await sandbox(fake).run(['after-merge', '--head-ref', `${KEY}-fix`, '--no-assignee', '--no-dry-run'])
+  const response = await sandbox(fake).run(['after-merge', '--stack-open', '', '--head-ref', `${KEY}-fix`, '--no-assignee', '--no-dry-run'])
 
   assert.equal(response.code, 0, response.stderr)
   assert.equal(JSON.parse(response.stdout).result, 'done')
@@ -107,8 +107,20 @@ test('M1 I4: --no-assignee — только переход', async () => {
 })
 
 test('M1 I5: нет ключа в ветке и заголовке — skipped no-key', async () => {
-  const response = await sandbox(fake).run(['after-merge', '--head-ref', 'feature/login', '--title', 'Без ключа'])
+  const response = await sandbox(fake).run(['after-merge', '--stack-open', '', '--head-ref', 'feature/login', '--title', 'Без ключа'])
 
   assert.equal(response.code, 0, response.stderr)
   assert.deepEqual(JSON.parse(response.stdout), { result: 'skipped', reason: 'no-key' })
+})
+
+test('M1 I6: ошибка перехода после сохранения адреса сохраняет контекст и настройки', async () => {
+  issue()
+  fake.state.transitionMode = 'rejected'
+  const box = sandbox(fake)
+  const response = await box.run(['after-merge', '--stack-open', '', '--head-ref', `${KEY}-fix`, '--tester-email', TESTER, '--no-dry-run'])
+  assert.equal(response.code, 5)
+  assert.equal(response.stdout, '')
+  assert.match(response.stderr, /after-merge\/transition\.confirmation/)
+  assert.match(response.stderr, /Адрес тестировщика уже сохранён/)
+  assert.equal(JSON.parse(readFileSync(join(box.cwd, '.claude', 'dev-conventions.json'), 'utf8')).jira.testerEmail, TESTER)
 })

@@ -49,3 +49,13 @@ test('S5: проект не найден — код 3, Create не нажат', 
   assert.equal(result.code, 3)
   assert.equal(fake.state.submits, 0)
 })
+
+test('S6: ошибка поля без alert сообщает причину после единственной отправки', async () => {
+  useServerFlavor()
+  fake.state.failMode = 'fieldError'
+  const result = await sandbox(fake).run([...CREATE, '--type', 'Задача'])
+  assert.equal(result.code, 5)
+  assert.equal(result.stdout, '')
+  assert.match(result.stderr, /\[jira create\/confirmation\].*Тема обязательна/)
+  assert.equal(fake.state.submits, 1)
+})

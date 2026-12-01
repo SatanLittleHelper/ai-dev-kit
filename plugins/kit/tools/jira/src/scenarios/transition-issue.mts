@@ -1,8 +1,8 @@
 import type { ElementHandle, Locator, Page } from 'playwright-core'
-import { assertJiraSession } from '../browser.mts'
+import { assertJiraSession, visibleError } from '../browser.mts'
 import { issueUrl } from '../config.mts'
 import type { JiraConfig } from '../config.mts'
-import { CliError, EXIT, firstLine } from '../errors.mts'
+import { CliError, EXIT, firstLine, step } from '../errors.mts'
 import { transitionSel as sel } from '../selectors.mts'
 import { JIRA_STATUS } from '../statuses.mts'
 import { assignIssue } from './assign-issue.mts'
@@ -37,7 +37,7 @@ interface TransitionResult {
   assignee?: string
 }
 
-async function assertIssue(page: Page, url: string, key: string, available = true): Promise<void> {
+async function assertIssue(page: Page, url: string, key: string, available = true, status?: number): Promise<void> {
   assertJiraSession(page, url)
   const expected = new URL(url)
   const actual = new URL(page.url())
@@ -45,16 +45,18 @@ async function assertIssue(page: Page, url: string, key: string, available = tru
 
   if (!available || actual.origin !== expected.origin || actual.pathname.replace(/\/$/, '') !== expected.pathname ||
       (await issueKey.innerText().catch(() => '')).trim() !== key) {
-    throw new CliError(`Карточка ${key} не найдена по ожидаемому адресу.`, EXIT.NOT_FOUND)
+    throw new CliError(`Карточка ${key} не найдена по ожидаемому адресу${status ? ` (HTTP ${status})` : ''}.`, EXIT.NOT_FOUND, 'navigation')
   }
 }
 
 export async function readIssue(page: Page, url: string, key: string): Promise<{ status: string; locator: Locator }> {
-  const response = await page.goto(url)
-  await assertIssue(page, url, key, response?.ok() ?? false)
+  const response = await step('navigation', 'Открытие', `карточки ${key}`, () => page.goto(url))
+  assertJiraSession(page, url)
+  if (response && !response.ok() && response.status() !== 404) throw new CliError(`Карточка ${key}: HTTP ${response.status()}.`, EXIT.FAILURE, 'navigation')
+  await assertIssue(page, url, key, response?.ok() ?? false, response?.status() === 404 ? 404 : undefined)
 
   const locator = sel.classicStatus(page).or(sel.statusMenuTrigger(page)).filter({ visible: true })
-  await locator.first().waitFor()
+  await step('read', 'Чтение', `статуса задачи ${key}`, () => locator.first().waitFor())
   const current = await sel.classicStatus(page).isVisible() ? sel.classicStatus(page) : sel.statusMenuTrigger(page)
   return { status: (await current.innerText()).trim(), locator: current }
 }
@@ -116,8 +118,9 @@ async function assignAfterTransition(page: Page, request: Request, issueStatus: 
   try {
     await assignIssue(page, request.assignee)
   } catch (error) {
-    if (!(error instanceof CliError)) throw error
-    throw new CliError(`${error.message} Задача ${request.key} в статусе «${issueStatus}»; повторная команда только назначит исполнителя.`, error.code)
+    const classified = error instanceof CliError ? error : new CliError(`Ошибка назначения: ${firstLine(error)}.`, EXIT.UNKNOWN, 'confirmation')
+    const outcome = classified.code === EXIT.UNKNOWN ? 'Назначение не подтверждено; проверьте исполнителя в Jira.' : 'повторная команда только назначит исполнителя.'
+    throw new CliError(`Переход ${request.key} в «${issueStatus}» подтверждён. ${classified.message} ${outcome}`, classified.code, `assign.${classified.stage ?? 'selection'}`)
   }
 }
 
@@ -134,7 +137,7 @@ export async function transitionIssue(page: Page, request: Request): Promise<Tra
 
   const initial = await readIssue(page, url, key)
   const alreadyThere = matches(initial.status, names)
-  const selected = alreadyThere ? null : await chooseAction(page, request, names, initial.status)
+  const selected = alreadyThere ? null : await step('selection', 'Выбор', `перехода задачи ${key}`, () => chooseAction(page, request, names, initial.status))
   if (dryRun) {
     await pause?.()
     return { key, url, status: 'dry-run', issueStatus: initial.status, ...extra }
@@ -151,18 +154,30 @@ export async function transitionIssue(page: Page, request: Request): Promise<Tra
     throw new CliError(`Меню переходов задачи ${key} изменилось. Повторите команду.`, EXIT.FAILURE)
   }
 
-  let confirmedStatus: string
+  let observed = initial.status
+  let failure = ''
+  let clickError: unknown
+  try { await action.click() } catch (error) { clickError = error }
+  if (!clickError) {
+    try {
+      const escaped = names.map(name => name.trim().split(/\s+/).map(RegExp.escape).join('\\s+'))
+      const finished = initial.locator.filter({ hasText: new RegExp(`^\\s*(?:${escaped.join('|')})\\s*$`, 'i') })
+      await finished.or(sel.error(page)).first().waitFor().catch(() => undefined)
+      const observation = await visibleError(sel.error(page))
+      failure = observation.text || (observation.failure ? `Чтение сообщения Jira: ${observation.failure}.` : '')
+    } catch (error) { failure = `Проверка сообщения Jira: ${firstLine(error)}.` }
+  }
+  let confirmedStatus: string | undefined
+  let verificationError = ''
   try {
-    await action.click()
-    const escaped = names.map(name => name.trim().split(/\s+/).map(RegExp.escape).join('\\s+'))
-    const finished = initial.locator.filter({ hasText: new RegExp(`^\\s*(?:${escaped.join('|')})\\s*$`, 'i') })
-    await finished.or(sel.error(page)).first().waitFor().catch(() => undefined)
-    const failure = await sel.error(page).isVisible() ? (await sel.error(page).innerText()).trim() : ''
     const confirmed = await readIssue(page, url, key)
-    if (!matches(confirmed.status, names)) throw new Error(failure || `Jira показывает статус «${confirmed.status}».`)
-    confirmedStatus = confirmed.status
-  } catch (error) {
-    throw new CliError(`Не удалось подтвердить переход задачи ${key}: ${firstLine(error)}`, EXIT.UNKNOWN)
+    observed = confirmed.status
+    if (matches(confirmed.status, names)) confirmedStatus = confirmed.status
+  } catch (error) { verificationError = error instanceof CliError ? error.message : firstLine(error) }
+  if (!confirmedStatus) {
+    const reason = failure || (clickError ? `Клик по переходу: ${firstLine(clickError)}.` : 'Результат не подтверждён.')
+    const verification = verificationError ? ` Проверка карточки: ${verificationError}` : ''
+    throw new CliError(`Не удалось подтвердить переход задачи ${key} в «${names.join(' / ')}». Последний наблюдаемый статус «${observed}». ${reason}${verification}`, EXIT.UNKNOWN, clickError ? 'submit' : 'confirmation')
   }
   await assignAfterTransition(page, request, confirmedStatus)
   return { key, url, status: 'transitioned', issueStatus: confirmedStatus, ...extra }

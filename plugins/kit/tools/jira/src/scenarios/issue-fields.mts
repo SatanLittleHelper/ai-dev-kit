@@ -9,7 +9,7 @@ export async function openEditDialog(page: Page): Promise<void> {
     await editSel.dialog(page).waitFor()
     if (await editSel.textTab(page).isVisible()) await editSel.textTab(page).click()
   } catch (error) {
-    throw new CliError(`Не удалось открыть диалог редактирования (нет прав на правку?): ${firstLine(error)}.`, EXIT.FAILURE)
+    throw new CliError(`Не удалось открыть диалог редактирования: ${firstLine(error)}.`, EXIT.FAILURE, 'open')
   }
 }
 

@@ -7,7 +7,7 @@ import { editIssue } from '../src/scenarios/edit-issue.mts'
 import { planAfterMerge, withTesterEmail } from '../src/after-merge.mts'
 import { loadConfig, resolveDryRun, resolveIssueType, resolveProject } from '../src/config.mts'
 import type { JiraConfig } from '../src/config.mts'
-import { CliError, EXIT } from '../src/errors.mts'
+import { CliError, EXIT, technicalCode } from '../src/errors.mts'
 import { launch, openJira, whenClosed, withSession } from '../src/browser.mts'
 import { ensurePlaywright, jiraHome, loadPlaywright, npmInstall, profilePath, withLock } from '../src/profile.mts'
 import type { PlaywrightModule } from '../src/profile.mts'
@@ -137,13 +137,21 @@ async function afterMerge(rest: string[], io: Io): Promise<number> {
     io.out(JSON.stringify(plan))
     return 0
   }
-  if (args.testerEmail) io.writeFile(path, withTesterEmail(raw, args.testerEmail))
+  if (args.testerEmail) {
+    try { io.writeFile(path, withTesterEmail(raw, args.testerEmail)) }
+    catch (error) { throw new CliError(`Не удалось сохранить адрес тестировщика в настройках${technicalCode(error) ? ` (${technicalCode(error)})` : ''}.`, EXIT.FAILURE, 'config.write') }
+  }
 
   const argv = [plan.key, '--to', 'testing']
   if (plan.assignee) argv.push('--assignee', plan.assignee)
   if (args.dryRun !== undefined) argv.push(args.dryRun ? '--dry-run' : '--no-dry-run')
   let reply = ''
-  const code = await transition(argv, { ...io, out: text => { reply = text } })
+  let code: number
+  try { code = await transition(argv, { ...io, out: text => { reply = text } }) }
+  catch (error) {
+    if (error instanceof CliError) throw new CliError(`${error.message}${args.testerEmail ? ' Адрес тестировщика уже сохранён в настройках.' : ''}`, error.code, `transition.${error.stage ?? 'operation'}`)
+    throw error
+  }
   if (code === 0) io.out(JSON.stringify({ result: 'done', ...JSON.parse(reply) }))
   return code
 }
@@ -161,16 +169,16 @@ async function get(rest: string[], io: Io): Promise<number> {
 function readText(io: Io, path: string): string {
   try {
     return io.readFile(path)
-  } catch {
-    throw usageError(`не удалось прочитать файл ${path}`)
+  } catch (error) {
+    throw new CliError(`не удалось прочитать файл ${path}${technicalCode(error) ? ` (${technicalCode(error)})` : ''}`, EXIT.FAILURE, 'read')
   }
 }
 
 function writeText(io: Io, path: string, content: string): void {
   try {
     io.writeFile(path, content)
-  } catch {
-    throw new CliError(`Не удалось записать файл ${path}.`, EXIT.FAILURE)
+  } catch (error) {
+    throw new CliError(`Не удалось записать файл ${path}${technicalCode(error) ? ` (${technicalCode(error)})` : ''}.`, EXIT.FAILURE, 'write')
   }
 }
 
@@ -180,7 +188,7 @@ function draft(rest: string[], io: Io): number {
   const text = readText(io, args.file)
   if (args.action === 'split') {
     const parsed = parseDraft(text)
-    if (!parsed.ok) throw new CliError(`Черновик не разобран:\n${formatErrors(parsed.errors)}`, EXIT.FAILURE)
+    if (!parsed.ok) throw new CliError(`Черновик не разобран:\n${formatErrors(parsed.errors)}`, EXIT.FAILURE, 'parse')
     const stem = join(args.outDir ?? dirname(args.file), basename(args.file).replace(/\.[^.]+$/, ''))
     writeText(io, `${stem}.title.txt`, parsed.title)
     writeText(io, `${stem}.body.txt`, parsed.body)
@@ -246,7 +254,11 @@ export async function run(argv: string[], io: Io): Promise<number> {
     if (command === 'login') return await login(rest, io)
     throw usageError('Неизвестная команда.')
   } catch (error) {
-    io.err(error instanceof Error ? error.message : String(error))
+    const command = argv[0] ?? 'cli'
+    const name = command === 'draft' && ['split', 'lint'].includes(argv[1]) ? `draft ${argv[1]}` : command
+    const stage = error instanceof CliError ? error.stage ?? 'arguments' : 'operation'
+    const message = error instanceof CliError ? error.message : 'Неизвестная техническая ошибка.'
+    io.err(`[jira ${name}/${stage}] ${message}`)
     return error instanceof CliError ? error.code : EXIT.FAILURE
   }
 }

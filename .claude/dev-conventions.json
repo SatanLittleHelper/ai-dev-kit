@@ -2,7 +2,7 @@
   "codex": {
     "profile": "codex",
     "profiles": {
-      "codex": { "model": "gpt-6.1-terra", "effort": "medium" },
+      "codex": { "model": "gpt-6.2-sol", "effort": "medium" },
       "local": {
         "model": "YOUR-MODEL",
         "provider": {

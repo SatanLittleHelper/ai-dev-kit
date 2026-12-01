@@ -93,6 +93,9 @@ test('ED1 I7: Jira не ответила — код 5, ничего не изм�
   const response = await sandbox(fake, { body: BODY }).run(BOTH)
 
   assert.equal(response.code, 5, response.stderr)
+  assert.match(response.stderr, /\[jira edit\/confirmation\]/)
+  assert.match(response.stderr, /title.*description|description.*title/)
+  assert.doesNotMatch(response.stderr, /Заголовок задачи|h3\. Контекст/)
   assert.match(response.stderr, /Состояние неизвестно/)
   assert.equal(fake.state.editSaves, 1)
   assert.equal(fake.state.issues[0].summary, 'Старое')

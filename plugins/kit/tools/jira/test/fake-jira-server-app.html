@@ -103,6 +103,7 @@ function openDialog() {
         assignee: values['assignee-field'],
       }),
     });
+    if (response.status === 400) { var failure = await response.json(); dialog.appendChild(el('div', { 'class': 'error' }, failure.error)); return; }
     if (!response.ok) { showFlag(el('div', { role: 'alert', 'class': 'aui-message-error' }, 'Ошибка Jira: ' + response.status)); return; }
     var created = await response.json();
     var flag = el('div', { 'class': 'aui-flag', role: 'alert' });
