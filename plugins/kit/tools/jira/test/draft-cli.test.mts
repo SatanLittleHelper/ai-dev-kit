@@ -78,5 +78,5 @@ test('DC1 I6: нет файла — код 1', async () => {
   const response = await sandbox(fake).run(['draft', 'lint', 'missing.md'])
 
   assert.equal(response.code, 1)
-  assert.match(response.stderr, /не удалось прочитать файл/)
+  assert.match(response.stderr, /\[jira draft lint\/read\].*не удалось прочитать файл.*ENOENT/)
 })

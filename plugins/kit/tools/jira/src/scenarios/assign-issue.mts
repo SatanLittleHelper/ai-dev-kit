@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core'
+import { visibleError } from '../browser.mts'
 import { choose } from '../choose.mts'
-import { CliError, EXIT } from '../errors.mts'
+import { CliError, EXIT, firstLine, step } from '../errors.mts'
 import { transitionSel as sel } from '../selectors.mts'
 
 // В строке подсказки («ФИО - email (логин)») email стоит отдельным токеном; сравниваем его целиком, а не по вхождению.
@@ -8,15 +9,31 @@ const emailIn = (label: string): string | undefined => label.match(/[^\s()]+@[^\
 
 // Назначает исполнителя через диалог Assign на карточке. Повторное назначение того же пользователя ничего не меняет.
 export async function assignIssue(page: Page, email: string): Promise<void> {
-  await sel.assignLink(page).click()
-  await sel.assignDialog(page).waitFor()
+  await step('open', 'Открытие', 'диалога назначения', async () => { await sel.assignLink(page).click(); await sel.assignDialog(page).waitFor() })
   // Jira ищет по логину (часть email до «@»), а в строке подсказки показывает полный email — по нему и сверяем точно.
   const login = email.split('@')[0]
-  await choose(page, sel.assignField(page), login, label => emailIn(label) === email.toLowerCase(), 'Исполнитель')
-  await sel.assignSubmit(page).click()
-  await sel.assignDialog(page).waitFor({ state: 'hidden' }).catch(() => undefined)
-  if (await sel.assignDialog(page).isVisible() || await sel.error(page).isVisible()) {
-    const reason = await sel.error(page).isVisible() ? (await sel.error(page).innerText()).trim() : 'диалог не закрылся'
-    throw new CliError(`Не удалось назначить исполнителя ${email}: ${reason}.`, EXIT.UNKNOWN)
+  await step('selection', 'Выбор', 'исполнителя', () => choose(page, sel.assignField(page), login, label => emailIn(label) === email.toLowerCase(), 'Исполнитель'))
+  const selected = (await sel.assignField(page).inputValue()).trim()
+  let clickError: unknown
+  let closed = false
+  try {
+    await sel.assignSubmit(page).click()
+    await sel.assignDialog(page).waitFor({ state: 'hidden' })
+    closed = true
+  } catch (error) { clickError = error }
+  const observation = await visibleError(sel.error(page))
+  // Штатное закрытие диалога без ошибки Jira остаётся подтверждением назначения.
+  if (closed && !observation.text && !observation.failure) return
+  let confirmed = false
+  let verificationError = ''
+  try {
+    const response = await page.goto(page.url())
+    const actual = (await sel.assigneeValue(page).innerText()).trim().toLowerCase()
+    confirmed = Boolean(response?.ok()) && [login, selected].some(value => value && value.toLowerCase() === actual)
+  } catch (error) { verificationError = firstLine(error) }
+  if (!confirmed) {
+    const detail = observation.text || observation.failure || (clickError ? firstLine(clickError) : 'назначение не подтверждено')
+    const verification = verificationError ? ` Проверка карточки: ${verificationError}.` : ''
+    throw new CliError(`Не удалось назначить исполнителя ${email}: ${detail}.${verification}`, EXIT.UNKNOWN, 'confirmation')
   }
 }

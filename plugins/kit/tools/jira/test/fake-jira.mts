@@ -17,6 +17,7 @@ interface FakeIssue {
   comments?: string[]
 }
 export interface FakeState {
+  homeStatus: number
   loggedIn: boolean
   currentUser: FakeUser
   users: FakeUser[]
@@ -24,7 +25,7 @@ export interface FakeState {
   epics: { key: string; title: string }[]
   sprints: string[]
   types: string[]
-  failMode: 'none' | 'noKey' | 'error'
+  failMode: 'none' | 'noKey' | 'error' | 'fieldError' | 'linkWithoutKey'
   hideBrowse: boolean
   disableSubmit: boolean
   flavor: 'cloud' | 'server'
@@ -36,6 +37,8 @@ export interface FakeState {
   transitionMode: 'success' | 'rejected' | 'unchanged' | 'redirect-after'
   redirectIssue: boolean
   transitions: number
+  assignmentDisplayName: string
+  assignmentNoReply: boolean
   assignments: number
   issueReads: number
   writeMode: 'ok' | 'rejected' | 'noReply'
@@ -52,6 +55,7 @@ export interface FakeJira {
 const ivanov: FakeUser = { login: 'ivanov', name: 'Иван Иванов', email: 'ivanov@example.com' }
 
 const defaultState = (): FakeState => ({
+  homeStatus: 200,
   loggedIn: true,
   currentUser: ivanov,
   users: [ivanov, { login: 'petrov', name: 'Пётр Петров', email: 'petrov@example.com' }],
@@ -71,6 +75,8 @@ const defaultState = (): FakeState => ({
   transitionMode: 'success',
   redirectIssue: false,
   transitions: 0,
+  assignmentDisplayName: '',
+  assignmentNoReply: false,
   assignments: 0,
   issueReads: 0,
   writeMode: 'ok',
@@ -103,6 +109,7 @@ export async function startFakeJira(): Promise<FakeJira> {
       return
     }
     if (req.method === 'GET' && url.pathname === '/') {
+      if (state.homeStatus !== 200) { send(res, state.homeStatus, 'text/html', 'Unavailable'); return }
       const data = JSON.stringify(state).replace(/</g, '\\u003c')
       send(res, 200, 'text/html', (state.flavor === 'server' ? SERVER_APP_HTML : APP_HTML).replace('__DATA__', () => data))
       return
@@ -115,6 +122,8 @@ export async function startFakeJira(): Promise<FakeJira> {
       const body = JSON.parse(await readBody(req))
       state.submits++
       if (state.failMode === 'noKey') return
+      if (state.failMode === 'fieldError') { send(res, 400, 'application/json', JSON.stringify({ error: 'Тема обязательна' })); return }
+      if (state.failMode === 'linkWithoutKey') { send(res, 200, 'application/json', JSON.stringify({ key: '', summary: body.summary })); return }
       if (state.failMode === 'error') {
         send(res, 500, 'application/json', '{"error":"boom"}')
         return
@@ -138,11 +147,12 @@ export async function startFakeJira(): Promise<FakeJira> {
           key: issue.key,
           summary: issue.summary,
           description: issue.description,
+          comments: issue.comments ?? [],
           status: issue.status ?? 'Open',
           options: state.transitionOptions,
           layout: state.transitionLayout,
           users: state.users,
-          assignee: issue.assignee ?? '',
+          assignee: issue.assignee && state.assignmentDisplayName ? state.assignmentDisplayName : issue.assignee ?? '',
         }).replace(/</g, '\\u003c')
         send(res, 200, 'text/html', ISSUE_HTML.replace('__DATA__', () => data))
         return
@@ -171,6 +181,7 @@ export async function startFakeJira(): Promise<FakeJira> {
       if ('assignee' in body) {
         const user = state.users.find(candidate => candidate.login === body.assignee)
         state.assignments++
+        if (state.assignmentNoReply) return
         if (!issue || !user) {
           send(res, 409, 'application/json', '{"error":"Jira не нашла пользователя"}')
           return

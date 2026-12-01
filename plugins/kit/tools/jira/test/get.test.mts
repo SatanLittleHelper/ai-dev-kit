@@ -44,6 +44,7 @@ test('G1 I3: карточка не найдена — код 3', async () => {
 
   assert.equal(response.code, 3, response.stderr)
   assert.match(response.stderr, /не найдена/)
+  assert.match(response.stderr, /ABC-99.*404/)
   assert.equal(response.stdout, '')
 })
 

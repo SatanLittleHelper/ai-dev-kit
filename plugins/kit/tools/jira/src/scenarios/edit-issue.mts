@@ -1,7 +1,8 @@
 import type { Page } from 'playwright-core'
+import { visibleError } from '../browser.mts'
 import { issueUrl } from '../config.mts'
 import type { JiraConfig } from '../config.mts'
-import { CliError, firstLine, unknownState } from '../errors.mts'
+import { CliError, firstLine, unknownState, step } from '../errors.mts'
 import { editSel as sel, transitionSel } from '../selectors.mts'
 import { closeEditDialog, openEditDialog } from './issue-fields.mts'
 import { readIssue } from './transition-issue.mts'
@@ -36,7 +37,7 @@ export async function editIssue(page: Page, request: EditRequest): Promise<EditR
   page.setDefaultNavigationTimeout(request.timeoutMs)
 
   await readIssue(page, url, key)
-  await openEditDialog(page)
+  await step('open', 'Открытие', `формы редактирования ${key}`, () => openEditDialog(page))
   const changed: Field[] = []
   if (title !== undefined && normalize(await sel.summaryField(page).inputValue()) !== normalize(title)) changed.push('title')
   if (body !== undefined && normalize(await sel.descriptionField(page).inputValue()) !== normalize(body)) changed.push('description')
@@ -44,24 +45,39 @@ export async function editIssue(page: Page, request: EditRequest): Promise<EditR
     await closeEditDialog(page)
     return { key, url, result: 'unchanged', changed }
   }
-  if (changed.includes('title')) await sel.summaryField(page).fill(title!)
-  if (changed.includes('description')) await sel.descriptionField(page).fill(body!)
+  await step('fill', 'Заполнение', `полей задачи ${key}`, async () => {
+    if (changed.includes('title')) await sel.summaryField(page).fill(title!)
+    if (changed.includes('description')) await sel.descriptionField(page).fill(body!)
+  })
   if (request.dryRun) {
     await request.pause?.()
     return { key, url, result: 'dry-run', changed }
   }
 
-  // Сохранение необратимо: с этого места ретраев нет, любой сбой — «состояние неизвестно».
+  // После попытки сохранения проверяем карточку, не отправляя форму повторно.
+  let clickError: unknown
+  try { await sel.submit(page).click() } catch (error) { clickError = error }
+  if (!clickError) await sel.dialog(page).waitFor({ state: 'hidden' }).catch(() => undefined)
+  const observation = await visibleError(transitionSel.error(page))
+  const verified: Field[] = []
+  let verificationError = ''
   try {
-    await sel.submit(page).click()
-    await sel.dialog(page).waitFor({ state: 'hidden' }).catch(() => undefined)
-    if (await sel.dialog(page).isVisible()) {
-      const reason = await transitionSel.error(page).isVisible() ? (await transitionSel.error(page).innerText()).trim() : 'диалог не закрылся'
-      throw unknownState(`Jira не подтвердила сохранение: ${reason}.`)
+    await readIssue(page, url, key)
+    await openEditDialog(page)
+    for (const field of changed) {
+      try {
+        const actual = field === 'title' ? await sel.summaryField(page).inputValue() : await sel.descriptionField(page).inputValue()
+        const expected = field === 'title' ? title! : body!
+        if (normalize(actual) === normalize(expected)) verified.push(field)
+      } catch (error) { verificationError = firstLine(error) }
     }
-  } catch (error) {
-    if (error instanceof CliError) throw error
-    throw unknownState(`Сохранение не подтверждено (${firstLine(error)}).`)
+    await closeEditDialog(page)
+  } catch (error) { verificationError = error instanceof CliError ? error.message : firstLine(error) }
+  if (verified.length !== changed.length) {
+    const detail = observation.text || observation.failure || (clickError ? firstLine(clickError) : 'значения на карточке не подтверждены')
+    const checked = verified.length ? ` Подтверждены поля: ${verified.join(', ')}.` : ''
+    const verification = verificationError ? ` Проверка карточки: ${verificationError}.` : ''
+    throw unknownState(`Задача ${key}, поля ${changed.join(', ')}: ${detail}.${checked}${verification}`, clickError ? 'submit' : 'confirmation')
   }
   return { key, url, result: 'edited', changed }
 }

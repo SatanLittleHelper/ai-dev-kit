@@ -1,7 +1,7 @@
 import type { Locator, Page } from 'playwright-core'
 import { openJira } from '../browser.mts'
 import { issueUrl } from '../config.mts'
-import { CliError, EXIT, firstLine } from '../errors.mts'
+import { CliError, EXIT, firstLine, step } from '../errors.mts'
 import { sel } from '../selectors.mts'
 import { keyAtStart } from '../issue-key.mts'
 import { choose, notFound } from '../choose.mts'
@@ -52,22 +52,22 @@ async function chooseType(page: Page, dialog: Locator, type: string): Promise<vo
 async function fillOptionalFields(page: Page, dialog: Locator, request: ResolvedRequest, context: CreateContext): Promise<void> {
   if (request.assignee === 'me') {
     context.progress('Исполнитель: я')
-    await sel.assignToMe(dialog).click()
+    await step('fill', 'Выбор', 'исполнителя', () => sel.assignToMe(dialog).click())
   } else if (request.assignee) {
     context.progress(`Исполнитель ${request.assignee}`)
-    await choose(page, sel.field(dialog, 'Assignee'), request.assignee, label => label.endsWith(`(${request.assignee})`), 'Исполнитель')
+    await step('fill', 'Выбор', 'исполнителя', () => choose(page, sel.field(dialog, 'Assignee'), request.assignee!, label => label.endsWith(`(${request.assignee})`), 'Исполнитель'))
   }
   if (request.parent) {
     context.progress(`Родитель ${request.parent}`)
-    await choose(page, sel.field(dialog, 'Parent'), request.parent, label => label === request.parent || label.startsWith(`${request.parent} `), 'Родитель')
+    await step('fill', 'Выбор', 'родительской задачи', () => choose(page, sel.field(dialog, 'Parent'), request.parent!, label => label === request.parent || label.startsWith(`${request.parent} `), 'Родитель'))
   }
   if (request.sprint) {
     context.progress(`Спринт ${request.sprint}`)
-    await choose(page, sel.field(dialog, 'Sprint'), request.sprint, label => label === request.sprint, 'Спринт')
+    await step('fill', 'Выбор', 'спринта', () => choose(page, sel.field(dialog, 'Sprint'), request.sprint!, label => label === request.sprint, 'Спринт'))
   }
 }
 
-const unknownState = (reason: string): CliError => new CliError(`${reason} Состояние неизвестно, проверьте Jira.`, EXIT.UNKNOWN)
+const unknownState = (reason: string, stage: string): CliError => new CliError(`${reason} Состояние неизвестно, проверьте Jira. Проверьте проект по заголовку перед повтором.`, EXIT.UNKNOWN, stage)
 
 async function verifyOpens(page: Page, key: string, url: string, context: CreateContext): Promise<void> {
   try {
@@ -79,24 +79,26 @@ async function verifyOpens(page: Page, key: string, url: string, context: Create
 }
 
 async function submit(page: Page, dialog: Locator, context: CreateContext): Promise<CreatedIssue> {
-  // Create необратим: с этого места ретраев нет, любая ошибка (в том числе сбой самого клика, который мог уже отправить форму) означает «состояние неизвестно».
+  // После попытки отправки повторов нет; результаты клика и ожидания различаются.
+  try { await sel.submitButton(dialog).click() } catch (error) {
+    throw unknownState(`Клик по кнопке Create: ${firstLine(error)}.`, 'submit')
+  }
   try {
-    await sel.submitButton(dialog).click()
-    await sel.createdLink(page).or(sel.errorAlert(page)).first().waitFor()
-    // Флаг успеха Jira Server тоже может иметь role="alert", поэтому ошибка — только когда ключа задачи нет.
-    if (await sel.createdLink(page).count() === 0 && await sel.errorAlert(page).count() > 0) {
-      throw unknownState(`Jira показала ошибку после Create: ${(await sel.errorAlert(page).first().innerText()).trim()}.`)
+    const link = sel.createdLink(page).filter({ visible: true })
+    const errors = sel.formError(dialog).or(sel.errorAlert(page).filter({ visible: true }))
+    await link.or(errors).first().waitFor()
+    if (await link.isVisible()) {
+      const key = keyAtStart((await link.innerText()).trim())
+      if (!key) throw unknownState('В ссылке на созданную задачу не распознан ключ.', 'confirmation')
+      const url = issueUrl(context.baseUrl, key)
+      await verifyOpens(page, key, url, context)
+      return { key, url }
     }
-    // В Jira Server текст ссылки — «KEY-1 - заголовок», поэтому ключ берём только из начала.
-    const key = keyAtStart((await sel.createdLink(page).innerText()).trim())
-    if (!key) throw unknownState('Не удалось выделить ключ созданной задачи.')
-    const url = issueUrl(context.baseUrl, key)
-    // Ключ уже получен — задача создана. Открытие страницы только дополнительная проверка: её сбой (например, таймаут медленной Jira) не должен выдавать успех за «состояние неизвестно».
-    await verifyOpens(page, key, url, context)
-    return { key, url }
+    const reason = (await errors.first().innerText()).trim().slice(0, 500)
+    throw unknownState(`Jira показала ошибку формы: ${reason}.`, 'confirmation')
   } catch (error) {
     if (error instanceof CliError) throw error
-    throw unknownState(`Ключ созданной задачи не получен (${firstLine(error)}).`)
+    throw unknownState(`Ожидание ссылки на задачу или сообщения Jira: ${firstLine(error)}.`, 'confirmation')
   }
 }
 
@@ -104,16 +106,14 @@ export async function createIssue(page: Page, context: CreateContext, request: R
   page.setDefaultTimeout(context.timeoutMs)
   context.progress('Открываю Jira')
   await openJira(page, context.baseUrl)
-  await sel.openCreate(page).click()
   const dialog = sel.dialog(page)
-  await dialog.waitFor()
+  await step('open', 'Открытие', 'диалога создания', async () => { await sel.openCreate(page).click(); await dialog.waitFor() })
   context.progress(`Проект ${request.project}`)
-  await choose(page, sel.field(dialog, 'Project'), request.project, label => label.endsWith(`(${request.project})`), 'Проект')
-  await chooseType(page, dialog, request.type)
-  await sel.field(dialog, 'Summary').fill(request.title)
+  await step('fill', 'Выбор', 'проекта', () => choose(page, sel.field(dialog, 'Project'), request.project, label => label.endsWith(`(${request.project})`), 'Проект'))
+  await step('fill', 'Выбор', 'типа задачи', () => chooseType(page, dialog, request.type))
+  await step('fill', 'Заполнение', 'названия', () => sel.field(dialog, 'Summary').fill(request.title))
   // Visual-редактор искажает Wiki Markup — вводим описание в режиме Text.
-  await sel.tab(dialog, 'Text').click()
-  await sel.field(dialog, 'Description').fill(request.body)
+  await step('fill', 'Заполнение', 'описания', async () => { await sel.tab(dialog, 'Text').click(); await sel.field(dialog, 'Description').fill(request.body) })
   await fillOptionalFields(page, dialog, request, context)
   if (request.dryRun) {
     context.progress('Пробный запуск: Create не нажимаю, ничего не сохраняется')

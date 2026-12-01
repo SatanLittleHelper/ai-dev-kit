@@ -1,4 +1,4 @@
-import { CliError, EXIT } from '../src/errors.mts'
+import { CliError, EXIT, technicalCode } from '../src/errors.mts'
 import { isIssueKey } from '../src/issue-key.mts'
 
 export const USAGE = `Использование:
@@ -128,8 +128,10 @@ export function parseCreateArgs(argv: string[], readFile: (path: string) => stri
 function readInput(path: string, readFile: (path: string) => string): string {
   try {
     return readFile(path)
-  } catch {
-    throw usageError(`не удалось прочитать файл ${path}`)
+  } catch (error) {
+    const failure = usageError(`не удалось прочитать файл ${path}${technicalCode(error) ? ` (${technicalCode(error)})` : ''}`)
+    failure.stage = 'read'
+    throw failure
   }
 }
 

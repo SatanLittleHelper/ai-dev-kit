@@ -110,3 +110,25 @@ test('T2 I4: нет пользователя с точно таким email — 
   assert.equal(response.code, 3)
   assert.equal(fake.state.assignments, 0)
 })
+
+test('T2: подтверждённый переход и неизвестный результат назначения', async () => {
+  issue()
+  fake.state.assignmentNoReply = true
+  const response = await transition('--assignee', TESTER, '--no-dry-run')
+  assert.equal(response.code, 5)
+  assert.match(response.stderr, /\[jira transition\/assign\.confirmation\]/)
+  assert.match(response.stderr, /ABC-42.*Тестирование.*подтверждён/)
+  assert.match(response.stderr, /Назначение не подтверждено/)
+  assert.doesNotMatch(response.stderr, /повторная команда только назначит/)
+  assert.equal(fake.state.transitions, 1)
+  assert.equal(fake.state.assignments, 1)
+})
+
+test('T2: закрытие формы подтверждает назначение при другом отображаемом имени', async () => {
+  issue()
+  fake.state.assignmentDisplayName = 'Петров П. (отдел тестирования)'
+  const response = await transition('--assignee', TESTER, '--no-dry-run')
+  assert.equal(response.code, 0, response.stderr)
+  assert.equal(JSON.parse(response.stdout).assignee, TESTER)
+  assert.equal(fake.state.assignments, 1)
+})

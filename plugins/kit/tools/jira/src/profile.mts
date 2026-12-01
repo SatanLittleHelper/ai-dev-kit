@@ -34,11 +34,11 @@ function acquire(path: string): void {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
       const pid = Number(readFileSync(path, 'utf8'))
-      if (isAlive(pid)) throw new CliError(`Профиль Jira занят другим процессом (PID ${pid}): дождитесь его завершения.`, EXIT.LOCKED)
+      if (isAlive(pid)) throw new CliError(`Профиль Jira занят другим процессом (PID ${pid}): дождитесь его завершения.`, EXIT.LOCKED, 'profile')
       rmSync(path, { force: true })
     }
   }
-  throw new CliError('Не удалось захватить профиль Jira.', EXIT.LOCKED)
+  throw new CliError('Не удалось захватить профиль Jira.', EXIT.LOCKED, 'profile')
 }
 
 export async function withLock<T>(home: string, host: string, action: () => Promise<T>): Promise<T> {
@@ -68,6 +68,6 @@ export function npmInstall(dir: string): void {
 }
 
 export function loadPlaywright(dir: string): PlaywrightModule {
-  if (!hasPlaywright(dir)) throw new CliError('playwright-core не установлен: выполните jira login.', EXIT.LOGIN)
+  if (!hasPlaywright(dir)) throw new CliError('playwright-core не установлен: выполните jira login.', EXIT.LOGIN, 'profile')
   return createRequire(join(dir, 'noop.js'))('playwright-core')
 }

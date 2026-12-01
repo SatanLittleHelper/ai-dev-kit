@@ -77,6 +77,7 @@ test('CM1 I6: Jira не ответила — код 5, без повтора', a
   const response = await sandbox(fake, { body: BODY }).run(COMMENT)
 
   assert.equal(response.code, 5, response.stderr)
+  assert.match(response.stderr, /\[jira comment\/confirmation\]/)
   assert.match(response.stderr, /Состояние неизвестно/)
   assert.equal(fake.state.commentSaves, 1)
 })

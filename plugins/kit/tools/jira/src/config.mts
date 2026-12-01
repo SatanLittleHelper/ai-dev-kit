@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { CliError, EXIT } from './errors.mts'
+import { CliError, EXIT, technicalCode } from './errors.mts'
 
 export interface JiraConfig {
   baseUrl: string
@@ -21,8 +21,8 @@ export function loadConfig(cwd: string, readFile: (path: string) => string): Jir
   let raw: string
   try {
     raw = readFile(path)
-  } catch {
-    throw new CliError(`Не найден ${path}: запустите команду из корня проекта.`, EXIT.FAILURE)
+  } catch (error) {
+    throw new CliError(`Не найден ${path}${technicalCode(error) ? ` (${technicalCode(error)})` : ''}: запустите команду из корня проекта.`, EXIT.FAILURE, 'config')
   }
   let json: { ticketPrefix?: unknown; jira?: {
     baseUrl?: unknown
@@ -34,15 +34,15 @@ export function loadConfig(cwd: string, readFile: (path: string) => string): Jir
   try {
     json = JSON.parse(raw)
   } catch {
-    throw new CliError(`${path} — невалидный JSON.`, EXIT.FAILURE)
+    throw new CliError(`${path} — невалидный JSON.`, EXIT.FAILURE, 'config')
   }
   const baseUrl = text(json?.jira?.baseUrl)
-  if (!baseUrl) throw new CliError('Не задан jira.baseUrl в .claude/dev-conventions.json.', EXIT.FAILURE)
+  if (!baseUrl) throw new CliError('Не задан jira.baseUrl в .claude/dev-conventions.json.', EXIT.FAILURE, 'config')
   let url: URL
   try {
     url = new URL(baseUrl)
   } catch {
-    throw new CliError(`jira.baseUrl «${baseUrl}» не похож на URL.`, EXIT.FAILURE)
+    throw new CliError(`jira.baseUrl «${baseUrl}» не похож на URL.`, EXIT.FAILURE, 'config')
   }
   const inProgressTransition = text(json.jira?.inProgressTransition)
   const inProgressStatus = text(json.jira?.inProgressStatus)
@@ -63,13 +63,13 @@ export function issueUrl(baseUrl: string, key: string): string {
 
 export function resolveProject(flag: string | undefined, config: JiraConfig): string {
   const project = flag ?? config.ticketPrefix
-  if (!project) throw new CliError('Не задан код проекта: укажите --project или ticketPrefix в .claude/dev-conventions.json.', EXIT.FAILURE)
+  if (!project) throw new CliError('Не задан код проекта: укажите --project или ticketPrefix в .claude/dev-conventions.json.', EXIT.FAILURE, 'config')
   return project
 }
 
 export function resolveIssueType(flag: string | undefined, config: JiraConfig): string {
   const type = flag ?? config.defaultIssueType
-  if (!type) throw new CliError('Не задан тип задачи: укажите --type или jira.defaultIssueType в .claude/dev-conventions.json.', EXIT.FAILURE)
+  if (!type) throw new CliError('Не задан тип задачи: укажите --type или jira.defaultIssueType в .claude/dev-conventions.json.', EXIT.FAILURE, 'config')
   return type
 }
 

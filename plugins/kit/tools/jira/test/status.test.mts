@@ -13,5 +13,13 @@ test('E2: status — редирект на вход, код 2', async () => {
   fake.state.loggedIn = false
   const result = await sandbox(fake).run(['status'])
   assert.equal(result.code, 2)
-  assert.match(result.stderr, /jira login/)
+  assert.match(result.stderr, /\[jira status\/session\].*jira login/)
+})
+
+test('status: HTTP 503 сообщает статус и общий код', async () => {
+  fake.state.homeStatus = 503
+  const result = await sandbox(fake).run(['status'])
+  assert.equal(result.code, 1)
+  assert.match(result.stderr, /503/)
+  assert.equal(result.stdout, '')
 })

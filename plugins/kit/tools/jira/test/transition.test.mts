@@ -132,7 +132,15 @@ for (const mode of ['rejected', 'unchanged', 'redirect-after'] as const) {
     issue()
     issue('In Progress', 'ABC-43')
     fake.state.transitionMode = mode
-    failure(await transition(), 5, /подтвердить|отклонила/i)
+    const response = await transition()
+    failure(response, 5, /подтвердить|отклонила/i)
+    assert.match(response.stderr, /\[jira transition\/confirmation\]/)
+    assert.match(response.stderr, /ABC-42/)
+    assert.match(response.stderr, /In Progress/)
+    if (mode === 'rejected') {
+      assert.match(response.stderr, /Jira отклонила переход/)
+      assert.match(response.stderr, /Open/)
+    }
     assert.equal(fake.state.transitions, 1)
   })
 }
