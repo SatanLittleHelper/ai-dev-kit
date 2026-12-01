@@ -50,7 +50,8 @@ function decide(event: GuardEvent, state: TaskState, current: StageName, stopAct
   if (event === 'session-start') return allow(renderText(ok(state, reset)))
 
   if (event === 'stop') {
-    if (stopActive || state.session?.status === 'open') return allow()
+    if (stopActive) return allow()
+    if (state.session?.status === 'open') return deny(`Документ задачи ${state.id} (стадия ${state.session.stage}) открыт в Plannotator, а решение пользователя приходит только через flow wait. Выполните flow wait (повторяйте при таймауте) и действуйте по ответу. Это относится и к повторной отправке после замечаний. Следующая остановка в этом ходу будет разрешена.`)
 
     return deny(`Задача ${state.id} не закрыта: текущая стадия ${current}. Продолжите по циклу task-flow (flow status → flow next) либо задайте пользователю вопрос, если нужен его ответ. Следующая остановка в этом ходу будет разрешена.`)
   }
