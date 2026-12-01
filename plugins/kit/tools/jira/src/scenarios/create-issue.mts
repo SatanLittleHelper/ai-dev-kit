@@ -1,4 +1,4 @@
-import type { Locator, Page } from 'playwright-core'
+import type { Locator, Page, Request } from 'playwright-core'
 import { openJira } from '../browser.mts'
 import { issueUrl } from '../config.mts'
 import { CliError, EXIT, firstLine, step } from '../errors.mts'
@@ -78,9 +78,29 @@ async function verifyOpens(page: Page, key: string, url: string, context: Create
   }
 }
 
+// Пока форма догружает фоновые запросы после смены проекта или типа, клик по Create может потеряться без POST.
+const POST_WAIT_MS = 2_000
+const CLICK_ATTEMPTS = 3
+
+// Клик без POST ничего не отправил, поэтому его безопасно повторить. После ушедшего POST повторов нет.
+async function clickCreate(page: Page, dialog: Locator): Promise<void> {
+  let posted = false
+  const onRequest = (req: Request): void => { if (req.method() === 'POST') posted = true }
+  page.on('request', onRequest)
+  try {
+    for (let attempt = 1; attempt <= CLICK_ATTEMPTS && !posted; attempt++) {
+      await sel.submitButton(dialog).click()
+      const deadline = Date.now() + POST_WAIT_MS
+      while (!posted && Date.now() < deadline) await page.waitForTimeout(50)
+    }
+  } finally {
+    page.off('request', onRequest)
+  }
+}
+
 async function submit(page: Page, dialog: Locator, context: CreateContext): Promise<CreatedIssue> {
-  // После попытки отправки повторов нет; результаты клика и ожидания различаются.
-  try { await sel.submitButton(dialog).click() } catch (error) {
+  // После ушедшего POST повторов нет; результаты клика и ожидания различаются.
+  try { await clickCreate(page, dialog) } catch (error) {
     throw unknownState(`Клик по кнопке Create: ${firstLine(error)}.`, 'submit')
   }
   try {
