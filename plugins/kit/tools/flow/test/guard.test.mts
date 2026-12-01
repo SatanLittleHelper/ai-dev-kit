@@ -111,14 +111,17 @@ test('E1 хуки U10: повторная остановка в том же хо
   assert.equal(ask(root, 'stop', BRANCH, true).decision, 'allow')
 })
 
-test('E1 хуки U11: ожидание ответа Plannotator не блокирует остановку', () => {
+test('E1 хуки U11: открытый показ в Plannotator без flow wait блокирует остановку один раз', () => {
   const root = tempRoot()
   begin(root, 'F1')
   const state = readStateFile(root, 'F1')
   const session = { stage: 'spec', draft: 'd', target: 't', resultFile: 'r', draftHash: 'h', status: 'open', startedAt: '2026-11-23T00:00:00.000Z' }
   writeFileSync(join(root, 'tmp', 'flow', 'F1.json'), JSON.stringify({ ...state, session }))
 
-  assert.equal(ask(root, 'stop').decision, 'allow')
+  const answer = ask(root, 'stop')
+  assert.equal(answer.decision, 'deny')
+  assert.match(answer.message ?? '', /flow wait/)
+  assert.equal(ask(root, 'stop', BRANCH, true).decision, 'allow')
 })
 
 test('E1 хуки U12: остановка без задачи разрешена', () => {
