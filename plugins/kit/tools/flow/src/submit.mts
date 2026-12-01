@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileHash, pathsAlias, repoRelative } from './evidence.mts'
 import { syncBlock } from './drift.mts'
 import { draftPath, targetPath } from './paths.mts'
+import { IMPLEMENTATION_LABEL, planReviewPath, releasePlanReview, writePlanReview } from './plan-review.mts'
 import { reviewDraft } from './review.mts'
 import { blocked, currentStage } from './responses.mts'
 import type { Runners } from './runners.mts'
@@ -60,6 +61,7 @@ function submit({ root, cwd, id, draft, runners, now }: SubmitOptions & { id: st
   }
   if (repoRelative(root, root, target) === null) return blocked(`Целевой путь вне репозитория: ${target}.`)
 
+  const reviewedHash = stage === 'plan' ? fileHash(root, draftFile) : null
   let review: ReviewSummary | undefined
   if (stage === 'test-plan' || stage === 'plan') {
     const reviewed = reviewDraft(root, state, stage, draftFile, runners.review)
@@ -69,25 +71,40 @@ function submit({ root, cwd, id, draft, runners, now }: SubmitOptions & { id: st
 
   const resultFile = join(root, 'tmp', 'flow-results', `${state.id}.${stage}.${randomUUID()}.json`)
   if (repoRelative(root, root, resultFile) === null) return blocked(`Путь результата вне репозитория: ${resultFile}.`)
+  let view: ReturnType<typeof writePlanReview> | undefined
   try {
-    const draftHash = fileHash(root, draftFile)
+    if (stage === 'plan') {
+      const path = planReviewPath(draftFile)
+      if (repoRelative(root, root, path) === null || pathsAlias(targetFile, path)) {
+        return blocked(`Недопустимый путь копии для согласования: ${path}.`)
+      }
+      view = writePlanReview(draftFile, [IMPLEMENTATION_LABEL])
+      if (view.draftHash !== reviewedHash) {
+        releasePlanReview(view.path, view.reviewHash)
+        return blocked('План изменён во время автоматического ревью. Повторите flow submit.')
+      }
+    }
+
+    const draftHash = view?.draftHash ?? fileHash(root, draftFile)
     if (draftHash === null) return blocked(`Черновик не найден: ${draftFile}.`)
 
     mkdirSync(dirname(resultFile), { recursive: true })
-    state.session = { stage, draft: draftFile, target, resultFile, draftHash, status: 'open', startedAt: now.toISOString() }
+    const reviewView = view ? { path: view.path, hash: view.reviewHash } : undefined
+    state.session = { stage, draft: draftFile, ...(reviewView ? { reviewView } : {}), target, resultFile, draftHash, status: 'open', startedAt: now.toISOString() }
     writeState(root, state)
     try {
-      runners.plannotator.start({ draft: draftFile, resultFile, cwd: root })
+      runners.plannotator.start({ draft: view?.path ?? draftFile, resultFile, cwd: root })
     } catch (error) {
       if (session) state.session = session
       else delete state.session
       writeState(root, state)
       throw error
     }
-    if (session && repoRelative(root, root, session.resultFile) !== null) rmSync(session.resultFile, { force: true })
   } catch (error) {
+    if (view) releasePlanReview(view.path, view.reviewHash)
     return blocked(`Не удалось запустить показ в Plannotator: ${(error as Error).message}`)
   }
+  if (session && repoRelative(root, root, session.resultFile) !== null) rmSync(session.resultFile, { force: true })
 
   return { result: 'pending', task: state.id, stage, draft: draftFile, ...(review ? { review } : {}), instruction: WAIT_HINT }
 }

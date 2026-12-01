@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
 import { draftPath } from './paths.mts'
+import { releaseSessionView } from './plan-review.mts'
 import { blocked, ok } from './responses.mts'
 import { isDocumentStage, STAGE_NAMES } from './stages.mts'
 import type { StageName } from './stages.mts'
@@ -40,6 +41,7 @@ function restart(root: string, id: string, stage: string, reason: string | undef
     delete target.hash
   }
   delete state.method
+  releaseSessionView(root, state.session)
   delete state.session
   if (state.drift) {
     state.drift = state.drift.filter(entry => !stages.some(target => target.name === entry.stage))

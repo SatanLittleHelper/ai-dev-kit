@@ -121,6 +121,7 @@ export type FlowResponse = GuardResponse | OkResponse | AgentPackageResponse | P
 export interface Session {
   stage: SessionStage
   draft: string
+  reviewView?: { path: string; hash: string }
   target: string
   resultFile: string
   draftHash: string
@@ -139,7 +140,7 @@ export interface PendingResponse {
   instruction?: string
 }
 
-export type ReviewProgress = { draft: string } & (
+export type ReviewProgress = { draft: string; draftHash?: string | null } & (
   | { status: 'running' | 'done' | 'exhausted' }
   | { status: 'finishing'; summary: ReviewSummary; reason: 'converged' | 'cap-hit' }
 )

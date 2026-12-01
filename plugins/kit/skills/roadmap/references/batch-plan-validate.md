@@ -45,11 +45,11 @@ Default drafting skill: writing-plans
 
 ## Tasks
 
-| id | title | step folder | drafting skill | draft path | status | notes |
-|----|-------|-------------|-----------------|------------|--------|-------|
-| B4 | ... | docs/feature/steps/b4-name/ | writing-plans | 2026-08-13-b4-feature.md | validated | |
-| C  | ... | docs/feature/steps/c-name/ | brainstorming  | 2026-08-13-c-name-design.md | ready-for-validation | |
-| D  | ... | docs/feature/steps/d-name/ | writing-plans | (none) | blocked | needs decision on X |
+| id | title | step folder | drafting skill | draft path | target path | status | notes |
+|----|-------|-------------|-----------------|------------|-------------|--------|-------|
+| B4 | ... | docs/feature/steps/b4-name/ | writing-plans | tmp/drafts/b4-name.md | docs/feature/steps/b4-name/2026-08-13-b4-feature.md | ready-for-validation | |
+| C  | ... | docs/feature/steps/c-name/ | brainstorming | docs/feature/steps/c-name/2026-08-13-c-name-design.md | docs/feature/steps/c-name/2026-08-13-c-name-design.md | ready-for-validation | |
+| D  | ... | docs/feature/steps/d-name/ | writing-plans | (none) | (none) | blocked | needs decision on X |
 ```
 
 **Statuses** (in order): `queued` → `drafted` (has assumptions, needs Phase 1.5) → `ready-for-validation` (Phase 1.5 done or no open questions) → `validated` (Phase 2 approved). `blocked` is a terminal state for tasks that couldn't be drafted at all (see Phase 1) until the blocker is resolved.
@@ -88,11 +88,11 @@ digraph phases {
 
 ### Phase 1 — Draft all (no approval session)
 
-For each queue task still `queued` or `drafted`, in order: run the chosen drafting skill **inline** (not as a subagent — you need to intercept its blocking-question points), using its normal research subagents (`Explore`/`Plan`) as usual. Save the draft into the same step folder (`roadmap/SKILL.md` naming: `writing-plans` → `YYYY-MM-DD-<ticket>-<name>.md`; `brainstorming` → `YYYY-MM-DD-<step-slug>-design.md`) via plain `Write` — do not open Plannotator sessions in this phase, since each one blocks until the user decides and you need to move through the whole queue in one pass.
+For each queue task still `queued` or `drafted`, run the chosen drafting skill **inline** so you can intercept its blocking questions. Write the implementation plan to `tmp/drafts/<task-slug>.md` and record its future step-folder target `YYYY-MM-DD-<ticket>-<name>.md` separately. For design drafts, use the step-folder path `YYYY-MM-DD-<step-slug>-design.md`. Open the Plannotator sessions in Phase 2.
 
 **Design-only mode:** if the task's drafting mode is `brainstorming (design-only)`, stop after the design doc is drafted — do not run the auto-chain `writing-plans` pass that the plain `brainstorming` mode runs. The task is ready for Phase 2 validation with just the design (which carries the step's requirements and success criteria).
 
-If the roadmap this queue was built from has a `docs/<feature-slug>/roadmap-state.json` (`roadmap/SKILL.md` → `## State File`), update that task's entry after each artifact is drafted: design or plan drafted → `status: "spec-drafted"` + `specPath`, or `status: "plan-drafted"` + `planPath` (for `writing-plans` chosen directly; also `testPlanPath` when a test plan was written first); fill `stepFolder` if it was empty. This is in addition to, not instead of, the `tmp/reports/batch-plan-queue.md` update below — the two files track different things (this queue's own progress vs. the roadmap's overall progress).
+If the roadmap has a `docs/<feature-slug>/roadmap-state.json`, record a drafted design as `spec-drafted` with `specPath` and fill `stepFolder` if it was empty. Keep pending implementation-plan paths in the queue. Publish `plan-drafted` and `planPath` after saving the approved implementation plan in Phase 2.
 
 Whenever the drafting skill would normally stop and ask the user a blocking question:
 
@@ -102,7 +102,7 @@ Whenever the drafting skill would normally stop and ask the user a blocking ques
 
 If a task can't be drafted at all without an answer (a hard blocker, not an assumption-able gap): log it as `BLOCKING` in the same file and skip to the next task — it gets raised first in Phase 1.5.
 
-**After each task finishes drafting**, update its row in the queue state file: set `step folder` and `draft path`, and set `status` to `ready-for-validation` (no open questions) or `drafted` (has `[ASSUMPTION]` markers pending Phase 1.5). If the task is a hard blocker (per the `BLOCKING` rule above), set `status` to `blocked` and fill `notes` with a one-line reason.
+**After each task finishes drafting**, update its row in the queue state file: set `step folder`, `draft path`, and `target path`, and set `status` to `ready-for-validation` (no open questions) or `drafted` (has `[ASSUMPTION]` markers pending Phase 1.5). If the task is a hard blocker (per the `BLOCKING` rule above), set `status` to `blocked` and fill `notes` with a one-line reason.
 
 Phase 1 always covers the entire queue in one pass — there is no cap on how many tasks get drafted. The 3-task cap applies only to Phase 2 (see below).
 
@@ -118,11 +118,11 @@ After each answered question, update that task's row in the state file: clear `n
 
 Take the next batch of up to **3** tasks with `status: ready-for-validation`, in queue order (this is the validation batch cap — independent of how many tasks Phase 1 drafted). Starting from the first task in the batch, and only moving to the next after the current one is approved:
 
-1. Copy the task's final draft (post-1.5) into `tmp/drafts/<task-slug>.md` (`Write`) — a stable path for the whole task's loop.
-2. Post the **full plan text in a chat message** — this is a deliberate duplicate of what Plannotator will show in the browser, not a summary.
-3. Open the draft per `rules/skills/document-approval.md` (`plannotator annotate --gate --json` with version history).
-4. Annotations/change requests come back → apply them **to the same draft file** (never to the draft's real target path) and reopen it for the diff. Go back to step 2 for the same task.
-5. `approved` → this is the only point that writes to the draft's real target path: `Write` the draft's final content there and delete the draft. Set that task's `status` to `validated` in the state file immediately. If a `docs/<feature-slug>/roadmap-state.json` exists for this queue, also update that task's entry there: `status: "spec-validated"` if the validated draft was a design (design-only or auto-chain mode before its plan pass), or `status: "plan-drafted"` if the validated draft was a plan. Re-check that step's estimate against the validated draft (`roadmap/SKILL.md` → `## Estimates`): update `estimate` (+ `basis: "spec-validated"`) and the `(est: ...)` tag, recompute the roadmap's `## Оценка`; if `manual.max` now exceeds 3д, flag the step to the user as needing a split instead of keeping it. Move to the next task in the batch, back to step 1.
+1. Use the existing implementation-plan draft in `tmp/drafts/<task-slug>.md`. For design drafts, make a copy there. For a pre-existing `ready-for-validation` implementation-plan row with the draft already at its final target, copy it once to the stable temporary path and record the old target's SHA-256 in the queue. If the roadmap entry already exposes this pending plan as `plan-drafted`, clear that `planPath` and restore `spec-validated` when a spec was approved, `spec-drafted` when a spec is still pending, or `not-started` for direct planning.
+2. For an implementation plan, generate the `implementation` selection per `rules/skills/document-approval.md`. Post that selection in chat and open the same file in Plannotator with the approval gate and version history. For designs and standalone test plans, show the full draft.
+3. If annotations arrive, release the implementation-plan selection, apply feedback to the same full draft, and repeat step 2. On dismissal, release the selection and retain the draft.
+4. On `approved`, use the `save` command from `rules/skills/document-approval.md` for an implementation plan. Pass the recorded old target SHA-256 as the last argument only for a migrated row. If save fails, keep the queue row pending and resolve the error before marking it approved. For a design, write the approved draft to its target path.
+5. After saving, release the selection, remove the temporary draft, and set the queue row to `validated`. In `roadmap-state.json`, set a validated design to `spec-validated`. For an approved implementation plan, set `plan-drafted` and publish its final `planPath`, plus `testPlanPath` when a separate test plan was approved. Re-check the step estimate against the approved document. Set `estimate.basis` to `spec-validated`, update the `(est: ...)` tag, and recompute `## Оценка`. Flag the step for splitting if `manual.max` exceeds 3д. Return to step 1 for the next task in the batch.
 
 ### After the batch
 
@@ -146,7 +146,7 @@ If the batch emptied the queue (no `ready-for-validation` tasks left and none `b
 
 - **Opening a Plannotator session during Phase 1.** Breaks the "draft all without stopping" goal — every session blocks until the user decides.
 - **Asking a blocking question mid-Phase-1.** Defeats the point of batching; log it instead and keep moving.
-- **Skipping the chat dump of the plan text before opening Plannotator.** The user explicitly wants the full text duplicated in chat, separate from the Plannotator browser view.
+- **Showing different versions in chat and Plannotator.** Use the same selection in both places.
 - **Validating tasks out of order, or starting task N+1's Phase 2 before task N is approved.** Phase 2 is strictly sequential within a batch.
 - **Delegating Phase 1 drafting to a subagent.** You lose the ability to intercept its blocking questions — drafting must run inline.
 - **Rebuilding the queue without checking for an existing state file first.** Always check `tmp/reports/batch-plan-queue.md` before drafting anything — a matching-source file means resume, not restart.
@@ -155,4 +155,4 @@ If the batch emptied the queue (no `ready-for-validation` tasks left and none `b
 - **Editing the draft's real target path during a Phase 2 revision round instead of the `tmp/drafts/` file.** Breaks the version diff — apply Plannotator feedback to the draft file only, and write to the target path once, on `approved`.
 - **Forgetting to update the state file after a status change.** Resumability depends on the file reflecting reality at every phase transition, not just at the end of a run.
 - **Silently adding or dropping newly-appeared roadmap tasks on resume.** Always ask via `AskUserQuestion` when the source has unchecked items not yet in the state file.
-- **Saving drafts to the project root instead of the task's `steps/<step-slug>/` folder.** Both of a task's docs (design, plan) live together under `docs/<feature-slug>/steps/<step-slug>/`, not scattered in the repo root.
+- **Publishing the implementation-plan draft in the step folder.** Keep it in `tmp/drafts/` until approval. Save the full approved plan alongside its design under `docs/<feature-slug>/steps/<step-slug>/`.

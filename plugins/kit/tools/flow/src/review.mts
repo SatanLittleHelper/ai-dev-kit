@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileHash } from './evidence.mts'
 import { testPlanMode } from './next.mts'
 import { loadRules } from './rules.mts'
 import { detectStacks } from './stack.mts'
@@ -54,18 +56,34 @@ export function reviewFocus(root: string, state: TaskState, stage: 'test-plan' |
 
 const REVIEW_MAX = 3
 const DISAGREEMENT = /^(?:# [^\r\n]+\r?\n\s*)?##[ \t]+Не сошлись[ \t]*(?:\r?\n|$)/
+const PLAN_DISAGREEMENT = /^([ \t\r\n]*<!-- plan-review:implementation -->\r?\n)##[ \t]+Не сошлись[ \t]*\r?\n[\s\S]*?^<!-- plan-review-disagreement:end -->\r?\n/m
+
+const disagreementInstruction = (stage: 'test-plan' | 'plan') => stage === 'plan'
+  ? 'Добавьте в начало черновика раздел «Не сошлись». В размеченном плане вставьте его сразу после первого маркера implementation и закончите строкой <!-- plan-review-disagreement:end -->. Остальной текст оставьте прежним.'
+  : 'Добавьте в начало черновика раздел «Не сошлись».'
 
 export function reviewDraft(root: string, state: TaskState, stage: 'test-plan' | 'plan', draft: string, runners: Runners['review']):
   { summary?: ReviewSummary } | { response: BlockedResponse | ReviewFeedbackResponse } {
+  const hash = stage === 'plan' ? fileHash(root, draft) : undefined
   const saved = state.reviews?.[stage]
-  const progress = saved?.draft === draft ? saved : undefined
+  const staleDone = stage === 'plan' && saved?.status === 'done' && saved.draftHash !== hash
+  const progress = saved?.draft === draft && !staleDone ? saved : undefined
   if (progress?.status === 'done') return {}
   if (progress?.status === 'exhausted') {
-    const beginning = readFileSync(draft, 'utf8').trimStart()
-    if (!DISAGREEMENT.test(beginning)) {
-      return { response: blocked('Ревью исчерпало три итерации. Добавьте в начало черновика раздел «Не сошлись» и повторите flow submit.') }
+    const markdown = readFileSync(draft, 'utf8')
+    if (stage === 'plan' && markdown.trimStart().startsWith('<!-- plan-review:implementation -->')) {
+      const note = PLAN_DISAGREEMENT.exec(markdown)
+      if (note?.index === 0) {
+        const reviewed = note[1] + markdown.slice(note[0].length)
+        if (createHash('sha256').update(reviewed).digest('hex') === progress.draftHash) return {}
+        delete state.reviews?.[stage]
+        writeState(root, state)
+        return { response: blocked('План изменён после последнего ревью. Уберите раздел «Не сошлись» и повторите flow submit для новой версии.') }
+      }
+    } else if (DISAGREEMENT.test(markdown.trimStart())) {
+      return {}
     }
-    return {}
+    return { response: blocked(`Ревью исчерпало три итерации. ${disagreementInstruction(stage)} Повторите flow submit.`) }
   }
 
   try {
@@ -84,16 +102,20 @@ export function reviewDraft(root: string, state: TaskState, stage: 'test-plan' |
       const { atCap, ...outcome } = runners.run({ draft, type: stage, max: REVIEW_MAX, profile: reviewProfile(root), focus, cwd: root })
       summary = outcome
       reason = summary.converged ? 'converged' : atCap || summary.iter >= REVIEW_MAX ? 'cap-hit' : undefined
-      if (reason) save({ draft, status: 'finishing', summary, reason })
+      if (reason) save({ draft, draftHash: hash, status: 'finishing', summary, reason })
     }
 
     if (reason) runners.finish({ draft, cwd: root, reason })
-    save({ draft, status: reason === 'converged' ? 'done' : reason === 'cap-hit' ? 'exhausted' : 'running' })
+    const reviewedHash = progress?.status === 'finishing' ? progress.draftHash : hash
+    save({ draft, draftHash: reviewedHash, status: reason === 'converged' ? 'done' : reason === 'cap-hit' ? 'exhausted' : 'running' })
+    if (stage === 'plan' && reviewedHash !== hash) {
+      return { response: blocked('Предыдущее ревью завершено для другой версии плана. Повторите flow submit.') }
+    }
     if (summary.converged) return { summary }
 
     const { iter, max, verdict, blocking, reportPath } = summary
     const instruction = reason === 'cap-hit'
-      ? 'Предел итераций исчерпан. Добавьте в начало черновика раздел «Не сошлись» с замечаниями и позициями сторон, затем повторите flow submit.'
+      ? `Предел итераций исчерпан. ${disagreementInstruction(stage)} Укажите замечания и позиции сторон и повторите flow submit.`
       : `Исправьте замечания или объясните, почему их отклонили. Запишите решение командой ${recordIterationCommand(root, draft)} и повторите flow submit.`
 
     return { response: { result: 'review-feedback', task: state.id, stage, iter, max, verdict, blocking, reportPath, instruction } }

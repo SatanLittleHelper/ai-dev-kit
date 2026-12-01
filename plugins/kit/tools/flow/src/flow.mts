@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { syncBlock } from './drift.mts'
 import { fileHash, repoRelative } from './evidence.mts'
+import { releaseSessionView } from './plan-review.mts'
 import { blocked, currentStage, ok } from './responses.mts'
 import { DOCUMENT_STAGES, STAGE_NAMES } from './stages.mts'
 import type { StageName } from './stages.mts'
@@ -129,7 +130,10 @@ function skip(root: string, id: string, stage: string, reason?: string, priorRes
 
   target.status = 'skipped'
   target.reason = why
-  if (target.name === state.session?.stage) delete state.session
+  if (target.name === state.session?.stage) {
+    releaseSessionView(root, state.session)
+    delete state.session
+  }
   writeState(root, state)
 
   return ok(state, reset ?? priorReset)
