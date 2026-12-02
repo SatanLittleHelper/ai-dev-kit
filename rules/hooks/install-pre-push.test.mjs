@@ -95,3 +95,42 @@ test('E1 хуки I5: учитывается core.hooksPath', () => {
   assert.ok(existsSync(join(dir, '.githooks', 'pre-push')));
   assert.equal(existsSync(hookPath(dir)), false);
 });
+
+test('E1 хуки I6: у нового хука в каталоге husky после блока вызывается заглушка h', () => {
+  const dir = repo();
+  spawnSync('git', ['config', 'core.hooksPath', '.husky/_'], { cwd: dir });
+  assert.equal(install(dir).status, 0);
+
+  const hooks = join(dir, '.husky', '_');
+  writeFileSync(join(hooks, 'h'), 'echo project-hook-ran >> "$(dirname "$0")/ran.txt"\n');
+  const run = spawnSync('bash', [join(hooks, 'pre-push')], { cwd: dir, input: '', encoding: 'utf8' });
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(readFileSync(join(hooks, 'ran.txt'), 'utf8'), 'project-hook-ran\n');
+});
+
+test('E1 хуки I6: без h новый хук завершается успешно', () => {
+  const dir = repo();
+  assert.equal(install(dir).status, 0);
+  const run = spawnSync('bash', [hookPath(dir)], { cwd: dir, input: '', encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test('E1 хуки I7: хук старой версии (только блок) дополняется вызовом h, чужой хвост не трогается', () => {
+  const dir = repo();
+  spawnSync('git', ['config', 'core.hooksPath', '.husky/_'], { cwd: dir });
+  assert.equal(install(dir).status, 0);
+  const hook = join(dir, '.husky', '_', 'pre-push');
+  const block = readFileSync(hook, 'utf8').split('\nif [ -f')[0];
+
+  writeFileSync(hook, `${block}\n`);
+  assert.equal(install(dir).status, 0);
+  const fixed = readFileSync(hook, 'utf8');
+  assert.ok(fixed.includes('/h"'));
+  assert.equal(install(dir).status, 0);
+  assert.equal(readFileSync(hook, 'utf8'), fixed);
+
+  writeFileSync(hook, `${block}\necho custom-tail\n`);
+  assert.equal(install(dir).status, 0);
+  assert.ok(!readFileSync(hook, 'utf8').includes('/h"'));
+});
