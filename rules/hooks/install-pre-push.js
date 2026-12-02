@@ -16,9 +16,13 @@ const START = '# >>> ai-dev-kit flow-guard >>>';
 const END = '# <<< ai-dev-kit flow-guard <<<';
 const block = fs.readFileSync(blockFile, 'utf8').trimEnd();
 
+// Husky: каталог .husky/_ создаёт husky на npm install, поэтому после блока вызываем заглушку h, если она есть,
+// иначе проверки проекта из .husky/pre-push не запустятся. Без husky строка — no-op.
+const huskyTail = 'if [ -f "$(dirname "$0")/h" ]; then\n  . "$(dirname "$0")/h"\nfi';
+
 if (!fs.existsSync(target)) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, `#!/usr/bin/env bash\n${block}\n`);
+  fs.writeFileSync(target, `#!/usr/bin/env bash\n${block}\n${huskyTail}\n`);
   fs.chmodSync(target, 0o755);
   console.log(`-- created ${target} with the flow-guard block`);
   process.exit(0);
@@ -29,7 +33,10 @@ const start = text.indexOf(START);
 const end = text.indexOf(END);
 
 if (start !== -1 && end > start) {
-  const next = text.slice(0, start) + block + text.slice(end + END.length);
+  let rest = text.slice(end + END.length);
+  // Хук, который мы создали старой версией: после блока ничего нет, значит вызова h тоже нет. Чужие хвосты не трогаем.
+  if (rest.trim() === '') rest = `\n${huskyTail}\n`;
+  const next = text.slice(0, start) + block + rest;
   if (next === text) {
     console.log(`-- flow-guard block already up to date in ${target}, skipping`);
   } else {
