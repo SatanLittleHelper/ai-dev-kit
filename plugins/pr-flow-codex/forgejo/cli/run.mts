@@ -14,7 +14,7 @@ const FAILURE_CODE = 1
 const MERGE_METHODS: readonly MergeMethod[] = ['merge', 'squash', 'rebase']
 const isMergeMethod = (value: unknown): value is MergeMethod => MERGE_METHODS.includes(value as MergeMethod)
 const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest']
-const BOOLEAN_FLAGS: readonly string[] = ['confirm']
+const BOOLEAN_FLAGS: readonly string[] = ['confirm', 'no-approval']
 const USAGE = `Использование:
   whoami
   pr list [--state open|closed]
@@ -24,7 +24,7 @@ const USAGE = `Использование:
   pr get <N> | pr ci <N> | pr reviews <N> | pr threads <N> | pr feedback <N>
   pr dashboard [--format markdown|json]
   pr route <N>
-  pr merge <N> [--method merge|squash|rebase] [--confirm]
+  pr merge <N> [--method merge|squash|rebase] [--no-approval] [--confirm]
   pr review <N> --file draft.json [--confirm --digest <отпечаток из dry-run>]
   pr reply <N> --file replies.json [--confirm --digest <отпечаток из dry-run>]
 Репозиторий — из git remote origin или флагов --host --owner --repo. Токен — переменная FORGEJO_TOKEN или GITEA_TOKEN.`
@@ -144,15 +144,19 @@ async function execute(argv: string[], io: Io): Promise<void> {
   }
   if (command === 'route') return print(io, await routeOf(provider, number))
   if (command === 'merge') {
+    const noApproval = args.flags['no-approval'] === true
+    if (noApproval && !(await provider.isRepoAdmin())) {
+      throw new CliError('флаг --no-approval доступен только владельцу репозитория', FAILURE_CODE)
+    }
     const route = await routeOf(provider, number)
-    if (route.action !== 'merge') {
-      const reason = route.action === 'merge-blocked' ? `сначала влейте #${route.stackParent}` : `статус «${route.status}»`
+    if (noApproval ? !route.mergeableWithoutApproval : route.action !== 'merge') {
+      const reason = route.stackParent !== null && (noApproval || route.action === 'merge-blocked') ? `сначала влейте #${route.stackParent}` : `статус «${route.status}»`
       throw new CliError(`PR ${number} нельзя влить сейчас: ${reason}`, FAILURE_CODE)
     }
-    if (!confirm) return print(io, { dryRun: true, action: 'merge', pull: number, base: route.baseRef, method, ci: route.ci })
+    if (!confirm) return print(io, { dryRun: true, action: 'merge', pull: number, base: route.baseRef, method, ci: route.ci, ...(noApproval ? { noApproval: true } : {}) })
     // Дети считаем до слияния: после него Forgejo перенацеливает их на основную ветку и связь теряется.
     const stackOpen = stackDescendantsOf((await provider.getPull(number)), await provider.listPulls('open'))
-    await provider.mergePull(number, method as MergeMethod, route.headSha)
+    await provider.mergePull(number, method as MergeMethod, route.headSha, noApproval)
     return print(io, { merged: true, pull: number, method, stackOpen })
   }
   if (draft) return print(io, { published: true, ...(await provider.publishReview(number, draft)) })

@@ -34,7 +34,7 @@ Check these once, before the first CLI call. If one fails, tell the user in Russ
 ```bash
 node <base>/../../tools/forgejo/cli/main.mts whoami
 node <base>/../../tools/forgejo/cli/main.mts pr route <N>
-node <base>/../../tools/forgejo/cli/main.mts pr merge <N> [--method merge|squash|rebase] [--confirm]
+node <base>/../../tools/forgejo/cli/main.mts pr merge <N> [--method merge|squash|rebase] [--no-approval] [--confirm]
 node <base>/../../tools/forgejo/cli/main.mts pr get <N>
 node <base>/../../tools/forgejo/cli/main.mts pr feedback <N>
 node <base>/../../tools/forgejo/cli/main.mts pr ci <N>
@@ -46,12 +46,12 @@ node <base>/../../tools/forgejo/cli/main.mts pr reply <N> --file <replies.json> 
 
 `pr reply` without `--confirm` is a dry run: it validates the file and prints the readable text of every reply plus a `--digest`, posting nothing. `--confirm` is accepted only with that `--digest` (it changes if the file changes), so the dry run cannot be skipped. The same holds for `pr review`.
 
-`pr merge` without `--confirm` is a dry run: it checks that the PR can be merged now and prints what would happen.
+`pr merge` without `--confirm` is a dry run: it checks that the PR can be merged now and prints what would happen. `--no-approval` merges without the team's approval and with open dialogs; it works only for a repository administrator (the CLI checks the rights on the server and refuses otherwise), while conflicts, failed CI, requested changes and a parent PR in a stack still block it.
 
 ## 1. Pick the PR and route it
 
 1. Take the PR number from the user. No number → ask once.
-2. `pr route <N>` prints `{ number, url, isOwn, scenario, status, ci, baseRef, stackParent, action }`. Branch by `action` and do not decide by yourself:
+2. `pr route <N>` prints `{ number, url, isOwn, scenario, status, ci, baseRef, stackParent, action, mergeableWithoutApproval }`. Branch by `action` and do not decide by yourself:
 
 | `action` | What to do |
 |---|---|
@@ -60,6 +60,8 @@ node <base>/../../tools/forgejo/cli/main.mts pr reply <N> --file <replies.json> 
 | `open-review` | Open `<url>/files` in the browser (`open "<url>/files"` on macOS, otherwise print the link), say in one line what was opened. Stop. |
 | `triage` | Own PR with comments, CI failure or conflict: continue with step 3 below and the steps 3–7 of this skill. |
 | `overview` | Go to «Overview» below and stop there; steps 3–7 apply to `triage` only (the link of step 7 is the one thing «Overview» borrows). |
+
+**Merge without approval (administrator only).** When `action` is not `merge` and `mergeableWithoutApproval` is `true`, additionally offer the bypass: ask with AskUserQuestion «Влить #<N> в `<baseRef>` без апрува команды?», and say in the question that there is no team approval and open dialogs are ignored (and that CI is still running, when `ci` is `pending`). Yes → `pr merge <N> --no-approval --confirm`, report the result, then «After the merge», then step 7; any other answer → continue with the normal action of the table. Never offer it when `mergeableWithoutApproval` is `false` or missing (not an administrator, a conflict, failed CI, requested changes, a parent in the stack), and never use `--no-approval` without the explicit yes. Exit code 3: as for the normal merge.
 
 Stacked PRs: once the parent PR is merged, Forgejo itself retargets the PRs stacked on it to `main` (the base branch). Never suggest or ask the user to change the base branch of such a PR, never call it an action for the user, and do not describe a leftover old `baseRef` as a problem: the status already says what is really left (for example open dialogs).
 

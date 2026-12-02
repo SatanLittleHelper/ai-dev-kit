@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actionOf, groupRows, pullRows, routeOf, scenarioOf, stackParentOf, statusOf } from '../src/status.mts'
+import { actionOf, groupRows, mergeableWithoutApproval, pullRows, routeOf, scenarioOf, stackParentOf, statusOf } from '../src/status.mts'
 import type { PrData } from '../src/status.mts'
 import { fakeProvider } from './fake.mts'
 import { pull, review, comment, data, thread } from './helpers.mts'
@@ -88,7 +88,7 @@ test('U69: routeOf собирает действие, ветку и родите
   })
   assert.deepEqual(await routeOf(provider, 2), {
     number: 2, url: 'https://git.example.org/team/app/pulls/2', isOwn: false, scenario: 'wait-author', status: 'готов к слиянию',
-    ci: 'none', baseRef: 'a', headSha: 'h2', stackParent: 1, action: 'merge-blocked',
+    ci: 'none', baseRef: 'a', headSha: 'h2', stackParent: 1, action: 'merge-blocked', mergeableWithoutApproval: false,
   })
 })
 
@@ -124,4 +124,25 @@ test('U91: свой PR, готовый к слиянию и без родите�
   const { due, waiting } = groupRows(rows)
   assert.deepEqual(due.map(row => row.number), [300])
   assert.deepEqual(waiting.map(row => row.number), [301, 302])
+})
+
+test('U113: mergeableWithoutApproval — апрув и диалоги не нужны, остальные блокировки остаются', () => {
+  assert.equal(mergeableWithoutApproval(data(), null), true)
+  assert.equal(mergeableWithoutApproval(data({ threads: [thread({ comments: [comment()] })] }), null), true)
+  assert.equal(mergeableWithoutApproval(data({ pull: pull({ conflicted: true }) }), null), false)
+  assert.equal(mergeableWithoutApproval(data({ ci: { state: 'failure', failed: ['build'] } }), null), false)
+  assert.equal(mergeableWithoutApproval(data({ ci: { state: 'pending', failed: [] } }), null), true)
+  assert.equal(mergeableWithoutApproval(data({ reviews: [review({ author: 'carol', state: 'changes' })] }), null), false)
+  assert.equal(mergeableWithoutApproval(data({ reviews: [review({ author: 'carol', state: 'changes', dismissed: true })] }), null), true)
+  assert.equal(mergeableWithoutApproval(data(), 41), false)
+  assert.equal(mergeableWithoutApproval(data({ pull: pull({ state: 'closed' }) }), null), false)
+  assert.equal(mergeableWithoutApproval(data({ pull: pull({ merged: true, state: 'closed' }) }), null), false)
+})
+
+test('U114: routeOf отдаёт mergeableWithoutApproval только администратору репозитория', async () => {
+  const pulls = [pull({ number: 2 })]
+  assert.equal((await routeOf(fakeProvider({ me: 'me', pulls, admin: true }), 2)).mergeableWithoutApproval, true)
+  assert.equal((await routeOf(fakeProvider({ me: 'me', pulls, admin: false }), 2)).mergeableWithoutApproval, false)
+  const conflicted = [pull({ number: 2, conflicted: true })]
+  assert.equal((await routeOf(fakeProvider({ me: 'me', pulls: conflicted, admin: true }), 2)).mergeableWithoutApproval, false)
 })

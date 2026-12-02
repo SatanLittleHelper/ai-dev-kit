@@ -10,10 +10,11 @@ export interface FakeData {
   publishReviewError?: Error
   mergeError?: Error
   publishRepliesError?: Error
+  admin?: boolean
 }
 
 export type FakeProvider = ForgeProvider & {
-  merged: Array<{ number: number; method: MergeMethod; headSha: string }>
+  merged: Array<{ number: number; method: MergeMethod; headSha: string; force?: true }>
   published: Array<{ number: number; draft: ReviewDraft }>
   replied: Array<{ number: number; replies: Reply[] }>
 }
@@ -27,6 +28,7 @@ export function fakeProvider(data: FakeData): FakeProvider {
     published,
     replied,
     currentUser: async () => data.me,
+    isRepoAdmin: async () => data.admin ?? false,
     listPulls: async state => data.pulls.filter(item => item.state === state),
     findOpenPull: async head => data.pulls.find(item => item.state === 'open' && item.headRef === head) ?? null,
     createPull: async () => ({ number: 1, url: 'fake://1' }),
@@ -48,9 +50,9 @@ export function fakeProvider(data: FakeData): FakeProvider {
       if (data.publishRepliesError) throw data.publishRepliesError
       replied.push({ number, replies })
     },
-    mergePull: async (number, method, headSha) => {
+    mergePull: async (number, method, headSha, force) => {
       if (data.mergeError) throw data.mergeError
-      merged.push({ number, method, headSha })
+      merged.push({ number, method, headSha, ...(force ? { force: true as const } : {}) })
     },
     pullRef: number => `refs/pull/${number}/head`,
   }

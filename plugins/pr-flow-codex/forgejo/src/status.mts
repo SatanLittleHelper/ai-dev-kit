@@ -184,6 +184,11 @@ function readyToMerge(data: PrData): boolean {
   return approvedAndClean(data) && live(data).threads.every(thread => thread.resolved)
 }
 
+// Обход для владельца: апрув и диалоги не требуются, но конфликт, красный CI, запрос изменений, закрытый PR и родитель в стеке по-прежнему блокируют.
+export function mergeableWithoutApproval(data: PrData, stackParent: number | null): boolean {
+  return data.pull.state === 'open' && !data.pull.merged && !data.pull.conflicted && data.ci.state !== 'failure' && stackParent === null && !activeReviews(data).some(review => review.state === 'changes')
+}
+
 const READY: Status = 'готов к слиянию'
 const RESOLVE: Status = 'закройте диалоги'
 
@@ -285,6 +290,7 @@ export interface Route {
   headSha: string
   stackParent: number | null
   action: Action
+  mergeableWithoutApproval: boolean
 }
 
 export function actionOf(scenario: Scenario, status: Status, isOwn: boolean, stackParent: number | null): Action {
@@ -299,5 +305,7 @@ export async function routeOf(provider: ForgeProvider, number: number): Promise<
   const status = statusOf(data, scenario)
   const isOwn = same(data.pull.author, data.me)
   const stackParent = stackParentOf(data.pull, pulls)
-  return { number, url: data.pull.url, isOwn, scenario, status, ci: data.ci.state, baseRef: data.pull.baseRef, headSha: data.pull.headSha, stackParent, action: actionOf(scenario, status, isOwn, stackParent) }
+  // Права запрашиваем, только когда обход вообще возможен по состоянию PR: лишний запрос не нужен ни закрытым, ни конфликтным.
+  const bypass = mergeableWithoutApproval(data, stackParent) && await provider.isRepoAdmin()
+  return { number, url: data.pull.url, isOwn, scenario, status, ci: data.ci.state, baseRef: data.pull.baseRef, headSha: data.pull.headSha, stackParent, action: actionOf(scenario, status, isOwn, stackParent), mergeableWithoutApproval: bypass }
 }
