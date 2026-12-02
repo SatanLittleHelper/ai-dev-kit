@@ -234,3 +234,42 @@ test('U76: pr merge с неизвестным --method — код 2', async () =
   assert.equal(await h.exec('pr', 'merge', '42', '--method', 'fast', '--confirm'), 2)
   assert.deepEqual(h.fake.merged, [])
 })
+
+test('U115: pr merge --no-approval --confirm вливает PR без апрува и с открытыми диалогами, если пользователь владелец', async () => {
+  const h = harness({ admin: true, pulls: [pull({ number: 42 })], threads: { 42: { threads: [thread({ comments: [comment()] })], general: [] } } })
+  assert.equal(await h.exec('pr', 'merge', '42', '--no-approval', '--confirm'), 0)
+  assert.deepEqual(h.fake.merged, [{ number: 42, method: 'merge', headSha: 'h2', force: true }])
+  assert.deepEqual(JSON.parse(h.out.join('\n')), { merged: true, pull: 42, method: 'merge', stackOpen: [] })
+})
+
+test('U116: pr merge --no-approval без --confirm — dry-run с noApproval, ничего не вливает', async () => {
+  const h = harness({ admin: true, pulls: [pull({ number: 42 })] })
+  assert.equal(await h.exec('pr', 'merge', '42', '--no-approval'), 0)
+  assert.deepEqual(JSON.parse(h.out.join('\n')), { dryRun: true, action: 'merge', pull: 42, base: 'main', method: 'merge', ci: 'none', noApproval: true })
+  assert.deepEqual(h.fake.merged, [])
+})
+
+test('U117: pr merge --no-approval не владельцу — отказ с кодом 1, мердж не вызывается, в том числе в dry-run', async () => {
+  for (const argv of [['pr', 'merge', '42', '--no-approval', '--confirm'], ['pr', 'merge', '42', '--no-approval']]) {
+    const h = harness({ admin: false, pulls: [pull({ number: 42 })] })
+    assert.equal(await h.exec(...argv), 1)
+    assert.match(h.err.join('\n'), /только владельцу репозитория/)
+    assert.deepEqual(h.fake.merged, [])
+    assert.deepEqual(h.out, [])
+  }
+})
+
+test('U118: pr merge --no-approval по-прежнему блокируют конфликт, красный CI, запрос изменений и родитель в стеке', async () => {
+  const cases: Array<[string, Partial<FakeData>, RegExp]> = [
+    ['конфликт', { pulls: [pull({ number: 42, conflicted: true })] }, /нельзя влить/],
+    ['красный CI', { pulls: [pull({ number: 42 })], ci: { h2: { state: 'failure', failed: ['build'] } } }, /нельзя влить/],
+    ['запрос изменений', { pulls: [pull({ number: 42 })], reviews: { 42: [review({ author: 'carol', state: 'changes' })] } }, /нельзя влить/],
+    ['родитель в стеке', { pulls: [pull({ number: 41, headRef: 'a' }), pull({ number: 42, headRef: 'b', baseRef: 'a' })] }, /сначала влейте #41/],
+  ]
+  for (const [name, data, message] of cases) {
+    const h = harness({ admin: true, ...data })
+    assert.equal(await h.exec('pr', 'merge', '42', '--no-approval', '--confirm'), 1, name)
+    assert.match(h.err.join('\n'), message, name)
+    assert.deepEqual(h.fake.merged, [], name)
+  }
+})

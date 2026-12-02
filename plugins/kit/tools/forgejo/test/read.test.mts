@@ -94,3 +94,17 @@ test('U78: fromFork — head-репозиторий отличается от ba
   assert.equal(await fromFork(null, { full_name: 'team/app' }), true)
   assert.equal(await fromFork({ full_name: 'bob/app' }, undefined), false)
 })
+
+test('U111: isRepoAdmin читает permissions.admin репозитория и кэширует ответ', async () => {
+  const { instance, calls } = provider({ [`GET ${API}`]: ok('{"permissions":{"admin":true,"push":true,"pull":true}}') })
+  assert.equal(await instance.isRepoAdmin(), true)
+  assert.equal(await instance.isRepoAdmin(), true)
+  assert.equal(calls.length, 1)
+})
+
+test('U112: isRepoAdmin — false без прав администратора, без поля permissions и при ошибке запроса', async () => {
+  assert.equal(await provider({ [`GET ${API}`]: ok('{"permissions":{"admin":false,"push":true}}') }).instance.isRepoAdmin(), false)
+  assert.equal(await provider({ [`GET ${API}`]: ok('{}') }).instance.isRepoAdmin(), false)
+  assert.equal(await provider({ [`GET ${API}`]: failure(500) }).instance.isRepoAdmin(), false)
+  assert.equal(await provider({ [`GET ${API}`]: new Error('boom') }).instance.isRepoAdmin(), false)
+})

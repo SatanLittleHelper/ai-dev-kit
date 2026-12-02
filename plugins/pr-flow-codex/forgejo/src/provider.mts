@@ -26,6 +26,13 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
     throw error
   }))
 
+  const admin: { value?: Promise<boolean> } = {}
+
+  // Права решает сервер: любая ошибка запроса — «прав нет», обход не разрешается по догадке.
+  const isRepoAdmin = (): Promise<boolean> => (admin.value ??= call('GET', repoPath)
+    .then(repo => (repo as { permissions?: { admin?: boolean } } | null)?.permissions?.admin === true)
+    .catch(() => false))
+
   const reconcile = async (number: number, before: Set<number>, author: string, body: string): Promise<string | undefined> => {
     for (let attempt = 0; attempt < RECONCILE_ATTEMPTS; attempt++) {
       if (attempt > 0) await deps.sleep(RECONCILE_PAUSE_MS)
@@ -38,6 +45,7 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
 
   return {
     currentUser,
+    isRepoAdmin,
     listPulls: async state => ((await call('GET', `${repoPath}/pulls?state=${state}&page=1&limit=${PAGE_LIMIT}`)) as RawPull[]).map(toPull),
     findOpenPull: async head => {
       const name = `${deps.repo.owner}/${deps.repo.repo}`.toLowerCase()
@@ -108,9 +116,9 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
         }
       }
     },
-    mergePull: async (number, method, headSha) => {
+    mergePull: async (number, method, headSha, force = false) => {
       try {
-        await call('POST', `${repoPath}/pulls/${number}/merge`, { Do: method, head_commit_id: headSha, delete_branch_after_merge: true })
+        await call('POST', `${repoPath}/pulls/${number}/merge`, { Do: method, head_commit_id: headSha, delete_branch_after_merge: true, ...(force ? { force_merge: true } : {}) })
       } catch (error) {
         if (rejectedByServer(error)) throw error
         throw new PublishUnknownError(`${(error as Error).message}; статус слияния неизвестен — проверьте PR ${number} через pr get перед повтором`)
