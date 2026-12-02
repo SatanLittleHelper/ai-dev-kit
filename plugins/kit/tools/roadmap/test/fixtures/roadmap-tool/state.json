@@ -1,0 +1,79 @@
+{
+  "feature": "roadmap-tool",
+  "roadmapPath": "docs/roadmap-tool/2026-11-23-roadmap-tool-roadmap.md",
+  "updatedAt": "2026-12-02T13:57:36.000Z",
+  "steps": [
+    {
+      "id": "A0",
+      "title": "Закрытие шага роадмапа во flow",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1
+        },
+        "basis": "plan-drafted",
+        "actualDays": 0.5
+      },
+      "stepFolder": "docs/roadmap-tool/steps/flow-step-close/",
+      "status": "closed",
+      "specPath": "docs/roadmap-tool/steps/flow-step-close/2026-12-02-flow-step-close-design.md",
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "A1",
+      "title": "Инструмент roadmap: validate, init, estimate, status, pick",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 9,
+          "max": 14
+        },
+        "agent": {
+          "min": 4.5,
+          "max": 7
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "B1",
+      "title": "Время, закрытие и переключение скилла на инструмент",
+      "ticket": "TBD",
+      "dependsOn": [
+        "A0",
+        "A1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 6.5,
+          "max": 11
+        },
+        "agent": {
+          "min": 3.25,
+          "max": 5.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    }
+  ]
+}

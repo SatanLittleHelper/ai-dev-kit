@@ -1,7 +1,7 @@
 {
   "feature": "roadmap-tool",
   "roadmapPath": "docs/roadmap-tool/2026-11-23-roadmap-tool-roadmap.md",
-  "updatedAt": "2026-12-02T13:57:36.000Z",
+  "updatedAt": "2026-12-02T15:06:36.000Z",
   "steps": [
     {
       "id": "A0",
@@ -40,12 +40,12 @@
           "min": 4.5,
           "max": 7
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.5
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/roadmap-tool/steps/roadmap-tool-core/",
+      "status": "closed",
+      "specPath": "docs/roadmap-tool/steps/roadmap-tool-core/2026-12-02-roadmap-tool-core-design.md",
       "testPlanPath": null,
       "planPath": null
     },
