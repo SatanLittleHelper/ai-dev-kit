@@ -23,7 +23,7 @@ function methodHint(method: ImplementMethod, planPath?: string): string {
 
 const NATIVE_SIMPLIFY_AGENTS = ['claude']
 
-export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { method?: ImplementMethod; agent?: string; planPath?: string } = {}): AgentPackage {
+export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string } = {}): AgentPackage {
   if (stage === 'review') {
     return { stage, instructions: [
       'Ревью кода запускает код: выполните flow submit, затем flow wait.',
@@ -31,7 +31,11 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
     ] }
   }
   if (stage === 'pr') {
+    const closeStep = options.stepDir
+      ? [`Шаг роадмапа (папка ${options.stepDir}): до создания PR закройте его по разделу «Close out the checkpoint» skill roadmap (references/executing-checkpoints.md): чекбокс в роадмапе, status closed и planPath/testPlanPath null в roadmap-state.json, архив и удаление файлов планов. flow done pr откажет, пока шаг не closed.`]
+      : []
     return { stage, instructions: [
+      ...closeStep,
       'Создайте PR по правилам PR-flow (в Codex — skill pr-flow, в Claude Code — инструкции мода pr-flow, отдельного skill нет) и убедитесь, что он открыт из текущей ветки.',
       'Закройте стадию: flow done pr --evidence <URL PR>. Для задачи Jira после проверки PR тикет переводится в «Ревью».',
     ] }

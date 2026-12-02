@@ -118,6 +118,9 @@ export interface GuardResponse {
 
 export type FlowResponse = GuardResponse | OkResponse | AgentPackageResponse | PackageResponse | ValidResponse | BlockedResponse | NeedsInputResponse | PendingResponse | DecisionResponse | ReviewFeedbackResponse
 
+// Ответ команды с предупреждениями, накопленными за один вызов.
+export type FlowOutput = FlowResponse & { warnings?: string[] }
+
 export interface Session {
   stage: SessionStage
   draft: string
