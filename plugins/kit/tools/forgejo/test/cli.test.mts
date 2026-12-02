@@ -219,6 +219,21 @@ test('U75: pr merge --confirm отдаёт открытые PR стека выш
   assert.deepEqual(JSON.parse(h.out.join('\n')).stackOpen, [43, 44])
 })
 
+test('U75a: stackOpen содержит только PR той же задачи, остальные пропускаются (цепочку проходим через них)', async () => {
+  const h = harness({
+    pulls: [
+      pull({ number: 333, headRef: 'ACD-235-a', title: 'ACD-235: a' }),
+      pull({ number: 334, headRef: 'ACD-236-b', baseRef: 'ACD-235-a', title: 'ACD-236: b' }),
+      pull({ number: 336, headRef: 'ACD-237-c', baseRef: 'ACD-236-b', title: 'ACD-237: c' }),
+      pull({ number: 344, headRef: 'docs', baseRef: 'ACD-237-c', title: 'docs' }),
+      pull({ number: 345, headRef: 'ACD-235-d', baseRef: 'docs', title: 'ACD-235: d' }),
+    ],
+    reviews: { 333: [review()] },
+  })
+  assert.equal(await h.exec('pr', 'merge', '333', '--confirm'), 0)
+  assert.deepEqual(JSON.parse(h.out.join('\n')).stackOpen, [345])
+})
+
 test('U75: pr merge отказывает, если PR сейчас нельзя влить', async () => {
   const notReady = harness({ pulls: [pull({ number: 42 })] })
   assert.equal(await notReady.exec('pr', 'merge', '42', '--confirm'), 1)

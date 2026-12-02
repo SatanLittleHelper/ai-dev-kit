@@ -225,7 +225,7 @@ Make the changes of items with `valid` (comments and CI items; and the `todo` it
 
 Runs only after `pr merge <N> --confirm` exited with code 0 and printed `merged: true` — a separate command, never chained to the merge with `;` and never run when the merge failed or was only a dry run. The CLI refuses to start without `--stack-open`, which exists only in that output. Runs after every successful `pr merge <N> --confirm`, wherever it was offered (the table of step 1 or of step 7), before step 7. It moves the Jira task to «Тестирование» and hands it to the tester. When the PR was one of a stack of PRs of the same task, the move happens only after the last one is merged: the CLI decides, not you. It never blocks the merge and never undoes it. All the logic (issue key, tester email, the move) lives in the `jira` CLI; this section only runs it and reports.
 
-1. `pr get <N>` → `headRef` and `title`; `stackOpen` is the array from the `pr merge --confirm` output (open PRs of the stack above the merged one), joined with commas, e.g. `43,44`; an empty array → pass `--stack-open ""` (the flag is mandatory).
+1. `pr get <N>` → `headRef` and `title`; `stackOpen` is the array from the `pr merge --confirm` output (open PRs of the stack above the merged one that belong to the same Jira task; PRs of other tasks in the stack are already left out by the CLI, so pass the array as is), joined with commas, e.g. `43,44`; an empty array → pass `--stack-open ""` (the flag is mandatory).
 2. Run (quote the title for the shell as one argument):
    ```bash
    node <base>/../../tools/jira/cli/main.mts after-merge --head-ref <headRef> --title "<title>" --stack-open <stackOpen>

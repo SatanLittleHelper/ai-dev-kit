@@ -159,19 +159,30 @@ export function stackParentOf(pull: PullRequest, pulls: readonly PullRequest[]):
   return pull.state !== 'open' ? null : pulls.find(other => other.number !== pull.number && other.state === 'open' && !other.fromFork && other.headRef === pull.baseRef)?.number ?? null
 }
 
+const ISSUE_KEY_IN_TEXT = /(?<![A-Z0-9_])[A-Z][A-Z0-9_]*-\d+(?![A-Z0-9_])/g
+
+// Ключи задач (ABC-123) в ветке и заголовке PR; формат тот же, что в tools/jira/src/issue-key.mts.
+function issueKeysOf(pull: PullRequest): string[] {
+  return [pull.headRef, pull.title].flatMap(text => text.match(ISSUE_KEY_IN_TEXT) ?? [])
+}
+
 // Открытые PR, лежащие в стеке выше этого (прямые и дальние дети по цепочке head → base), по возрастанию номера.
+// Если у слитого PR есть ключ задачи, остаются только PR той же задачи: стек часто собран из PR разных задач, и они не мешают закрыть эту.
+// Цепочку при этом проходим через все PR, чтобы дети чужого PR не терялись. Без ключа у слитого PR отдаём весь стек.
 export function stackDescendantsOf(pull: PullRequest, pulls: readonly PullRequest[]): number[] {
-  const found = new Set<number>()
+  const found = new Map<number, PullRequest>()
   const heads = [pull.headRef]
   while (heads.length > 0) {
     const head = heads.pop() as string
     for (const other of pulls) {
       if (other.number === pull.number || other.state !== 'open' || other.fromFork || other.baseRef !== head || found.has(other.number)) continue
-      found.add(other.number)
+      found.set(other.number, other)
       heads.push(other.headRef)
     }
   }
-  return [...found].sort((a, b) => a - b)
+  const keys = issueKeysOf(pull)
+  const sameTask = (other: PullRequest): boolean => keys.length === 0 || issueKeysOf(other).some(key => keys.includes(key))
+  return [...found.values()].filter(sameTask).map(other => other.number).sort((a, b) => a - b)
 }
 
 // Одобрен, CI не красный, без конфликта и без запроса изменений; открытые диалоги здесь не учитываются.
