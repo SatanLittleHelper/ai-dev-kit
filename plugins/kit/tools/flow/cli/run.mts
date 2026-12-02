@@ -14,8 +14,9 @@ import type { Runners } from '../src/runners.mts'
 import { submitDraft } from '../src/submit.mts'
 import { waitForDecision } from '../src/wait.mts'
 import { blocked } from '../src/responses.mts'
+import { takeRoadmapWarnings } from '../src/roadmap-sync.mts'
 import { repositoryRoot } from '../src/root.mts'
-import type { FlowResponse } from '../src/types.mts'
+import type { FlowOutput, FlowResponse } from '../src/types.mts'
 import { parseArgs } from './args.mts'
 import type { ParsedArgs } from './args.mts'
 
@@ -74,8 +75,11 @@ if (args.confirmJira && args.command !== 'next') return blocked('Флаг --conf
 
 export function run(argv: string[], io: Io): number {
   const args = parseArgs(argv)
+  takeRoadmapWarnings()
   const response = execute(args, io, io.now?.() ?? new Date())
-  io.out(args.text ? renderText(response) : renderJson(response))
+  const warnings = takeRoadmapWarnings()
+  const output: FlowOutput = warnings.length ? { ...response, warnings } : response
+  io.out(args.text ? renderText(output) : renderJson(output))
 
   return exitCode(response)
 }

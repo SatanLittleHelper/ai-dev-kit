@@ -94,5 +94,5 @@ const planEvidence = (root: string, state: TaskState): string | undefined => {
 }
 
 function agentResponse(root: string, state: TaskState, stage: AgentStageName | 'review' | 'pr', agent: string | undefined, reset: ResetNotice | undefined): FlowResponse {
-  return { result: 'ok', task: state.id, stage, agentPackage: agentPackage(state.id, stage, { method: state.method, agent, planPath: planEvidence(root, state) }), ...(reset ? { reset } : {}) }
+  return { result: 'ok', task: state.id, stage, agentPackage: agentPackage(state.id, stage, { method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir }), ...(reset ? { reset } : {}) }
 }

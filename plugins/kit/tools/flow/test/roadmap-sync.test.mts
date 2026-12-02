@@ -134,3 +134,15 @@ test('F2 U9: повреждённый roadmap-state.json не ломает flow'
 
   assert.equal(readFileSync(join(root, ROADMAP), 'utf8'), '{не json')
 })
+
+test('A0 U9: старт заполняет пустую папку, уважает заданную и не трогает файл без совпадений', () => {
+  const empty = project([step('A2')])
+  assert.equal(stepOf(empty, 'A2').stepFolder, `${STEP_DIR}/`)
+
+  const given = project([step('A2', { stepFolder: 'docs/feat/steps/other/' })])
+  assert.equal(stepOf(given, 'A2').stepFolder, 'docs/feat/steps/other/')
+
+  const none = project([step('B1')])
+  assert.deepEqual(roadmap(none).steps, [step('B1')])
+  assert.equal(roadmap(none).updatedAt, '2026-01-01T00:00:00.000Z')
+})
