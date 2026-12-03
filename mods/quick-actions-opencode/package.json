@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Кнопки над промптом OpenCode: запускают скиллы кита forgejo-pr-dashboard и roadmap (аналог mods/quick-actions для Claude Code). Без хоткеев.",
   "exports": {
+    ".": "./index.ts",
     "./tui": "./tui.tsx"
   },
   "dependencies": {

@@ -4,7 +4,24 @@
   // поэтому китовые скиллы нужно указать явно: это те же SKILL.md, что до Claude
   // доходят через kit-плагин. OpenCode сканирует SKILL.md по поддиректориям источника.
   // Строки `kit:` в инструкциях для OpenCode не работают — там ID скилла = имя папки.
+  // Это сам репозиторий кита, поэтому пути локальные (./mods, ./plugins), а не через
+  // сабмодуль .claude/ai-dev-kit, как было бы в проекте-потребителе.
   "skills": [
     "./plugins/kit/skills"
+  ],
+  "commands": {
+    "pr-dashboard": {
+      "description": "Дашборд открытых PR (скилл kit:forgejo-pr-dashboard)",
+      "template": "Вызови скилл `forgejo-pr-dashboard` и покажи дашборд открытых PR текущего проекта. Если ID не найден — пробуй `kit:forgejo-pr-dashboard`.\n\n$ARGUMENTS"
+    },
+    "roadmap": {
+      "description": "Роадмап: status и следующий чекпоинт (скилл kit:roadmap)",
+      "template": "Вызови скилл `roadmap`: покажи `status` и предложи следующий готовый чекпоинт. Если ID не найден — пробуй `kit:roadmap`.\n\n$ARGUMENTS"
+    }
+  },
+  // TUI-кнопки quick-actions. Плагин грузится на старте TUI; если в живом TUI что-то
+  // пойдёт не так — убери строку из "plugins" (или всю секцию).
+  "plugins": [
+    "./mods/quick-actions-opencode"
   ]
 }
