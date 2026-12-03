@@ -18,7 +18,7 @@ function methodHint(method: ImplementMethod, planPath?: string): string {
   const plan = planPath ? `план: ${planPath}` : 'путь плана неизвестен (стадия plan пропущена): уточните его у пользователя'
   if (method === 'inline') return `выполняйте задачи плана сами, по порядку, по TDD (${plan})`
   if (method === 'subagent-driven-development') return `вызовите skill superpowers:subagent-driven-development и следуйте rules/skills/subagent-driven-development.md (${plan})`
-  return `вызовите skill kit:codex-implement (${plan})`
+  return `вызовите skill kit:sidecar-implement (${plan})`
 }
 
 const NATIVE_SIMPLIFY_AGENTS = ['claude']

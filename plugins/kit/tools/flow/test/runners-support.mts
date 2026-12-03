@@ -33,6 +33,7 @@ export function stubRunners(options: StubOptions = {}): { runners: Runners; call
       },
       reset() {},
       finish() {},
+      sessionUsage() { return null },
     },
   }
 
