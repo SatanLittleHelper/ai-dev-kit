@@ -14,7 +14,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "Error: run this inside a git repository (project root)." >&2; exit 1; }
 PROJECT_ROOT="$(git rev-parse --show-toplevel)"
-KIT_REL="$(node -e 'const p=require("path");const r=process.argv[2],k=process.argv[3];console.log(p.relative(r,k).split(p.sep).join("/"))' "$PROJECT_ROOT" "$SCRIPT_DIR/..")"
+# `node -e` puts the first user argument in process.argv[1] (no script path), like the
+# other kit installers.
+KIT_REL="$(node -e 'const p=require("path");const r=process.argv[1],k=process.argv[2];console.log(p.relative(r,k).split(p.sep).join("/"))' "$PROJECT_ROOT" "$SCRIPT_DIR/..")"
 
 BUTTONS=0
 for A in "$@"; do [ "$A" = "--buttons" ] && BUTTONS=1; done
@@ -30,4 +32,7 @@ ARGS=("$PROJECT_ROOT/opencode.jsonc" "--kit-path" "$KIT_REL")
 node "$SCRIPT_DIR/merge-opencode-config.js" "${ARGS[@]}"
 
 echo "OpenCode настроен. Перезапуск не нужен — конфиг перечитывается на лету (можно /reload)."
-[ "$BUTTONS" -eq 1 ] && echo "Кнопки подключены (--buttons): проверь их в реальном TUI; при проблемах убери запись из opencode.jsonc → plugins."
+# Не `[ ] && echo`: ложная проверка последней строкой делает код выхода 1 при успехе.
+if [ "$BUTTONS" -eq 1 ]; then
+  echo "Кнопки подключены (--buttons): проверь их в реальном TUI; при проблемах убери запись из opencode.jsonc → plugins."
+fi
