@@ -12,32 +12,56 @@ export interface JiraConfig {
 }
 
 const CONFIG_FILE = join('.claude', 'dev-conventions.json')
+const LOCAL_FILE = join('.claude', 'dev-conventions.local.json')
 
 const flag = (value: unknown): boolean | undefined => (typeof value === 'boolean' ? value : undefined)
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
 
-export function loadConfig(cwd: string, readFile: (path: string) => string): JiraConfig {
-  const path = join(cwd, CONFIG_FILE)
+const isObj = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+// Мини-копия deep-merge из tools/sidecar (jira остаётся без кросс-импортов):
+// local побеждает по ключам рекурсивно для объектов; массивы/скаляры заменяются целиком.
+function deepMerge(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base }
+  for (const [key, value] of Object.entries(over)) {
+    out[key] = isObj(value) && isObj(out[key]) ? deepMerge(out[key] as Record<string, unknown>, value) : value
+  }
+  return out
+}
+
+// Читает и парсит необязательный dev-conventions: нет файла → null, иначе невалидный JSON → ошибка с путём.
+function readOptional(readFile: (path: string) => string, path: string): Record<string, unknown> | null {
   let raw: string
   try {
     raw = readFile(path)
   } catch (error) {
+    if ((error as { code?: string }).code === 'ENOENT') return null
     throw new CliError(`Не найден ${path}${technicalCode(error) ? ` (${technicalCode(error)})` : ''}: запустите команду из корня проекта.`, EXIT.FAILURE, 'config')
   }
-  let json: { ticketPrefix?: unknown; jira?: {
+  try {
+    return JSON.parse(raw) as Record<string, unknown>
+  } catch {
+    throw new CliError(`${path} — невалидный JSON.`, EXIT.FAILURE, 'config')
+  }
+}
+
+export function loadConfig(cwd: string, readFile: (path: string) => string): JiraConfig {
+  const projectPath = join(cwd, CONFIG_FILE)
+  const localPath = join(cwd, LOCAL_FILE)
+  const project = readOptional(readFile, projectPath)
+  const local = readOptional(readFile, localPath)
+  if (project === null && local === null) {
+    throw new CliError(`Не найден ${projectPath}: запустите команду из корня проекта.`, EXIT.FAILURE, 'config')
+  }
+  const json = deepMerge(project ?? {}, local ?? {}) as { ticketPrefix?: unknown; jira?: {
     baseUrl?: unknown
     defaultIssueType?: unknown
     dryRun?: unknown
     inProgressTransition?: unknown
     inProgressStatus?: unknown
   } }
-  try {
-    json = JSON.parse(raw)
-  } catch {
-    throw new CliError(`${path} — невалидный JSON.`, EXIT.FAILURE, 'config')
-  }
   const baseUrl = text(json?.jira?.baseUrl)
-  if (!baseUrl) throw new CliError('Не задан jira.baseUrl в .claude/dev-conventions.json.', EXIT.FAILURE, 'config')
+  if (!baseUrl) throw new CliError('Не задан jira.baseUrl в .claude/dev-conventions.json (или .local).', EXIT.FAILURE, 'config')
   let url: URL
   try {
     url = new URL(baseUrl)
@@ -63,13 +87,13 @@ export function issueUrl(baseUrl: string, key: string): string {
 
 export function resolveProject(flag: string | undefined, config: JiraConfig): string {
   const project = flag ?? config.ticketPrefix
-  if (!project) throw new CliError('Не задан код проекта: укажите --project или ticketPrefix в .claude/dev-conventions.json.', EXIT.FAILURE, 'config')
+  if (!project) throw new CliError('Не задан код проекта: укажите --project или ticketPrefix в .claude/dev-conventions.json (или .local).', EXIT.FAILURE, 'config')
   return project
 }
 
 export function resolveIssueType(flag: string | undefined, config: JiraConfig): string {
   const type = flag ?? config.defaultIssueType
-  if (!type) throw new CliError('Не задан тип задачи: укажите --type или jira.defaultIssueType в .claude/dev-conventions.json.', EXIT.FAILURE, 'config')
+  if (!type) throw new CliError('Не задан тип задачи: укажите --type или jira.defaultIssueType в .claude/dev-conventions.json (или .local).', EXIT.FAILURE, 'config')
   return type
 }
 

@@ -19,6 +19,15 @@ function project(content: string | null): string {
 }
 
 const FULL = JSON.stringify({ ticketPrefix: 'ABC', jira: { baseUrl: 'https://jira.company.ru', defaultIssueType: 'Task' } })
+
+// Проектный и/или локальный dev-conventions в одной директории.
+function withFiles(opts: { project?: string | null; local?: string | null }): string {
+  const cwd = mkdtempSync(join(tmpdir(), 'jira-config-'))
+  mkdirSync(join(cwd, '.claude'), { recursive: true })
+  if (opts.project != null) writeFileSync(join(cwd, '.claude', 'dev-conventions.json'), opts.project)
+  if (opts.local != null) writeFileSync(join(cwd, '.claude', 'dev-conventions.local.json'), opts.local)
+  return cwd
+}
 const failure = (pattern: RegExp) => (error: unknown) => error instanceof CliError && error.code === EXIT.FAILURE && pattern.test(error.message)
 const base: JiraConfig = { baseUrl: 'https://jira.company.ru', host: 'jira.company.ru', ticketPrefix: 'ABC', defaultIssueType: 'Task', dryRun: undefined }
 
@@ -81,4 +90,26 @@ test('U36: флаг командной строки главнее jira.dryRun, 
   assert.equal(resolveDryRun(false, { ...base, dryRun: true }), false)
   assert.equal(resolveDryRun(true, { ...base, dryRun: false }), true)
   assert.equal(resolveDryRun(undefined, base), false)
+})
+
+test('U37: dev-conventions.local.json переопределяет jira.baseUrl и ticketPrefix', () => {
+  const cwd = withFiles({ project: FULL, local: JSON.stringify({ ticketPrefix: 'LOC', jira: { baseUrl: 'https://local.jira.ru' } }) })
+  const config = loadConfig(cwd, read)
+  assert.equal(config.baseUrl, 'https://local.jira.ru')
+  assert.equal(config.host, 'local.jira.ru')
+  assert.equal(config.ticketPrefix, 'LOC')
+  // Deep-merge: ключ проектного файла, которого нет в local, сохраняется.
+  assert.equal(config.defaultIssueType, 'Task')
+})
+
+test('U38: проектного файла нет — работает один dev-conventions.local.json', () => {
+  const cwd = withFiles({ local: JSON.stringify({ ticketPrefix: 'LOC', jira: { baseUrl: 'https://local.jira.ru' } }) })
+  const config = loadConfig(cwd, read)
+  assert.equal(config.baseUrl, 'https://local.jira.ru')
+  assert.equal(config.ticketPrefix, 'LOC')
+})
+
+test('U39: битый dev-conventions.local.json — ошибка «невалидный JSON» с путём local', () => {
+  const cwd = withFiles({ project: FULL, local: '{oops' })
+  assert.throws(() => loadConfig(cwd, read), failure(/dev-conventions\.local\.json.*JSON/))
 })
