@@ -36,7 +36,7 @@ function fixture(t, config = 'model = "gpt-x"\n') {
   const kit = join(cwd, '.claude/ai-dev-kit')
   mkdirSync(kit, { recursive: true })
   for (const dir of ['mods', 'rules']) cpSync(dir, join(kit, dir), { recursive: true })
-  for (const file of ['mods/install-mods.sh', 'mods/migrate-legacy-skills.sh',
+  for (const file of ['mods/install-mods.sh', 'mods/migrate-legacy-skills.sh', 'mods/install-opencode.sh',
     'dependencies/install.sh', 'defaults/install-dev-conventions.sh']) {
     const path = join(kit, file)
     mkdirSync(join(path, '..'), { recursive: true })

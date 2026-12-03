@@ -7,10 +7,11 @@ description: Use when the user wants to bring this project's ai-dev-kit up to da
 
 ## Overview
 
-The kit is published from one repo (`SatanLittleHelper/ai-dev-kit`) and reaches a project in four ways:
+The kit is published from one repo (`SatanLittleHelper/ai-dev-kit`) and reaches a project in five ways:
 
 - **rules** — git submodule `.claude/ai-dev-kit`, wired into `CLAUDE.md` via `@import`;
 - **plugins** — marketplace `ai-dev-kit` (`.claude-plugin/marketplace.json`) enabled in the project's `.claude/settings.json` with `autoUpdate: true`: the `kit` plugin (all kit skills, named `kit:<skill>`), the mods (`quick-actions`, `pr-flow`) and, by stack, `angular-best-practices` / `nestjs-best-practices`. For Codex the same plugins come from `.agents/plugins/marketplace.json` and are enabled in `.codex/config.toml`;
+- **OpenCode** — it has no plugin/marketplace concept, so the kit reaches it via the project's `opencode.jsonc`: a `skills` source pointed at `.claude/ai-dev-kit/plugins/kit/skills` (skill IDs are the bare folder names there), the `/pr-dashboard` and `/roadmap` commands, and the always-on rules as a generated flat `AGENTS.md`. Wired and refreshed idempotently by `mods/install-opencode.sh`; opt-in asked once by `setup.sh`;
 - **workflow dependencies** — official Superpowers and Plannotator plugins plus the Plannotator CLI, declared in `dependencies/plugins.json` and managed by `dependencies/install.sh`;
 - **defaults for `.claude/dev-conventions.json`** — kit-provided values (the Codex backend profiles `codex` and `local`), merged in by `defaults/install-dev-conventions.sh`.
 
@@ -47,6 +48,11 @@ Run from the project root. A part whose prerequisite is missing is skipped, and 
      ```
    - An updated plugin takes effect only after the Claude Code session restarts (or `/reload-plugins`) — say so in the report.
 6. **Plugins (Codex), only if the project opted in** (`.codex/config.toml` contains `@ai-dev-kit"]` sections). Run `bash .claude/ai-dev-kit/mods/install-codex-plugins.sh kit [angular-best-practices] [nestjs-best-practices]` with the same stack rule. Installing kit also installs Codex PR-flow and preserves an explicit project opt-out. Then run `codex plugin marketplace upgrade ai-dev-kit`. Restart the session and review changed hooks when prompted. No `codex` CLI → report it and skip.
+6b. **OpenCode, only if the project opted in.** Opt-in sign: the project's `opencode.jsonc` has a `skills` entry pointing at `…/plugins/kit/skills`, or a kit `/pr-dashboard` / `/roadmap` `command`. No sign → skip silently (the opt-in question belongs to `setup.sh`, asked once). When opted in, re-run the idempotent installer so the skills source, the commands and the flat `AGENTS.md` follow the freshly updated submodule:
+    ```
+    bash .claude/ai-dev-kit/mods/install-opencode.sh
+    ```
+    It adds only missing keys and never overwrites the project's own values; it does **not** pass `--buttons` (the TUI buttons plugin stays a deliberate manual opt-in, verified in a real TUI). OpenCode reloads `opencode.jsonc` live — no restart needed (`/reload` forces it). In a Prettier project, `AGENTS.md` reformatting is handled the same way as step 3.
 7. **Hooks.** Register the kit-sync hook if it is missing (idempotent; an already registered hook is kept as is): `bash .claude/ai-dev-kit/rules/hooks/install-kit-sync.sh` (add `--codex` if `.codex/hooks.json` exists). In Codex the developer must approve the hook once via `/hooks`. Так же зарегистрируйте хуки task-flow и git-хук `pre-push`, если их нет (идемпотентно): `bash .claude/ai-dev-kit/rules/hooks/install-flow-guard.sh` (с `--codex`, если есть `.codex/hooks.json`) и `bash .claude/ai-dev-kit/rules/hooks/install-pre-push.sh`.
 8. **External workflow dependencies** (needs Claude Code CLI):
    ```
@@ -59,7 +65,7 @@ Run from the project root. A part whose prerequisite is missing is skipped, and 
    ```
    Adds only missing keys, never overwrites, writes no secrets. When the output shows `local` was just added (`added codex`, `added codex.profiles` or `added codex.profiles.local`), tell the user to fill in the `YOUR-…` placeholders (`model`, `provider.baseUrl`) of `codex.profiles.local` in `.claude/dev-conventions.json` and to export `LOCAL_LLM_API_KEY` in their own shell; until then the profile is unconfigured and is not offered. If the script reports malformed JSON, show the error and leave the file alone.
 10. **Report.** Run `git status --short` and `git diff --stat`. Report what was refreshed and, separately, what was newly added (plugins, workflow dependencies, default dev-conventions keys, removed legacy skills). Include CLI/plugin updates even when they produce no Git diff; say that Claude Code must restart to load plugins. Nothing changed → say so plainly and skip the commit question.
-11. **Ask before committing.** Per `rules/base/git-and-commits.md`, `git commit` runs only on explicit user request. Present the diff (typically the submodule pointer, `skills-lock.json`, `.claude/settings.json`, `.codex/*`, `.claude/dev-conventions.json`, `AGENTS.md`) and ask. If the user agrees, follow `rules/base/git-and-commits.md` for message shape and its pre-commit branch check.
+11. **Ask before committing.** Per `rules/base/git-and-commits.md`, `git commit` runs only on explicit user request. Present the diff (typically the submodule pointer, `skills-lock.json`, `.claude/settings.json`, `.codex/*`, `opencode.jsonc`, `.claude/dev-conventions.json`, `AGENTS.md`) and ask. If the user agrees, follow `rules/base/git-and-commits.md` for message shape and its pre-commit branch check.
 12. **Failure case.** If any command errors (network, registry, uninitialised submodule), show its actual output to the user; don't swallow it or retry silently.
 
 ## Common Mistakes
@@ -73,4 +79,5 @@ Run from the project root. A part whose prerequisite is missing is skipped, and 
 | Leaving old `npx skills` copies next to the plugin | Run `mods/migrate-legacy-skills.sh` — otherwise `roadmap` and `kit:roadmap` both load |
 | Installing or removing arbitrary third-party plugins | Only the kit's marketplace plugins and the dependencies in `dependencies/plugins.json` |
 | Regenerating `AGENTS.md` when the project never opted into Codex | Only if the `ai-dev-kit:rules:start` marker is already present |
+| Skipping OpenCode refresh in a project that opted in | If `opencode.jsonc` already has the kit skills source/commands, re-run `mods/install-opencode.sh` (idempotent); it does not enable `--buttons` |
 | Leaving `AGENTS.md` as `build-agents-md.sh` wrote it in a Prettier project | The script drops formatting (table alignment); run `npx prettier --write AGENTS.md` so the diff is not noise |

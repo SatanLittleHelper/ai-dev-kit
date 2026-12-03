@@ -1,0 +1,17 @@
+{
+  "name": "ai-dev-kit-quick-actions-opencode",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Кнопки над промптом OpenCode: запускают скиллы кита forgejo-pr-dashboard и roadmap (аналог mods/quick-actions для Claude Code). Без хоткеев.",
+  "exports": {
+    "./tui": "./tui.tsx"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
+  }
+}

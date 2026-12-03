@@ -12,6 +12,15 @@ These compact guardrails are always in context through `rules/RULES.md`. User in
 
 This contract only points to the detailed files: read the one that matches the action before you act. If a routed file, skill, mod, plugin, or CLI is unavailable, name it and offer installation or repair using `rules/base/workflow-dependencies.md`. Never skip it silently, reconstruct its content from memory, or report its dependent stage as completed.
 
+## Skill IDs across agents
+
+A kit skill is identified by its folder name (`simplify`, `roadmap`, `forgejo-pr-feedback`, …). How each agent addresses that same skill differs, and these rules and any `flow` work package may write it with or without a plugin prefix:
+
+- **Claude Code / Codex** expose kit skills with the `kit:` plugin prefix (`kit:simplify`) and Superpowers skills with `superpowers:` (`superpowers:brainstorming`).
+- **OpenCode** has no plugin namespaces: a skill's ID is the bare folder name (`simplify`, `brainstorming`) — `kit:` and `superpowers:` do not resolve there.
+
+When you invoke a skill by the name written in a rule or work package and your agent reports it not found, retry it with the plugin prefix added or stripped before concluding the skill is missing. A prefix mismatch is not a missing dependency — do not stop and report `rules/base/workflow-dependencies.md` over it.
+
 ## Always-on conventions
 
 Apply the imported naming, class-structure, file-structure, and workflow rules to TypeScript work. Apply the router for Angular/NestJS rules, roadmap work, codebase exploration, plan execution, subagents, and Plannotator.
