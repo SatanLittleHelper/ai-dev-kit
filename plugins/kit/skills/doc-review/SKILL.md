@@ -1,11 +1,11 @@
 ---
 name: doc-review
-description: "Automated sidecar review loop (backend agent from dev-conventions: codex | claude | opencode) for design proposals and implementation plans. Warms a single сайдкар-агент session across iterations, applies edits directly to the doc without touching git, and converges on `VERDICT NO_MAJOR_ISSUES`. Git is only touched if the user opts in (pre-flight warning + optional single post-loop commit). Invoke as `/doc-review <doc-path> [focus]`."
+description: "Automated sidecar review loop (backend agent from dev-conventions: codex | claude | opencode) for design proposals and implementation plans. Warms a single sidecar agent session across iterations, applies edits directly to the doc without touching git, and converges on `VERDICT NO_MAJOR_ISSUES`. Git is only touched if the user opts in (pre-flight warning + optional single post-loop commit). Invoke as `/doc-review <doc-path> [focus]`."
 ---
 
 # Doc Review Loop
 
-FOR CLAUDE CODE ONLY. Automate the iterative review workflow for markdown design docs and implementation plans. The sidecar tool owns the сайдкар-агент session lifecycle and state; this skill drives the loop, classifies findings, edits the doc, and handles the two optional git touch-points (pre-flight warn, post-loop single commit). The sidecar itself never runs git commands that mutate state.
+FOR CLAUDE CODE ONLY. Automate the iterative review workflow for markdown design docs and implementation plans. The sidecar tool owns the sidecar agent session lifecycle and state; this skill drives the loop, classifies findings, edits the doc, and handles the two optional git touch-points (pre-flight warn, post-loop single commit). The sidecar itself never runs git commands that mutate state.
 
 ## Личные настройки пользователя
 
@@ -40,9 +40,9 @@ FOR CLAUDE CODE ONLY. Automate the iterative review workflow for markdown design
 
 The three doc types get meaningfully different prompts:
 
-- **Design doc** (principles, UX, architecture): review lens is **coherence and cross-doc referential integrity**. Сайдкар-агент verifies citations against the docs they point at, checks that illustrated flows map cleanly to the named decisions, and flags unacknowledged trade-offs, blurry scope boundaries, and over-specification that leaks code-level detail belonging in a plan.
-- **Implementation plan** (concrete work for a coding agent): review lens is **claim accuracy against the actual code**. Сайдкар-агент opens the source files the plan names and verifies every function / type / column / config reference; checks step ordering and commit boundaries; validates the testing strategy against whatever testing conventions the project encodes; and flags ambiguities a fresh coding agent would resolve wrong.
-- **Test plan** (Stage A of the kit's two-stage planning: behavior cases per spec requirement, no code): review lens is the six-point test-plan check — spec coverage (every requirement has an `## R*` heading with cases or `Не покрываем`), layers per the project's testing rules, branches the spec defines, tautology (would the case pass with `return mockResult`), behavior not implementation, testing anti-patterns. "Major" problems map to `critical`/`high`; wording and ordering are `medium`/`low` and never block. Pass the inputs the сайдкар-агент needs through `--focus`: path to the approved design spec, to the project's `testing.md` / `test-execution-policy.md` and to `testing-anti-patterns.md`. From round 2 the сайдкар-агент only **verifies the fixes** and may raise new major findings only on changed text; findings the author rejected with a reason are accepted unless the reason is factually wrong — so in `record-iteration --note` always list what was fixed **and** every rejected finding with its reason: for this type the note is passed to the сайдкар-агент in the next round.
+- **Design doc** (principles, UX, architecture): review lens is **coherence and cross-doc referential integrity**. The sidecar agent verifies citations against the docs they point at, checks that illustrated flows map cleanly to the named decisions, and flags unacknowledged trade-offs, blurry scope boundaries, and over-specification that leaks code-level detail belonging in a plan.
+- **Implementation plan** (concrete work for a coding agent): review lens is **claim accuracy against the actual code**. The sidecar agent opens the source files the plan names and verifies every function / type / column / config reference; checks step ordering and commit boundaries; validates the testing strategy against whatever testing conventions the project encodes; and flags ambiguities a fresh coding agent would resolve wrong.
+- **Test plan** (Stage A of the kit's two-stage planning: behavior cases per spec requirement, no code): review lens is the six-point test-plan check — spec coverage (every requirement has an `## R*` heading with cases or `Не покрываем`), layers per the project's testing rules, branches the spec defines, tautology (would the case pass with `return mockResult`), behavior not implementation, testing anti-patterns. "Major" problems map to `critical`/`high`; wording and ordering are `medium`/`low` and never block. Pass the inputs the sidecar agent needs through `--focus`: path to the approved design spec, to the project's `testing.md` / `test-execution-policy.md` and to `testing-anti-patterns.md`. From round 2 the sidecar agent only **verifies the fixes** and may raise new major findings only on changed text; findings the author rejected with a reason are accepted unless the reason is factually wrong — so in `record-iteration --note` always list what was fixed **and** every rejected finding with its reason: for this type the note is passed to the sidecar agent in the next round.
 
 If a doc doesn't fit cleanly into any bucket, pass `--type` explicitly to pick the lens you want.
 
@@ -137,20 +137,20 @@ If other unrelated paths are dirty in the working tree, ignore them — this ste
 
 Repeat until a stop condition fires. For each iteration:
 
-#### 2a. Call the sidecar to run the сайдкар-агент
+#### 2a. Call the sidecar to run the sidecar agent
 
 ```
 node "<Base directory for this skill>/../../tools/sidecar/cli/main.mts" review next <doc-path> [--max=N] [--focus="..."]
 ```
 
 - Iteration 1: the sidecar запускает выбранного сайдкар-агента свежей сессией (через его адаптер — флаг в туле, не здесь) and captures the session id from the JSONL event stream.
-- Iteration N>1: the sidecar возобновляет ту же сессию того же агента (warm context) and reuses it, пересылая followup-промпт. The followup prompt tells the сайдкар-агент the doc was revised and to re-read it with fresh eyes — it uses its warm-context memory of the prior version to spot what changed. No diffs or snapshots are fed in.
+- Iteration N>1: the sidecar возобновляет ту же сессию того же агента (warm context) and reuses it, пересылая followup-промпт. The followup prompt tells the sidecar agent the doc was revised and to re-read it with fresh eyes — it uses its warm-context memory of the prior version to spot what changed. No diffs or snapshots are fed in.
 
 Run the sidecar call via `Bash` with `run_in_background: true` — a single iteration can run for a while (up to the per-iteration timeout, default 20 min, cap 60 min), and this must not block the conversation turn. The background task's own completion notification (the sidecar process exiting) *is* the "this iteration finished" signal — do not add a separate polling loop that re-checks `review status` on a timer to detect completion. A `Monitor` tailing the iteration's own progress log for live visibility (below) is a different thing and is fine — it never substitutes for this completion signal, it just adds interim narration on top of it.
 
-Tell the user: "Iteration N — сайдкар-агент `agent` running in the background (warm context, session `<id-prefix>`)…" — бери `agent` из JSON ответа `next`.
+Tell the user: "Iteration N — sidecar agent `agent` running in the background (warm context, session `<id-prefix>`)…" — бери `agent` из JSON ответа `next`.
 
-**Optionally, for live visibility while the сайдкар-агент works** — this is purely cosmetic and never replaces the completion signal above: start a separate `Monitor` (not another `Bash run_in_background`) that tails that iteration's own progress log, `.doc-review/<slug>/iter-N-stdout.jsonl`, filtered into one readable line per event. `iter-N-stdout.jsonl` содержит события выбранного бэкенда; jq-фильтр ниже — для codex-формата; для других бэкендов Monitor опционален:
+**Optionally, for live visibility while the sidecar agent works** — this is purely cosmetic and never replaces the completion signal above: start a separate `Monitor` (not another `Bash run_in_background`) that tails that iteration's own progress log, `.doc-review/<slug>/iter-N-stdout.jsonl`, filtered into one readable line per event. `iter-N-stdout.jsonl` содержит события выбранного бэкенда; jq-фильтр ниже — для codex-формата; для других бэкендов Monitor опционален:
 
 ```
 tail -f -n 0 ".doc-review/<slug>/iter-N-stdout.jsonl" | jq -c --unbuffered '
@@ -167,7 +167,7 @@ Timeout per iteration is 20 minutes (override with `--timeout=<minutes>`, hard c
 
 #### 2b. Read the report
 
-Open `.doc-review/<slug>/iter-N-report.md`. It contains the full review of the сайдкар-агент followed by a single `VERDICT:` line (`NO_MAJOR_ISSUES` or `ISSUES_REMAIN`). The sidecar already parsed the verdict and reported it in the JSON stdout — trust that for loop control, but read the report for the findings.
+Open `.doc-review/<slug>/iter-N-report.md`. It contains the full review of the sidecar agent followed by a single `VERDICT:` line (`NO_MAJOR_ISSUES` or `ISSUES_REMAIN`). The sidecar already parsed the verdict and reported it in the JSON stdout — trust that for loop control, but read the report for the findings.
 
 #### 2c. Classify findings
 
@@ -182,7 +182,7 @@ For each blocking finding:
 
 - Read only the **affected sections of the doc itself** to confirm the finding makes sense.
 - Spot-check **one or two source-code references** only if a finding looks self-contradictory, names a surprising path/function, or contradicts your prior knowledge of the code.
-- Trust the rest — the сайдкар-агент was run with `medium` effort and the rigorous prompt. Exhaustively re-verifying every finding is the credit-burning anti-pattern this skill is meant to avoid.
+- Trust the rest — the sidecar agent was run with `medium` effort and the rigorous prompt. Exhaustively re-verifying every finding is the credit-burning anti-pattern this skill is meant to avoid.
 
 If a finding is clearly wrong (e.g., names a function that doesn't exist and the recommendation depends on it existing), **reject** it and record the one-line reason.
 
@@ -222,7 +222,7 @@ One compact line:
 node "<Base directory for this skill>/../../tools/sidecar/cli/main.mts" review finish <doc-path> --reason=converged|cap-hit|aborted
 ```
 
-The sidecar writes `.doc-review/<slug>/final-summary.md` aggregating: doc path, iterations run, terminal reason, per-iteration applied notes, last сайдкар-агент verdict, any remaining medium/low findings worth considering.
+The sidecar writes `.doc-review/<slug>/final-summary.md` aggregating: doc path, iterations run, terminal reason, per-iteration applied notes, last sidecar agent verdict, any remaining medium/low findings worth considering.
 
 ### Step 4 — Report to the user and offer commit
 
@@ -245,7 +245,7 @@ Edits applied:
 Full reports: <final-summary-path>
 ```
 
-Keep each line to one sentence. The user reads this to quickly sanity-check whether anything went off the rails — do **not** include raw severity counts, quotes of the сайдкар-агент, or long excerpts.
+Keep each line to one sentence. The user reads this to quickly sanity-check whether anything went off the rails — do **not** include raw severity counts, quotes of the sidecar agent, or long excerpts.
 
 Then, if inside a git repo and the doc has unstaged edits (`git status --porcelain -- <doc-path>` non-empty), ask:
 
@@ -260,14 +260,14 @@ If not a git repo, or the doc has no unstaged edits (e.g., the loop made zero ch
 
 ## Stop conditions (any one triggers terminal state)
 
-- Сайдкар-агент returns `VERDICT: NO_MAJOR_ISSUES`.
+- The sidecar agent returns `VERDICT: NO_MAJOR_ISSUES`.
 - `iter == max` (default 6).
 - Sidecar reports an unrecoverable error after one retry (e.g., auth of the selected backend is dead, disk full).
 - User Ctrl-C — state survives, next `/doc-review <same-path>` resumes from the last completed iteration without re-running it.
 
 ## Important constraints
 
-- **Сайдкар-агент never edits the doc.** Он запускается в read-only режиме адаптером (для codex — `-s read-only`; для claude — settings-deny; opencode — без `--auto`). All edits happen via Claude Code's `Edit` tool — the human-in-the-loop safety net against hallucination.
+- **The sidecar agent never edits the doc.** Он запускается в read-only режиме адаптером (для codex — `-s read-only`; для claude — settings-deny; opencode — без `--auto`). All edits happen via Claude Code's `Edit` tool — the human-in-the-loop safety net against hallucination.
 - **Sidecar never touches git.** Git is only touched via explicit Bash calls in Step 0 and Step 4, with user consent each time.
 - **Never rewrite the doc from scratch.** Each iteration makes targeted, validated fixes to flagged sections only.
 - **Never begin implementation** after the loop. The output is an improved doc.
