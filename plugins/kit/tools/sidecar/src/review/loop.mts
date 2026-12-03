@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join, relative } from 'node:path'
 import {
   acquireLock,
+  ensureGitignore,
   fail,
   loadState,
   parseArgs,
@@ -237,6 +238,9 @@ export async function cmdNext(args: string[]): Promise<void> {
       })
       writeFileSync(join(stateDir.dir, 'initial-prompt.md'), buildInitialPrompt(docInfo.rel, state.focus, state.doc_type))
       writeFileSync(join(stateDir.dir, 'followup-prompt.md'), '(populated per iteration at iter-N-prompt.md)\n')
+      // При первой инициализации в git-репо прячем .doc-review/ от git (хелпер из исходного
+      // скрипта был мёртвым — осознанное исправление). Вне git-репо ensureGitignore no-op.
+      ensureGitignore(docInfo.cwd, `${STATE_ROOT}/`)
       saveState(stateDir, state)
     } else {
       // Allow overriding max/focus/effort/model/type on resume; harmless if same.

@@ -85,3 +85,22 @@ test('report без VERDICT дважды → auto_retries=2, verdict=null', (t) 
   assert.equal(out.converged, false)
   assert.equal(out.agent, 'codex')
 })
+
+test('первый next в git-репо добавляет .doc-review/ в .gitignore; повторный вызов не дублирует', (t) => {
+  const { cwd, doc, fake } = repoWithDoc(t)
+  const giPath = join(cwd, '.gitignore')
+  const occurrences = () =>
+    existsSync(giPath)
+      ? readFileSync(giPath, 'utf8').split(/\r?\n/).filter((line) => line.trim() === '.doc-review/').length
+      : 0
+
+  // Первая инициализация state — .doc-review/ попадает в .gitignore ровно один раз.
+  const r1 = call(cwd, fake, ['next', doc, '--profile=codex', '--save=local'], { FAKE_REPORT_TEXT: 'VERDICT: ISSUES_REMAIN' })
+  assert.equal(r1.status, 0, r1.stderr)
+  assert.equal(occurrences(), 1, '.gitignore must contain .doc-review/ exactly once after first next')
+
+  // Повторный вызов (resume) не дописывает строку заново.
+  const r2 = call(cwd, fake, ['next', doc], { FAKE_REPORT_TEXT: 'VERDICT: ISSUES_REMAIN' })
+  assert.equal(r2.status, 0, r2.stderr)
+  assert.equal(occurrences(), 1, 'repeat next must not duplicate the .doc-review/ line')
+})
