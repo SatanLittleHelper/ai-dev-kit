@@ -89,3 +89,9 @@ export function listStates(root: string): TaskState[] {
     .sort()
     .map(name => parse(join(dir, name)))
 }
+
+// Задачи, чей stepDir равен папке (хвостовые слэши не учитываются).
+export function listByStepDir(root: string, stepDir: string): TaskState[] {
+  const dir = stepDir.replace(/\/+$/, '')
+  return listStates(root).filter(state => typeof state.stepDir === 'string' && state.stepDir.replace(/\/+$/, '') === dir)
+}

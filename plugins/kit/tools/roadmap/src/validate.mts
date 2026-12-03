@@ -7,9 +7,12 @@ import { readState } from './state.mts'
 import type { Problem } from './types.mts'
 
 export function validateRoadmaps(root: string, slug?: string): Problem[] {
+  const roadmaps = listRoadmaps(root, slug)
+  if (slug !== undefined && roadmaps.length === 0) return [{ slug, message: 'Роадмап не найден.' }]
+
   const source = workingTree(root)
   const problems: Problem[] = []
-  for (const roadmap of listRoadmaps(root, slug)) {
+  for (const roadmap of roadmaps) {
     const { steps, problems: parseProblems } = parseRoadmap(readFileSync(roadmap.roadmapFile, 'utf8'))
     const report = (problem: Problem) => problems.push({ ...problem, slug: roadmap.slug })
     parseProblems.forEach(report)
@@ -35,7 +38,7 @@ export function validateRoadmaps(root: string, slug?: string): Problem[] {
       const saved = stateSteps?.get(step.id)
       const estimate = step.estimate ?? saved?.estimate
       for (const range of invalidRanges(estimate)) issue(`Минимум диапазона ${range} больше максимума.`)
-      if (estimate && estimate.manual.max > 3) issue('Максимум диапазона manual превышает 3 дня.')
+      if (estimate && estimate.agent.max > 7) issue(`Максимум диапазона agent (${estimate.agent.max}д) превышает 7 дней.`)
 
       if (stateSteps && !saved) issue('Шаг отсутствует в состоянии.')
       if (saved) {

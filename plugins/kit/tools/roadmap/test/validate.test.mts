@@ -38,13 +38,13 @@ test('U12: неверный синтаксис тегов отклоняется
   assert.deepEqual(problems.filter(p => p.line !== undefined).map(p => [p.step, p.line]), [['A1', 5], ['A2', 6], ['A3', 7]])
 })
 
-test('U13: потолок шага: три дня проходят, больше трёх — нет', () => {
-  const root = project('feat', [stepLine('A1', { est: '1–3д / agent: 1–2д' }), stepLine('A2', { est: '1–3.5д / agent: 1–2д' })], [stepState('A1', { estimate: { manual: { min: 1, max: 3 }, agent: { min: 1, max: 2 }, basis: 'initial', actualDays: null } }), stepState('A2', { estimate: { manual: { min: 1, max: 3.5 }, agent: { min: 1, max: 2 }, basis: 'initial', actualDays: null } })])
+test('U13: потолок шага с агентом: семь дней проходят, больше семи — нет', () => {
+  const root = project('feat', [stepLine('A1', { est: '1–3д / agent: 1–7д' }), stepLine('A2', { est: '1–3д / agent: 1–7.5д' })], [stepState('A1', { estimate: { manual: { min: 1, max: 3 }, agent: { min: 1, max: 7 }, basis: 'initial', actualDays: null } }), stepState('A2', { estimate: { manual: { min: 1, max: 3 }, agent: { min: 1, max: 7.5 }, basis: 'initial', actualDays: null } })])
 
   const problems = validateRoadmaps(root, 'feat')
 
   assert.deepEqual(problems.map(p => [p.step, p.line]), [['A2', 6]])
-  assert.match(problems[0].message, /3/)
+  assert.match(problems[0].message, /превышает 7 дней/)
 })
 
 test('U14: повторяющийся идентификатор отклоняется', () => {

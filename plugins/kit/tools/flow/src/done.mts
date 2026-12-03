@@ -9,7 +9,7 @@ import { repoRelative } from './evidence.mts'
 import { closeStage, selectStage } from './flow.mts'
 import { syncBlock } from './drift.mts'
 import { blocked } from './responses.mts'
-import { roadmapStep } from './roadmap-sync.mts'
+import { closeCommand, roadmapStep } from './roadmap-sync.mts'
 import { STAGE_NAMES, isAgentStage } from './stages.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
 import type { FlowResponse } from './types.mts'
@@ -70,7 +70,9 @@ function donePr({ root, id, state, evidence, prLookup, jiraTransition, noDryRun 
 
   const roadmap = roadmapStep(root, state)
   if (roadmap.found && roadmap.status !== 'closed') {
-    return blocked(`Шаг роадмапа ${roadmap.id} (${roadmap.folder}) ещё не закрыт: статус «${roadmap.status ?? 'не задан'}». Закройте его по разделу «Close out the checkpoint» skill roadmap (references/executing-checkpoints.md) и повторите: flow done pr --evidence <URL PR>.`)
+    const command = closeCommand(root, state, roadmap)
+    const closing = command ? `Выполните: ${command}` : 'Закройте его по правилам skill roadmap'
+    return blocked(`Шаг роадмапа ${roadmap.id} (${roadmap.folder}) ещё не закрыт: статус «${roadmap.status ?? 'не задан'}». ${closing} и повторите flow done pr --evidence <URL PR>.`)
   }
 
   const found = prLookup(root, number)

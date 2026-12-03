@@ -1,22 +1,40 @@
+import { closeStep } from '../src/close.mts'
 import { estimateRoadmaps } from '../src/estimate.mts'
+import { finishRoadmap } from '../src/finish.mts'
 import { processRunner, requireGit } from '../src/git.mts'
 import { initRoadmap } from '../src/init.mts'
+import { markStep } from '../src/mark.mts'
 import { pickStep } from '../src/pick.mts'
 import { statusOf } from '../src/status.mts'
 import { blocked, errorMessage, ok } from '../src/types.mts'
-import type { CommandResponse, Runner } from '../src/types.mts'
+import type { CommandResponse, Estimate, Range, Runner } from '../src/types.mts'
 import { validateRoadmaps } from '../src/validate.mts'
-import { parseArgs } from './args.mts'
+import { parseArgs, parseRange } from './args.mts'
 
 type Response = CommandResponse
   | ReturnType<typeof estimateRoadmaps>
   | ReturnType<typeof initRoadmap>
   | ReturnType<typeof pickStep>
   | ReturnType<typeof statusOf>
+  | ReturnType<typeof closeStep>
+  | ReturnType<typeof markStep>
+  | ReturnType<typeof finishRoadmap>
+
+const formatRange = ({ min, max }: Range): string => `${min}–${max}д`
+const formatEstimate = (estimate: Estimate | null | undefined): string => estimate
+  ? `вручную ${formatRange(estimate.manual)}, с агентом ${formatRange(estimate.agent)}`
+  : '—'
+
+function renderSummary(rows: { id: string; estimate?: Estimate | null; actualDays: number | null }[]): string {
+  return [
+    'Шаг | Оценка | Факт',
+    ...rows.map(({ id, estimate, actualDays }) => `${id} | ${formatEstimate(estimate)} | ${actualDays === null ? '—' : `${actualDays}д`}`),
+  ].join('\n')
+}
 
 function renderText(response: Response): string {
   if (response.result === 'blocked') {
-    const problems = (response.problems ?? []).map(problem => {
+    const problems = (response.problems ?? []).filter(problem => !response.reason?.split('\n').includes(problem.message)).map(problem => {
       const location = [problem.slug, problem.line === undefined ? undefined : `строка ${problem.line}`].filter(Boolean).join(' ')
       return location ? `${location}: ${problem.message}` : problem.message
     })
@@ -27,7 +45,17 @@ function renderText(response: Response): string {
   }
 
   const lines: string[] = []
-  if ('default' in response) {
+  if ('actions' in response) {
+    lines.push(...response.actions, `Оценка/факт: ${formatEstimate(response.estimate)} / ${response.actualDays}д`)
+  } else if ('summary' in response) {
+    lines.push(`Коммит: ${response.commit}`)
+    if (response.note) lines.push(response.note, renderSummary(response.summary))
+    lines.push(response.removed.length
+      ? `${response.note ? 'К удалению' : 'Удалено'}:\n${response.removed.join('\n')}`
+      : 'Файлов к удалению нет.')
+  } else if ('id' in response) {
+    lines.push(`Шаг ${response.id}: записано.`)
+  } else if ('default' in response) {
     lines.push(`Основная ветка: ${response.default}, отставание: ${response.behind}`)
     lines.push(`PR-синхронизация: ${response.prSync.state === 'ok' ? 'ok' : `пропущена: ${response.prSync.reason}`}`)
     for (const { slug, steps } of response.roadmaps) {
@@ -59,7 +87,7 @@ function renderText(response: Response): string {
   return lines.join('\n')
 }
 
-interface CliIo { cwd: string; out(text: string): void; runner?: Runner; env?: NodeJS.ProcessEnv }
+interface CliIo { cwd: string; out(text: string): void; err?(text: string): void; runner?: Runner; env?: NodeJS.ProcessEnv }
 
 export function run(argv: string[], io: CliIo): number {
   const parsed = parseArgs(argv)
@@ -92,6 +120,31 @@ export function run(argv: string[], io: CliIo): number {
         break
       case 'pick':
         response = pickStep(root, args.target!, { roadmap: args.roadmap, branch: args.branch, stepSlug: args.stepSlug, run: runner, env })
+        break
+      case 'close':
+        response = closeStep(root, args.target ?? '', {
+          roadmap: args.roadmap,
+          days: args.days === undefined ? undefined : Number(args.days),
+          gap: args.gap === undefined ? undefined : Number(args.gap),
+          noFlow: args.noFlow,
+          dryRun: args.dryRun,
+          run: runner,
+        })
+        break
+      case 'mark': {
+        const manual = args.manual === undefined ? undefined : parseRange(args.manual)
+        const agent = args.agent === undefined ? undefined : parseRange(args.agent)
+        response = (args.manual !== undefined && !manual) || (args.agent !== undefined && !agent)
+          ? blocked('Укажите диапазоны --manual и --agent в виде 2-3.')
+          : markStep(root, args.target ?? '', { ...args, manual, agent })
+        break
+      }
+      case 'finish':
+        response = finishRoadmap(root, args.target ?? '', {
+          dryRun: args.dryRun,
+          run: runner,
+          onSummary: rows => io.err?.(renderSummary(rows)),
+        })
         break
     }
   } catch (error) {

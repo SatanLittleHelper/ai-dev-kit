@@ -28,6 +28,14 @@ if (response.result === 'pending') return `${response.stage === 'review' ? 'Ре
   if (response.result === 'dismissed') return 'Согласование отклонено.'
   if (response.result === 'review-feedback') return `Ревью, итерация ${response.iter} из ${response.max}: ${response.verdict}, отчёт ${response.reportPath}. ${response.instruction}`
 
+  if ('hours' in response) {
+    const { hours, days, intervals, task } = response
+    return `Время: ${hours} ч (${days} д), приближённо. Интервалов учтено ${intervals.counted}, пропущено ${intervals.skipped}. Готовность к закрытию: ${task.closeReady ? 'да' : 'нет'}.`
+  }
+  if ('forgotten' in response) {
+    const ids = response.forgotten
+    return `Задач: ${ids.length}${ids.length ? ` (${ids.join(', ')})` : ''}.`
+  }
   if ('agentPackage' in response) return renderAgentPackage(response)
   if ('package' in response) return renderPackage(response)
   if ('valid' in response) return `Документ стадии ${response.stage} прошёл проверку.${response.taskCount === undefined ? '' : ` Задач в плане: ${response.taskCount}.`}`

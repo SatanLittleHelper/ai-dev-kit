@@ -1,4 +1,5 @@
 import { rmSync } from 'node:fs'
+import { mark } from './history.mts'
 import { draftPath } from './paths.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { blocked, ok } from './responses.mts'
@@ -49,6 +50,7 @@ function restart(root: string, id: string, stage: string, reason: string | undef
   }
   delete state.annotated
   state.restarts = [...(state.restarts ?? []), { from: stage as StageName, reason: why, at: now.toISOString() }]
+  mark(state, 'restart', stage as StageName, now)
   writeState(root, state)
 
   return ok(state, reset)

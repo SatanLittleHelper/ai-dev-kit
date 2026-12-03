@@ -1,8 +1,11 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { TaskState } from './types.mts'
 
 const ORDER = ['not-started', 'spec-drafted', 'spec-validated', 'plan-drafted', 'implemented', 'closed']
+const ROADMAP_CLI = fileURLToPath(new URL('../../roadmap/cli/main.mts', import.meta.url))
+const quote = (value: string): string => "'" + value.replaceAll("'", "'\\''") + "'"
 
 interface RoadmapStep {
   id?: string
@@ -99,6 +102,11 @@ function sync(root: string, state: TaskState): void {
   const temporary = `${file}.${process.pid}.tmp`
   writeFileSync(temporary, `${JSON.stringify(roadmap, null, 2)}\n`)
   renameSync(temporary, file)
+}
+
+export function closeCommand(root: string, state: TaskState, step = roadmapStep(root, state)): string | undefined {
+  const slug = state.stepDir?.split('/')[1]
+  return step.found && slug ? `node ${quote(ROADMAP_CLI)} close ${step.id} --roadmap ${slug}` : undefined
 }
 
 // Состояние роадмапа вторично: любой сбой (чужой файл, права, JSON) не должен мешать работе flow.

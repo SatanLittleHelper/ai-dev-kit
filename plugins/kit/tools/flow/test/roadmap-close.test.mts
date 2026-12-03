@@ -76,12 +76,12 @@ function flow(root: string, ...argv: string[]): { code: number; text: string; js
   return { code, text, json: argv.includes('--text') ? {} : JSON.parse(text) }
 }
 
-test('A0 U1: пакет pr задачи со stepDir ведёт на раздел закрытия до создания PR', () => {
+test('A0 U1: пакет pr задачи со stepDir напоминает закрыть шаг до создания PR', () => {
   const { root, id } = atPr()
 
   const lines = prInstructions(root, id)
 
-  const closing = lines.findIndex(line => line.includes('Close out the checkpoint') && line.includes('references/executing-checkpoints.md') && line.includes(STEP_DIR))
+  const closing = lines.findIndex(line => line.includes('закройте шаг роадмапа вручную') && line.includes(STEP_DIR))
   const creating = lines.findIndex(line => line.startsWith('Создайте PR'))
   assert.ok(closing >= 0, `нет инструкции закрытия: ${JSON.stringify(lines)}`)
   assert.ok(creating > closing, 'инструкция закрытия должна стоять раньше создания PR')
@@ -106,6 +106,7 @@ test('A0 U3: незакрытый шаг блокирует pr до обраще
   const response = expectBlocked(donePr(root, id, s))
 
   assert.match(response.reason, /A0/)
+  assert.match(response.reason, /roadmap\/cli\/main\.mts' close A0 --roadmap feat/)
   assert.ok(response.reason.includes(STEP_DIR))
   assert.ok(response.reason.includes('flow done pr --evidence <URL PR>'))
   assert.equal(stageOf(readStateFile(root, id), 'pr')?.status, 'pending')

@@ -8,18 +8,17 @@ Use this reference for a generic "продолжим роадмап"-style reque
 
 ## Process
 
-### 0. Fresh main and PR sync
+### 0. Read synchronized status
 
-Run `references/sync-and-isolate.md` sections A and B first. All state below is read from the fresh default branch plus the in-flight PR overlay; steps in flight in an open PR are not offered as next work, except blocked steps stackable on an open PR's branch (section B item 5), which are listed as «стек на PR #N».
+Run `status [<slug>]` (see `references/sync-and-isolate.md`). Use its step statuses to identify ready or stackable work and exclude steps already in flight. If a legacy roadmap has no state, follow "Existing roadmaps" in `references/writing.md`.
 
 ### 1. Find the roadmap
 
-Same rule as `references/executing-checkpoints.md` step 1: named feature → `docs/<slug>/*-roadmap.md`; otherwise glob `docs/*/*-roadmap.md`; zero matches → report and stop; multiple matches → `AskUserQuestion`, one option per roadmap.
+Use the named slug or the roadmaps listed by `status`. If several match, ask the user which to continue.
 
-### 2. Read state
+### 2. Read documentation progress
 
-- `docs/<slug>/roadmap-state.json` — per-step `status` (`roadmap/SKILL.md` → `## State File`). Missing file → fall back to reading each step's checkbox and `steps/<step-slug>/` folder contents directly.
-- `tmp/reports/batch-plan-queue.md` — Phase 2 queue, if one exists for this roadmap.
+Read the selected roadmap's `roadmap-state.json` to see which documents are registered and `tmp/reports/batch-plan-queue.md` for outstanding drafting work. `status` reads `origin/<default>` and overlays open PRs. For local `mark` results before a commit, read the working tree's `roadmap-state.json`.
 
 ### 3. Recheck blockers before anything else
 
@@ -37,7 +36,7 @@ Using `roadmap-state.json` status (`roadmap/SKILL.md` order: `not-started → sp
 
 ### 5. Propose, don't assume
 
-Before the question, include the remaining estimate in the status summary (the "Осталось" row of the roadmap's `## Оценка`, or the sum of `estimate` over steps not `closed`): "Осталось: X–Yд вручную / A–Bд с агентом". Skip when no step has an estimate.
+Before the question, include the remaining estimate in the status summary (the "Осталось" row of the roadmap's `## Оценка`): "Осталось: X–Yд вручную / A–Bд с агентом". Skip when no step has an estimate.
 
 - **No step is doc-complete yet** → tell the user documentation is still open on N steps, then `AskUserQuestion`: keep drafting/validating designs in batch (`references/batch-plan-validate.md`) vs. take a single step straight into work (`references/executing-checkpoints.md`). The second option is always available, even on a brand-new roadmap: `references/executing-checkpoints.md` step 4 writes the missing step plan itself, and the step's design doc is optional there.
 - **Some doc-complete, some not** → report both counts, then `AskUserQuestion`: continue documentation on the remaining steps (`references/batch-plan-validate.md`) vs. start implementation on a step (`references/executing-checkpoints.md`) — a doc-complete one, or any other ready step the user prefers to take without waiting for its docs.

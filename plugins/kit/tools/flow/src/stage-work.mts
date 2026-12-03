@@ -23,7 +23,7 @@ function methodHint(method: ImplementMethod, planPath?: string): string {
 
 const NATIVE_SIMPLIFY_AGENTS = ['claude']
 
-export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string } = {}): AgentPackage {
+export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string; closeCommand?: string } = {}): AgentPackage {
   if (stage === 'review') {
     return { stage, instructions: [
       'Ревью кода запускает код: выполните flow submit, затем flow wait.',
@@ -31,8 +31,11 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
     ] }
   }
   if (stage === 'pr') {
+    const closing = options.closeCommand
+      ? `до создания PR закройте его командой \`${options.closeCommand}\`.`
+      : 'закройте шаг роадмапа вручную по правилам skill roadmap до создания PR.'
     const closeStep = options.stepDir
-      ? [`Шаг роадмапа (папка ${options.stepDir}): до создания PR закройте его по разделу «Close out the checkpoint» skill roadmap (references/executing-checkpoints.md): чекбокс в роадмапе, status closed и planPath/testPlanPath null в roadmap-state.json, архив и удаление файлов планов. flow done pr откажет, пока шаг не closed.`]
+      ? [`Шаг роадмапа (папка ${options.stepDir}): ${closing} flow done pr откажет, пока шаг не closed.`]
       : []
     return { stage, instructions: [
       ...closeStep,

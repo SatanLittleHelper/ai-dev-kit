@@ -63,7 +63,10 @@ const originRefs = (origin: string): string => git(origin, 'for-each-ref', '--fo
 
 test('E1: CLI возвращает коды выхода, точные result и поля, текстовый режим', () => {
   const good = repo([stepState('A1'), stepState('A2', { dependsOn: ['A1'] })], [stepLine('A1', { est: EST }), stepLine('A2', { est: EST, depends: ['A1'] })])
-  const bad = repo([stepState('A1')], [stepLine('A1', { est: '1–9д / agent: 1–2д' })])
+  const bad = repo(
+    [stepState('A1', { estimate: { manual: { min: 1, max: 9 }, agent: { min: 1, max: 8 }, basis: 'initial', actualDays: null } })],
+    [stepLine('A1', { est: '1–9д / agent: 1–8д' })],
+  )
   const nested = join(good.work, 'docs', 'feat')
 
   const ok = cli(nested, ['validate', 'feat'])

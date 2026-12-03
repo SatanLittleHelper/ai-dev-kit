@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { blocked, currentStage, ok } from './responses.mts'
+import { mark } from './history.mts'
 import { writeState } from './store.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
 import { checkJiraInstance, isIssueKey } from './ticket.mts'
@@ -108,6 +109,7 @@ export function advanceJiraStage({
 
     const stage = state.stages.find(stage => stage.name === 'in-progress')!
     stage.status = 'done'
+    mark(state, 'done', 'in-progress')
     stage.evidence = url
     return save(root, state) ?? ok(state, reset ?? priorReset)
   })
