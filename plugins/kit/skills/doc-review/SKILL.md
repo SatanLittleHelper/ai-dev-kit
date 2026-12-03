@@ -31,9 +31,9 @@ FOR CLAUDE CODE ONLY. Automate the iterative review workflow for markdown design
 
 - **`<doc-path>`** (required): path to the markdown file. If missing, **stop immediately** and ask the user to provide it — never guess.
 - **`--type=<plan|design|test-plan>`** (optional): selects the review lens. Auto-detects from path when omitted — `*-tests.md` / `*-test-plan.md` are treated as test-plan; common conventions like `/plans/` as plan; `/design-docs/`, `/design/`, `/proposals/` as design; fallback is plan. Pass explicitly when the project uses different conventions or when the heuristic is likely wrong for this doc.
-- **`--profile=<name>`** (optional): какой сайдкар-агент крутит ревью — имя профиля из `sidecar.profiles` (`codex`, `claude`, `opencode`, `local` или своё). Перебивает конфиг; без него профиль разрешает сам тул, а если разрешить нечего — он вернёт `needs_choice`, см. «Выбор сайдкар-агента» ниже.
+- **`--profile=<name>`** (optional): which sidecar agent runs the review — a profile name from `sidecar.profiles` (`codex`, `claude`, `opencode`, `local`, or a custom one). Overrides the config; when omitted the tool resolves the profile itself, and if nothing resolves it returns `needs_choice` (see the «Выбор сайдкар-агента» section below).
 - **`--max=N`** (optional): hard iteration cap. Default **6**. Maximum **10**. Sidecar refuses further iterations past the cap.
-- **`--timeout=<minutes>`** (optional): per-iteration timeout сайдкар-агента. Default **20**. Max **60**. Bump when reviewing dense plans.
+- **`--timeout=<minutes>`** (optional): per-iteration timeout of the sidecar agent. Default **20**. Max **60**. Bump when reviewing dense plans.
 - **Remaining text** (optional): focus comment passed to every iteration (e.g., "pay attention to error handling around retries").
 
 ## Review lens: design doc, implementation plan, test plan
