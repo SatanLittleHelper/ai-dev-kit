@@ -121,7 +121,8 @@ async function runOneCheckpoint({ stateDir, state, prompt, timeoutMs }: {
       state.session_id = err.capturedSessionId;
       saveState(stateDir, state);
     }
-    if (err.hint) process.stderr.write(`hint: ${err.hint}\n`);
+    // hint не пишем здесь: финальный throw закрывает диспетчер cli/main.mts — он печатает
+    // «sidecar: …» и «hint: …» ровно один раз. Иначе в stderr был бы двойной hint.
     throw err;
   }
 

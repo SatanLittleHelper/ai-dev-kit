@@ -65,7 +65,7 @@ export function loadConfig(cwd: string, readFile: (path: string) => string): Jir
   if (json === null) {
     throw new CliError(`Не найден ${join(cwd, CONFIG_FILE)}: запустите команду из корня проекта.`, EXIT.FAILURE, 'config')
   }
-  const baseUrl = text(json?.jira?.baseUrl)
+  const baseUrl = text(json.jira?.baseUrl)
   if (!baseUrl) throw new CliError('Не задан jira.baseUrl в .claude/dev-conventions.json (или .local).', EXIT.FAILURE, 'config')
   let url: URL
   try {

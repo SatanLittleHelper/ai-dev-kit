@@ -317,7 +317,8 @@ export async function cmdNext(args: string[]): Promise<void> {
           process.stderr.write(`transient stream error from the model backend, retrying (${attempt}/${MAX_AUTO_RETRIES})\n`)
           continue
         }
-        if (err.hint) process.stderr.write(`hint: ${err.hint}\n`)
+        // hint не пишем здесь: финальный throw закрывает диспетчер cli/main.mts — он печатает
+        // «sidecar: …» и «hint: …» ровно один раз. Иначе в stderr был бы двойной hint.
         throw err
       }
 

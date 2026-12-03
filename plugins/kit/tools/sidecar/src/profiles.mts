@@ -3,8 +3,8 @@
 // Если имя не выбрано — needs_choice со списком кандидатов (встроенные агенты + настроенные профили).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { deepMerge, loadDevConventions, LOCAL_CONFIG_FILE, PROJECT_CONFIG_FILE, section } from './config.mts'
-import { fail, SidecarError } from './common.mts'
+import { loadDevConventions, LOCAL_CONFIG_FILE, PROJECT_CONFIG_FILE, section } from './config.mts'
+import { fail } from './common.mts'
 import { BACKEND_IDS, backendAvailable, getBackend, type BackendId } from './adapters/index.mts'
 
 export type Role = 'review' | 'implement'

@@ -24,6 +24,19 @@ export const fail = (message: string, opts?: { exitCode?: number; hint?: string 
   throw new SidecarError(message, opts)
 }
 
+// Собирает error-конверт для диспетчера cli/main.mts из произвольного thrown-значения.
+// Не-SidecarError (в т.ч. `throw 'строка'` или обычный Error) оборачивается в SidecarError БЕЗ
+// hint: поле `error` в stdout-конверте есть всегда, а `hint` — только у настоящего SidecarError
+// с hint. Возвращает готовые stdout/stderr-строки и exitCode, ничего не печатая сам.
+export function errorEnvelope(err: unknown): { body: string; stderr: string[]; exitCode: number } {
+  const e = err instanceof SidecarError ? err : new SidecarError(String((err as { message?: unknown })?.message ?? err))
+  const body = JSON.stringify({ ok: false, error: e.message, ...(e.hint ? { hint: e.hint } : {}) }) + '\n'
+  const stderr: string[] = [`sidecar: ${e.message}\n`]
+  if (e.hint) stderr.push(`hint: ${e.hint}\n`)
+  if (process.env.SIDECAR_DEBUG) stderr.push(`${e.stack}\n`)
+  return { body, stderr, exitCode: e.exitCode ?? 1 }
+}
+
 export function parseArgs(args: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
   const positional: string[] = []
   const flags: Record<string, string | boolean> = {}

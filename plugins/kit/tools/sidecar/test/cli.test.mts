@@ -2,7 +2,7 @@
 // {"ok":false,"error":"…","hint":"…"} в stdout, «sidecar: …» в stderr, exitCode из SidecarError.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -73,6 +73,40 @@ test('ошибка --profile прокидывается в error-конверт 
     assert.equal(env.ok, false)
     assert.match(env.error, /unknown profile "does-not-exist"/)
     assert.match(run.stderr, /^sidecar: unknown profile/)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+// Файк codex: пишет в stdout транзитную строку (ловится TRANSIENT_STREAM_RE), затем выходит с
+// ненулевым кодом — бэкенд кидает SidecarError с hint, петля ретраит, а финальный throw
+// закрывает диспетчер. Проверяем, что в stderr ровно ОДИН «hint:» (без дубля от петли).
+function fakeTransientCodex(dir: string): string {
+  const file = join(dir, 'fake-transient-codex.mjs')
+  writeFileSync(file, `#!/usr/bin/env node
+console.log('stream disconnected before completion')
+process.exit(1)
+`)
+  chmodSync(file, 0o755)
+  return file
+}
+
+test('transient-ретраи: в stderr не более одного «hint:» (без дубля от петли)', () => {
+  const { cwd, doc } = repoWithDoc()
+  const fake = fakeTransientCodex(cwd)
+  try {
+    const run = call(cwd, ['review', 'next', doc, '--profile=codex'], { SIDECAR_BIN_CODEX: fake })
+    assert.equal(run.status, 1, run.stderr)
+    const env = JSON.parse(run.stdout)
+    assert.equal(env.ok, false)
+    assert.match(env.error, /exited with code 1/)
+    // Диспетчер закрывает конверт: «sidecar:» ровно один раз.
+    const sidecarLines = run.stderr.split(/\r?\n/).filter((l) => l.startsWith('sidecar: '))
+    assert.equal(sidecarLines.length, 1, run.stderr)
+    // hint — только от диспетчера, не более одного.
+    const hintLines = run.stderr.split(/\r?\n/).filter((l) => l.startsWith('hint: '))
+    assert.equal(hintLines.length, 1, `expected exactly one hint line, got ${hintLines.length}:\n${run.stderr}`)
+    assert.match(run.stderr, /retrying \(/, 'loop must still report the transient retries')
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }

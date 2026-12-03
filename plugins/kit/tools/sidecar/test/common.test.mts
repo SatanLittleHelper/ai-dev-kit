@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseArgs, slugify, stateDirFor, SidecarError } from '../src/common.mts'
+import { parseArgs, slugify, stateDirFor, SidecarError, errorEnvelope } from '../src/common.mts'
 import { tmp } from './helpers.mts'
 
 test('parseArgs: ключи через =, пробелом, булевы; позиционные', () => {
@@ -29,4 +29,22 @@ test('stateDirFor: коллизия слага дополняется хэшем
 test('SidecarError несёт exitCode и hint', () => {
   const e = new SidecarError('boom', { exitCode: 2, hint: 'do x' })
   assert.equal(e.exitCode, 2); assert.equal(e.hint, 'do x')
+})
+
+test('errorEnvelope: не-SidecarError (throw строки) → error present, hint absent, exit 1', () => {
+  const env = errorEnvelope('kaboom')
+  const body = JSON.parse(env.body)
+  assert.equal(body.ok, false)
+  assert.equal(body.error, 'kaboom')
+  assert.equal(body.hint, undefined, 'synthesized error must not leak an empty hint into the envelope')
+  assert.equal(env.exitCode, 1)
+  assert.deepEqual(env.stderr.filter((l) => l.startsWith('hint:')), [], 'no hint line for a non-SidecarError')
+  assert.match(env.stderr[0], /^sidecar: kaboom/)
+})
+
+test('errorEnvelope: обычный Error берёт message; SidecarError сохраняет hint и exitCode', () => {
+  assert.equal(JSON.parse(errorEnvelope(new Error('plain message')).body).error, 'plain message')
+  const env = errorEnvelope(new SidecarError('x', { exitCode: 3, hint: 'fix y' }))
+  const body = JSON.parse(env.body)
+  assert.equal(body.error, 'x'); assert.equal(body.hint, 'fix y'); assert.equal(env.exitCode, 3)
 })
