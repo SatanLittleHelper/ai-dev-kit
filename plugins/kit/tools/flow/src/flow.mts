@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { syncBlock } from './drift.mts'
 import { fileHash, repoRelative } from './evidence.mts'
+import { mark } from './history.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { blocked, currentStage, ok } from './responses.mts'
 import { DOCUMENT_STAGES, STAGE_NAMES } from './stages.mts'
@@ -43,6 +44,7 @@ export function startTask({ root, id, noTracker = false, stepDir }: { root: stri
     ...(dir ? { stepDir: dir } : {}),
     stages: STAGE_NAMES.map(initial),
   }
+  mark(state, 'start')
   writeState(root, state)
 
   return ok(state)
@@ -90,6 +92,7 @@ export function closeStage({ root, id, stage, evidence, cwd }: { root: string; s
   }
 
   target.status = 'done'
+  mark(state, 'done', target.name)
   target.evidence = stored
   writeState(root, state)
 
@@ -129,6 +132,7 @@ function skip(root: string, id: string, stage: string, reason?: string, priorRes
   }
 
   target.status = 'skipped'
+  mark(state, 'skip', target.name)
   target.reason = why
   if (target.name === state.session?.stage) {
     releaseSessionView(root, state.session)

@@ -8,6 +8,7 @@ import { loadRules } from './rules.mts'
 import { detectStacks } from './stack.mts'
 import { IMPLEMENT_METHODS, isAgentStage } from './stages.mts'
 import type { AgentStageName } from './stages.mts'
+import { closeCommand } from './roadmap-sync.mts'
 import { agentPackage, isImplementMethod, methodQuestion } from './stage-work.mts'
 import { writeState } from './store.mts'
 import { resolve } from 'node:path'
@@ -94,5 +95,6 @@ const planEvidence = (root: string, state: TaskState): string | undefined => {
 }
 
 function agentResponse(root: string, state: TaskState, stage: AgentStageName | 'review' | 'pr', agent: string | undefined, reset: ResetNotice | undefined): FlowResponse {
-  return { result: 'ok', task: state.id, stage, agentPackage: agentPackage(state.id, stage, { method: state.method, agent, planPath: planEvidence(root, state) }), ...(reset ? { reset } : {}) }
+  const options = { method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
+  return { result: 'ok', task: state.id, stage, agentPackage: agentPackage(state.id, stage, options), ...(reset ? { reset } : {}) }
 }

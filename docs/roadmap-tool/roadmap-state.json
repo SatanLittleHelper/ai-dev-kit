@@ -1,8 +1,31 @@
 {
   "feature": "roadmap-tool",
   "roadmapPath": "docs/roadmap-tool/2026-11-23-roadmap-tool-roadmap.md",
-  "updatedAt": "2026-11-23T17:24:55.503Z",
+  "updatedAt": "2026-12-03T08:18:57.867Z",
   "steps": [
+    {
+      "id": "A0",
+      "title": "Закрытие шага роадмапа во flow",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1
+        },
+        "basis": "plan-drafted",
+        "actualDays": 0.5
+      },
+      "stepFolder": "docs/roadmap-tool/steps/flow-step-close/",
+      "status": "closed",
+      "specPath": "docs/roadmap-tool/steps/flow-step-close/2026-12-02-flow-step-close-design.md",
+      "testPlanPath": null,
+      "planPath": null
+    },
     {
       "id": "A1",
       "title": "Инструмент roadmap: validate, init, estimate, status, pick",
@@ -17,12 +40,12 @@
           "min": 4.5,
           "max": 7
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.5
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/roadmap-tool/steps/roadmap-tool-core/",
+      "status": "closed",
+      "specPath": "docs/roadmap-tool/steps/roadmap-tool-core/2026-12-02-roadmap-tool-core-design.md",
       "testPlanPath": null,
       "planPath": null
     },
@@ -31,6 +54,7 @@
       "title": "Время, закрытие и переключение скилла на инструмент",
       "ticket": "TBD",
       "dependsOn": [
+        "A0",
         "A1"
       ],
       "estimate": {
@@ -43,10 +67,10 @@
           "max": 5.5
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.5
       },
-      "stepFolder": null,
-      "status": "not-started",
+      "stepFolder": "docs/roadmap-tool/steps/roadmap-tool-time-close/",
+      "status": "closed",
       "specPath": null,
       "testPlanPath": null,
       "planPath": null

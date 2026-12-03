@@ -5,6 +5,8 @@ import type { GuardEvent } from '../src/guard.mts'
 import { doneStage } from '../src/done.mts'
 import type { PrLookup } from '../src/pr.mts'
 import { exitCode, renderJson, renderText } from '../src/format.mts'
+import { forgetTasks } from '../src/forget.mts'
+import { timeOf } from '../src/time.mts'
 import { getStatus, skipStage, startTask } from '../src/flow.mts'
 import { syncDrift } from '../src/drift.mts'
 import { restartStage } from '../src/restart.mts'
@@ -16,8 +18,9 @@ import type { Runners } from '../src/runners.mts'
 import { submitDraft } from '../src/submit.mts'
 import { waitForDecision } from '../src/wait.mts'
 import { blocked } from '../src/responses.mts'
+import { takeRoadmapWarnings } from '../src/roadmap-sync.mts'
 import { repositoryRoot } from '../src/root.mts'
-import type { FlowResponse } from '../src/types.mts'
+import type { FlowOutput, FlowResponse } from '../src/types.mts'
 import { parseArgs } from './args.mts'
 import type { ParsedArgs } from './args.mts'
 
@@ -31,7 +34,7 @@ export interface Io {
   sleep?(ms: number): void
 }
 
-const COMMANDS = ['usage', 'start', 'status', 'skip', 'sync', 'restart', 'next', 'validate', 'submit', 'wait', 'done', 'guard']
+const COMMANDS = ['usage', 'start', 'status', 'time', 'forget', 'skip', 'sync', 'restart', 'next', 'validate', 'submit', 'wait', 'done', 'guard']
 
 // Команды, принимающие один позиционный аргумент: ключ, стадия или событие.
 const POSITIONAL_COMMANDS = ['start', 'skip', 'restart', 'done', 'guard']
@@ -39,7 +42,9 @@ const POSITIONAL_COMMANDS = ['start', 'skip', 'restart', 'done', 'guard']
 function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
   const { cwd } = io
   if (args.error) return blocked(args.error)
-if (args.confirmJira && args.command !== 'next') return blocked('Флаг --confirm-jira поддерживается только командой next.')
+  if (args.check && args.command !== 'forget') return blocked('Флаг --check поддерживается только командой forget.')
+  if (args.gap !== undefined && args.command !== 'time') return blocked('Флаг --gap поддерживается только командой time.')
+  if (args.confirmJira && args.command !== 'next') return blocked('Флаг --confirm-jira поддерживается только командой next.')
   if (args.noDryRun && args.command !== 'next' && args.command !== 'done') return blocked('Флаг --no-dry-run поддерживается только командами next и done.')
   if (args.confirmJira && !args.task) return blocked('Для --confirm-jira укажите явный ключ через --task.')
 
@@ -75,6 +80,8 @@ if (args.confirmJira && args.command !== 'next') return blocked('Флаг --conf
       }
     }
     case 'start': return startTask({ root, id: first, noTracker: args.noTracker, stepDir: args.stepDir })
+    case 'time': return timeOf({ root, id: args.task, stepDir: args.stepDir, gapHours: args.gap === undefined ? undefined : Number(args.gap) })
+    case 'forget': return args.stepDir?.trim() ? forgetTasks({ root, stepDir: args.stepDir, check: args.check }) : blocked('Укажите --step-dir.')
     case 'skip': return skipStage({ root, id: args.task, stage: first ?? '', reason: args.reason })
     case 'sync': return syncDrift({ root, id: args.task })
     case 'restart': return restartStage({ root, id: args.task, stage: first ?? '', reason: args.reason, now })
@@ -94,8 +101,11 @@ if (args.confirmJira && args.command !== 'next') return blocked('Флаг --conf
 
 export function run(argv: string[], io: Io): number {
   const args = parseArgs(argv)
+  takeRoadmapWarnings()
   const response = execute(args, io, io.now?.() ?? new Date())
-  io.out(args.text ? renderText(response) : renderJson(response))
+  const warnings = takeRoadmapWarnings()
+  const output: FlowOutput = warnings.length ? { ...response, warnings } : response
+  io.out(args.text ? renderText(output) : renderJson(output))
 
   return exitCode(response)
 }

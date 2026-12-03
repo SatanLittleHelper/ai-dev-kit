@@ -1,4 +1,4 @@
-import type { AgentPackageResponse, FlowResponse, PackageResponse, Stage } from './types.mts'
+import type { AgentPackageResponse, FlowOutput, FlowResponse, PackageResponse, Stage } from './types.mts'
 
 const EXIT_CODES = { guard: 0, ok: 0, pending: 0, approved: 0, blocked: 1, dismissed: 1, 'needs-input': 2, annotated: 2, 'review-feedback': 2 } as const
 
@@ -13,7 +13,11 @@ function stageLine(stage: Stage): string {
   return `${MARKS[stage.status]} ${stage.name}${note}`
 }
 
-export function renderText(response: FlowResponse): string {
+export function renderText(response: FlowOutput): string {
+  return [renderResponse(response), ...(response.warnings ?? []).map(line => `Предупреждение: ${line}`)].join('\n')
+}
+
+function renderResponse(response: FlowResponse): string {
   if (response.result === 'blocked') return `Отказ: ${response.reason}`
   if (response.result === 'guard') return response.message ?? ''
   if (response.result === 'needs-input') return [response.question, ...response.options.map((option, index) => `${index + 1}. ${option}`)].join('\n')
@@ -26,6 +30,14 @@ export function renderText(response: FlowResponse): string {
   if (response.result === 'review-feedback') return `Ревью, итерация ${response.iter} из ${response.max}: ${response.verdict}, отчёт ${response.reportPath}. ${response.instruction}`
 
   if ('usage' in response) return JSON.stringify({ stages: response.usage, main: response.main }, null, 2)
+  if ('hours' in response) {
+    const { hours, days, intervals, task } = response
+    return `Время: ${hours} ч (${days} д), приближённо. Интервалов учтено ${intervals.counted}, пропущено ${intervals.skipped}. Готовность к закрытию: ${task.closeReady ? 'да' : 'нет'}.`
+  }
+  if ('forgotten' in response) {
+    const ids = response.forgotten
+    return `Задач: ${ids.length}${ids.length ? ` (${ids.join(', ')})` : ''}.`
+  }
   if ('agentPackage' in response) return renderAgentPackage(response)
   if ('package' in response) return renderPackage(response)
   if ('valid' in response) return `Документ стадии ${response.stage} прошёл проверку.${response.taskCount === undefined ? '' : ` Задач в плане: ${response.taskCount}.`}`

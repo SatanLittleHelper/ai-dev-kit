@@ -3,6 +3,7 @@ import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writ
 import { dirname, resolve } from 'node:path'
 import { dueDrift } from './drift.mts'
 import { fileHash, pathsAlias, repoRelative } from './evidence.mts'
+import { mark } from './history.mts'
 import { parseDecision, parseReviewDecision } from './plannotator.mts'
 import { planReviewPath, releaseSessionView } from './plan-review.mts'
 import { blocked, currentStage } from './responses.mts'
@@ -212,6 +213,7 @@ function finalize(root: string, state: TaskState, session: Session, feedback?: s
     if (feedback) session.feedback = feedback
     if (state.superseded) state.superseded = state.superseded.filter(entry => entry.path !== session.target)
     requireActualization(state, stage.name as DocumentStageName)
+    mark(state, 'done', stage.name)
     writeState(root, state)
     releaseSessionView(root, session)
     removeApprovedDraft(root, session)
@@ -230,6 +232,7 @@ function finalizeReview(root: string, state: TaskState, session: Session, feedba
   stage.evidence = session.target
   session.status = 'closed'
   if (feedback) session.feedback = feedback
+  mark(state, 'done', stage.name)
   writeState(root, state)
 
   return approved(state, session)
