@@ -34,6 +34,8 @@ export function parseStateText(text: string): ParsedState {
   }
 }
 
+export const serializeState = (state: RoadmapState): string => `${JSON.stringify(state, null, 2)}\n`
+
 export function readState(file: string): StateRead {
   try {
     return parseStateText(readFileSync(file, 'utf8'))
@@ -65,4 +67,17 @@ export function writeFileAtomic(file: string, text: string, io?: Io): void {
     }
     throw error
   }
+}
+
+export function writeIfUnchanged(file: string, expected: string, next: string, io?: Io): void {
+  const current = (() => {
+    try {
+      return readFileSync(file, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+      throw error
+    }
+  })()
+  if (current !== expected) throw new Error(`Файл ${file} изменён другим процессом, повторите команду.`)
+  writeFileAtomic(file, next, io)
 }

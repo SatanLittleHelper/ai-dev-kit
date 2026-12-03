@@ -24,14 +24,18 @@ function recordDrift(state: TaskState, stage: TaskState['stages'][number], hash:
   return true
 }
 
+export function isToleratedMissing(state: TaskState, stageName: string): boolean {
+  return (stageName === 'plan' || stageName === 'test-plan')
+    && state.stages.some(candidate => candidate.name === 'review' && candidate.status === 'done')
+}
+
 export function invalidate(root: string, state: TaskState): ResetNotice | undefined {
-  const reviewed = state.stages.some(candidate => candidate.name === 'review' && candidate.status === 'done')
   for (const [index, stage] of state.stages.entries()) {
     if (stage.hash === undefined || stage.evidence === undefined) continue
 
     const current = fileHash(root, stage.evidence)
     if (current === stage.hash) continue
-    if (current === null && reviewed && (stage.name === 'plan' || stage.name === 'test-plan')) continue
+    if (current === null && isToleratedMissing(state, stage.name)) continue
 
     if (current !== null && recordDrift(state, stage, current)) continue
 

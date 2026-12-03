@@ -28,11 +28,28 @@ This skill is the single trigger for everything roadmap-related. It owns storage
 | Batch-drafting and validating several steps' specs/plans (from this roadmap, or an explicit list of tasks) | `references/batch-plan-validate.md` |
 | Fresh default branch, open-PR state overlay (incl. stackable checkpoints), hiding other roadmaps in the branch (shared by all of the above) | `references/sync-and-isolate.md` |
 
-**Before any of the above** (except writing a brand-new roadmap), run `references/sync-and-isolate.md` sections A and B: fetch, check what changed in the default branch (whether you work from it or from a roadmap-related branch) and read roadmap data accordingly, then overlay the state of roadmap work already in open PRs. Section C of the same file (strip other roadmaps from the working tree) runs once a checkpoint is picked and its branch created.
+**Before working on an existing roadmap**, use `status` as described in `references/sync-and-isolate.md`. Use `pick` when starting a checkpoint.
 
 Read only the reference the situation calls for — they all assume this file's storage/naming/state-file conventions as shared background, so don't re-derive them per reference.
 
 **Hard rule, no exceptions:** the roadmap file itself, every design/spec doc, and every implementation plan produced under this skill (directly or via `superpowers:brainstorming` / `superpowers:writing-plans`) is written entirely in Russian — headings, prose, and task descriptions alike — regardless of what language the request came in. Code blocks, identifiers, file paths, and ticket ids stay in their original form. Implementation plans keep the superpowers markup in English (`### Task N: <русское название>` headings — parsed by the `task-brief` script — plus checkboxes and `Step`/`Files`/`Interfaces`/`Global Constraints` labels). A project's own `rules/skills/writing-plans.md` / `rules/skills/brainstorming.md` override, if present, states the same rule — this is not conditional on that file existing.
+
+## Инструмент
+
+Run `node <base>/../../tools/roadmap/cli/main.mts <команда>`, where `<base>` is this skill's base directory. The CLI returns JSON by default and supports `--text` for readable output.
+
+| Command | Purpose |
+|---|---|
+| `validate [<slug>]` | Check steps, estimates, dependencies and consistency with state |
+| `init <slug>` | Create state from the roadmap checklist |
+| `estimate [<slug>]` | Recompute estimate tags and totals from state |
+| `status [<slug>]` | Find ready, blocked, in-flight and stackable checkpoints |
+| `pick <id>` | Create the work branch, isolate the roadmap and print the `flow start` command |
+| `close <id>` | Archive plans and close the checkpoint before creating its PR |
+| `mark <id> --roadmap <slug>` | Register documents and record revised estimates |
+| `finish <slug>` | Remove the completed roadmap and its finished local tasks after the last PR merges |
+
+The agent decides how to decompose the work, sets estimate ranges, and writes the specs, test plans and implementation plans.
 
 ## Workflow Recipe
 
@@ -46,12 +63,12 @@ Do not write every step's implementation plan upfront in Phase 2 — that is wha
 
 ## Storage
 
-- Location: `docs/<feature-slug>/` at the repo root. Git-tracked, kept permanently as migration/rollout history — never `tmp/`, never deleted right after a checkpoint ships.
+- Location: `docs/<feature-slug>/` at the repo root. Keep it Git-tracked until `finish` cleans up the completed roadmap.
 - Writing here uses Plannotator approval without native Plan Mode, same as `brainstorming`/`writing-plans` (`rules/skills/document-approval.md`).
 
 ## Storage Precedence
 
-The step-folder storage defined above (`docs/<feature-slug>/steps/<step-slug>/...`, permanent, git-tracked) takes precedence over any project-level general storage override for `writing-plans`/`brainstorming` (e.g. "save plans/specs to the project root, delete after implementation") **for any artifact that belongs to a roadmap step**. A project's plan/spec storage override still applies as-is to standalone, non-roadmap plans and specs written outside a roadmap step context — this precedence rule only carves out roadmap-step artifacts specifically. `references/writing.md` already states that a project's own conventions win over its defaults when they conflict; this section is the explicit exception to that for step-level artifacts.
+The step-folder storage defined above (`docs/<feature-slug>/steps/<step-slug>/...`, git-tracked until close-out or cleanup) takes precedence over any project-level general storage override for `writing-plans`/`brainstorming` (e.g. "save plans/specs to the project root, delete after implementation") **for any artifact that belongs to a roadmap step**. A project's plan/spec storage override still applies as-is to standalone, non-roadmap plans and specs written outside a roadmap step context — this precedence rule only carves out roadmap-step artifacts specifically. `references/writing.md` already states that a project's own conventions win over its defaults when they conflict; this section is the explicit exception to that for step-level artifacts.
 
 ## No PRD documents
 
@@ -71,7 +88,7 @@ Each step gets its own folder under `docs/<feature-slug>/steps/`, named by the s
 
 ## State File
 
-`docs/<feature-slug>/roadmap-state.json` tracks progress across the whole roadmap — which checkpoints have a spec, a validated spec, a plan, are implemented, or are closed — so progress doesn't rely on markdown checkboxes alone. Same storage policy as the roadmap itself: git-tracked, kept permanently, never deleted until the roadmap itself is deleted (see "When a roadmap is fully checked off" below).
+`docs/<feature-slug>/roadmap-state.json` tracks progress across the whole roadmap — which checkpoints have a spec, a validated spec, a plan, are implemented, or are closed — so progress doesn't rely on markdown checkboxes alone. Keep the state file Git-tracked until `finish` cleans up the roadmap.
 
 ```json
 {
@@ -106,9 +123,11 @@ Each step gets its own folder under `docs/<feature-slug>/steps/`, named by the s
 
 Who updates the file, and when:
 
-- `references/writing.md` creates it right after saving the roadmap — one entry per checkpoint, `status: "not-started"`, `estimate` filled from each checkpoint's `(est: ...)` tag with `basis: "initial"`, `stepFolder` filled in only for checkpoints that got a folder immediately (most stay flat until picked up in Phase 2/3).
-- `references/batch-plan-validate.md` records Phase 1 design drafts as `spec-drafted` with `specPath`. Pending implementation plans are tracked in the queue. Phase 2 saves approved documents, publishes `spec-validated` for a design or `plan-drafted` with the final `planPath` for an implementation plan, and re-checks the step estimate. It also fills `stepFolder` if it was empty.
-- `flow` (started with `--step-dir` by `references/executing-checkpoints.md`) updates this checkpoint's entry itself when it is picked up (Phase 3): `stepFolder`, `specPath` when the spec stage closes (`status` → `spec-validated`), `testPlanPath` when a separate test plan is approved, `planPath` when the plan is approved (`status` → `plan-drafted`), `status` → `implemented` when the implement stage closes. It never lowers a status and never touches a `closed` step. Still manual in `references/executing-checkpoints.md`: the estimate re-check (`estimate.basis: "plan-drafted"`), and at close-out (checkbox ticked, plan files deleted) `closed`, `planPath: null`, `testPlanPath: null`, `estimate.actualDays`.
+- `init` creates the state from the roadmap checklist with dependencies, status and initial estimates.
+- `mark` records draft and approved statuses through `plan-drafted`, registers saved documents and writes estimate revisions. Drafts stay in the local queue until approved.
+- `flow`, started with `--step-dir`, registers approved document paths and advances the step through `implemented`.
+- `close` ticks the checkbox, archives the plans, records the actual time and sets `closed`.
+- `finish` removes the roadmap artifacts and finished local tasks after the PR closing the last step merges.
 
 ## Dependencies
 
@@ -129,7 +148,7 @@ A checkpoint is **ready to pick up** when it is unchecked (`- [ ]`) and every en
 - if the folder exists but has no state file, fall back to the dependency's checkbox in that roadmap's markdown (`- [x]` = satisfied);
 - if the state file exists but has no step with that id, the reference is **broken**: treat the checkpoint as blocked and tell the user to fix the tag instead of guessing.
 
-A blocked checkpoint is **stackable** when every unsatisfied dependency is `closed` in the branch of one open PR (or a chain of PRs); it can then be started from that PR's head branch (`references/sync-and-isolate.md` section B item 5, `references/executing-checkpoints.md` step 3). This doesn't make it ready: on main the dependency stays unsatisfied until the PR merges.
+A blocked checkpoint is **stackable** when every unsatisfied dependency is `closed` in the branch of one open PR (or a chain of PRs); it can then be started from that PR's head branch (see `references/sync-and-isolate.md` and `references/executing-checkpoints.md` step 3). This doesn't make it ready: on main the dependency stays unsatisfied until the PR merges.
 
 Cross-roadmap references are one-directional and read-only: a checkpoint never edits the other roadmap's files. Multiple checkpoints can be ready at once — that's exactly what makes them safe to parallelize. `references/executing-checkpoints.md` uses this to decide which checkpoint(s) it can offer, instead of always assuming strict top-to-bottom order.
 
@@ -142,7 +161,7 @@ Every checkpoint carries a rough time estimate in two flavours, so the roadmap a
 - Unit is a **day** ≈ 6 hours of focused work; tenths allowed (`0.5д`). Written as a range: `1–3д`.
 - **manual** — one developer without AI, including writing tests and PR review.
 - **agent** — calendar time of the step when worked with an agent, including the human's review and rework (not the agent's raw runtime).
-- **Hard ceiling: `manual.max ≤ 3д` per step.** A step whose manual range goes past 3д is cut into several steps (each piece still leaves the app working — Core Principle in `references/writing.md`). Never round an oversized range down to fit and never leave the step uncut; propose the split and recompute the totals. This check runs when decomposing and on every estimate revision below.
+- **Hard ceiling: `agent.max ≤ 7д` per step.** A step whose agent range goes past 7д is cut into several steps (each piece still leaves the app working — Core Principle in `references/writing.md`). Never round an oversized range down to fit and never leave the step uncut; propose the split and recompute the totals. This check runs when decomposing and on every estimate revision below.
 - State assumptions (who executes, how familiar the stack is) in the roadmap's `Context` so the ranges can be re-judged later.
 
 **Where it lives**
@@ -172,9 +191,9 @@ Every checkpoint carries a rough time estimate in two flavours, so the roadmap a
 
 **Revision**
 
-- After Phase 2 approval (`references/batch-plan-validate.md`) and after the implementation plan is written (`references/executing-checkpoints.md` step 4): re-check the step's range against the now-detailed spec/plan, update `estimate` (+ `basis`) and the markdown tag, recompute `## Оценка`.
-- On a step split/merge, re-estimate the affected steps and recompute the totals.
-- At close-out record `actualDays`; ask the user (`AskUserQuestion`) if it is not obvious from branch dates — never invent it.
+- After Phase 2 approval (`references/batch-plan-validate.md`) and after the implementation plan is written (`references/executing-checkpoints.md` step 4): re-check the step's range against the now-detailed spec/plan, record the revised ranges with `mark --manual <min-max> --agent <min-max> --basis <basis>`. It updates the Markdown tag and totals.
+- On a step split/merge, re-estimate the affected steps and run `estimate` to refresh the totals.
+- At close-out `close` uses `flow time` for `actualDays`. Ask the user for a value if the command requests `--days`.
 - A roadmap with no estimates (older one) keeps working; offer to add them once when it is next touched, don't force it.
 
 ## Commit policy
@@ -183,4 +202,4 @@ Never commit roadmap/spec/plan files automatically — commit only on the user's
 
 ## When a roadmap is fully checked off
 
-Once every checkbox in a roadmap is `- [x]`, the roadmap file — and its `docs/<feature-slug>/` folder if now empty — is deleted rather than kept as dead weight. See `references/executing-checkpoints.md` for exactly when this fires.
+After the PR closing the last checkpoint merges into the default branch, run `finish <slug>` on a branch containing that commit. See "Finish the roadmap" in `references/executing-checkpoints.md`.

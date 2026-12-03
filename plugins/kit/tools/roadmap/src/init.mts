@@ -3,7 +3,7 @@ import { relative } from 'node:path'
 import { estimateRangeProblems, renderEstimate } from './estimate.mts'
 import { parseRoadmap } from './parse.mts'
 import { listRoadmaps } from './roadmaps.mts'
-import { writeFileAtomic } from './state.mts'
+import { serializeState, writeFileAtomic } from './state.mts'
 import { blocked, errorMessage, ok } from './types.mts'
 import type { CommandResponse, Io, RoadmapState } from './types.mts'
 
@@ -39,7 +39,7 @@ export function initRoadmap(root: string, slug: string, options: { io?: Io; now?
     const invalid = estimateRangeProblems(state.steps, steps, slug)
     if (invalid.length) return blocked(undefined, invalid)
     const rendered = renderEstimate(markdown, state.steps)
-    const stateText = `${JSON.stringify(state, null, 2)}\n`
+    const stateText = serializeState(state)
     writeFileAtomic(roadmap.stateFile, stateText, options.io)
     try {
       if (rendered.text !== markdown) writeFileAtomic(roadmap.roadmapFile, rendered.text, options.io)

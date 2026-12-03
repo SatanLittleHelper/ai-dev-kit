@@ -1,7 +1,7 @@
 {
   "feature": "roadmap-tool",
   "roadmapPath": "docs/roadmap-tool/2026-11-23-roadmap-tool-roadmap.md",
-  "updatedAt": "2026-12-02T15:06:36.000Z",
+  "updatedAt": "2026-12-03T08:18:57.867Z",
   "steps": [
     {
       "id": "A0",
@@ -67,10 +67,10 @@
           "max": 5.5
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.5
       },
-      "stepFolder": null,
-      "status": "not-started",
+      "stepFolder": "docs/roadmap-tool/steps/roadmap-tool-time-close/",
+      "status": "closed",
       "specPath": null,
       "testPlanPath": null,
       "planPath": null

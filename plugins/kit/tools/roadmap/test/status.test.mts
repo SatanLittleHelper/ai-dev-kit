@@ -83,8 +83,8 @@ test('U21: межроадмапная зависимость: состояние
 test('U23: без слага обходятся все роадмапы', () => {
   const stale = '\n## Оценка\n\n| Показатель | Вручную | С агентом |\n|---|---|---|\n| Сумма по шагам | 9–9д | 9–9д |\n| Критический путь | 9–9д | 9–9д |\n| Осталось | 9–9д | 9–9д |\n'
   const { work } = repoWithOrigin()
-  write(work, 'docs/one/2026-01-01-one-roadmap.md', roadmapMd(stepLine('A1', { est: '1–9д / agent: 1–2д' })) + stale)
-  write(work, 'docs/one/roadmap-state.json', stateJson([stepState('A1', { estimate: { manual: { min: 1, max: 9 }, agent: { min: 1, max: 2 }, basis: 'initial', actualDays: null } })], 'one'))
+  write(work, 'docs/one/2026-01-01-one-roadmap.md', roadmapMd(stepLine('A1', { est: '1–9д / agent: 1–8д' })) + stale)
+  write(work, 'docs/one/roadmap-state.json', stateJson([stepState('A1', { estimate: { manual: { min: 1, max: 9 }, agent: { min: 1, max: 8 }, basis: 'initial', actualDays: null } })], 'one'))
   write(work, 'docs/two/2026-01-01-two-roadmap.md', roadmapMd(stepLine('B1', { est: '3–3д / agent: 1–1д' })) + stale)
   write(work, 'docs/two/roadmap-state.json', stateJson([stepState('B1')], 'two'))
   commitAll(work, 'init')

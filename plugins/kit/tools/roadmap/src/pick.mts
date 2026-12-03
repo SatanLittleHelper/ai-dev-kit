@@ -1,9 +1,10 @@
 import { join } from 'node:path'
 import { requireGit, revision } from './git.mts'
+import { writeMarker } from './isolation.mts'
 import { parseRoadmap } from './parse.mts'
 import { listRoadmaps } from './roadmaps.mts'
 import { gitRef } from './source.mts'
-import { parseStateText, readState, writeFileAtomic } from './state.mts'
+import { parseStateText, readState, serializeState, writeFileAtomic } from './state.mts'
 import { statusOf } from './status.mts'
 import { blocked, errorMessage, needsInput, ok } from './types.mts'
 import type { CommandResponse, Io, RunResult, Runner } from './types.mts'
@@ -117,7 +118,7 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
       if (!selected.stepFolder) {
         selected.stepFolder = stepFolder
         file.state.updatedAt = new Date().toISOString()
-        writeFileAtomic(join(root, statePath), `${JSON.stringify(file.state, null, 2)}\n`, options.io)
+        writeFileAtomic(join(root, statePath), serializeState(file.state), options.io)
         written = true
       }
 
@@ -130,6 +131,7 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
           const patterns = others.map(roadmap => `!/docs/${roadmap.slug.replace(/[\\*?\[\]]/g, '\\$&')}/`)
           sparseAttempted = true
           requireGit(git('sparse-checkout', 'set', '--no-cone', '/*', ...patterns), 'Не удалось изолировать роадмап')
+          writeMarker(options.run, root)
           isolated = true
         }
       }

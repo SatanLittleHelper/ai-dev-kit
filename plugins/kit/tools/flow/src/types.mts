@@ -1,4 +1,5 @@
 import type { AgentStageName, DocumentStageName, ImplementMethod, StageName } from './stages.mts'
+import type { HistoryEntry } from './history.mts'
 import type { RuleText } from './rules.mts'
 import type { Stack } from './stack.mts'
 
@@ -25,6 +26,7 @@ export interface TaskState {
   drift?: Drift[]
   annotated?: DocumentStageName[]
   restarts?: { from: StageName; reason: string; at: string }[]
+  history?: HistoryEntry[]
 }
 
 // Согласованный документ изменён, пока шла работа над более поздним документом: хеш принимает только flow sync после его approved.
@@ -51,9 +53,29 @@ export interface OkResponse {
   drift?: { stage: DocumentStageName; file: string }[]
 }
 
+export interface TimeTask {
+  id: string
+  found: true
+  closeReady: boolean
+  documents: Partial<Record<'spec' | 'testPlan' | 'plan', { path: string; hash: string }>>
+  reason?: string
+}
+
+export interface TimeResponse {
+  result: 'ok'
+  task: TimeTask
+  hours: number
+  days: number
+  gapHours: number
+  approximate: true
+  intervals: { counted: number; skipped: number }
+}
+
 export interface BlockedResponse {
   result: 'blocked'
   reason: string
+  kind?: 'not-found' | 'ambiguous' | 'no-data' | 'error'
+  task?: TimeTask | { found: false }
 }
 
 export interface NeedsInputResponse {
@@ -116,7 +138,7 @@ export interface GuardResponse {
   message?: string
 }
 
-export type FlowResponse = GuardResponse | OkResponse | AgentPackageResponse | PackageResponse | ValidResponse | BlockedResponse | NeedsInputResponse | PendingResponse | DecisionResponse | ReviewFeedbackResponse
+export type FlowResponse = GuardResponse | OkResponse | AgentPackageResponse | PackageResponse | ValidResponse | BlockedResponse | NeedsInputResponse | PendingResponse | DecisionResponse | ReviewFeedbackResponse | TimeResponse | { result: 'ok'; forgotten: string[] }
 
 // Ответ команды с предупреждениями, накопленными за один вызов.
 export type FlowOutput = FlowResponse & { warnings?: string[] }

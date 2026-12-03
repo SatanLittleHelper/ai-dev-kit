@@ -15,10 +15,12 @@ export interface ParsedArgs {
   agent?: string
   evidence?: string
   timeout?: string
+  gap?: string
+  check?: boolean
   error?: string
 }
 
-const VALUE_FLAGS = { '--branch': 'branch', '--method': 'method', '--agent': 'agent', '--evidence': 'evidence', '--task': 'task', '--reason': 'reason', '--step-dir': 'stepDir', '--draft': 'draft', '--timeout': 'timeout' } as const
+const VALUE_FLAGS = { '--branch': 'branch', '--method': 'method', '--agent': 'agent', '--evidence': 'evidence', '--task': 'task', '--reason': 'reason', '--step-dir': 'stepDir', '--draft': 'draft', '--timeout': 'timeout', '--gap': 'gap' } as const
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const parsed: ParsedArgs = { positional: [], noTracker: false, text: false }
@@ -29,6 +31,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (arg === '--text') parsed.text = true
     else if (arg === '--stop-active') parsed.stopActive = true
     else if (arg === '--confirm-jira') parsed.confirmJira = true
+    else if (arg === '--check') parsed.check = true
     else if (arg === '--no-dry-run') parsed.noDryRun = true
     else if (Object.hasOwn(VALUE_FLAGS, arg)) {
       const value = argv[index + 1]

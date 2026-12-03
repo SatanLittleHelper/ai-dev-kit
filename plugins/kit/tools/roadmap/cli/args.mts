@@ -1,17 +1,38 @@
-const COMMANDS = ['validate', 'init', 'estimate', 'status', 'pick'] as const
+import type { Range } from '../src/types.mts'
+
+const COMMANDS = ['validate', 'init', 'estimate', 'status', 'pick', 'close', 'mark', 'finish'] as const
 type Command = typeof COMMANDS[number]
 
-interface Args {
-  command: Command
-  target?: string
-  check: boolean
-  text: boolean
-  roadmap?: string
-  branch?: string
-  stepSlug?: string
+const VALUE_FLAGS = {
+  '--roadmap': 'roadmap', '--branch': 'branch', '--step-slug': 'stepSlug',
+  '--days': 'days', '--gap': 'gap', '--status': 'status', '--spec': 'spec',
+  '--plan': 'plan', '--test-plan': 'testPlan', '--manual': 'manual', '--agent': 'agent',
+  '--basis': 'basis', '--clear': 'clear',
+} as const
+
+const BOOLEAN_FLAGS = { '--check': 'check', '--no-flow': 'noFlow', '--dry-run': 'dryRun', '--replace': 'replace' } as const
+const FLAGS: Record<Command, string[]> = {
+  validate: [],
+  init: [],
+  estimate: ['--check'],
+  status: [],
+  pick: ['--roadmap', '--branch', '--step-slug'],
+  close: ['--roadmap', '--days', '--gap', '--no-flow', '--dry-run'],
+  mark: ['--roadmap', '--status', '--spec', '--plan', '--test-plan', '--manual', '--agent', '--basis', '--replace', '--clear'],
+  finish: ['--dry-run'],
 }
 
+type ValueKey = typeof VALUE_FLAGS[keyof typeof VALUE_FLAGS]
+type BooleanKey = typeof BOOLEAN_FLAGS[keyof typeof BOOLEAN_FLAGS]
+type Args = { command: Command; target?: string; text: boolean; check: boolean }
+  & Partial<Record<ValueKey, string>> & Partial<Record<BooleanKey, boolean>>
+
 type Parsed = { args: Args } | { error: string; text: boolean }
+
+export function parseRange(value: string): Range | undefined {
+  const match = /^(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)$/.exec(value.trim())
+  return match ? { min: Number(match[1]), max: Number(match[2]) } : undefined
+}
 
 export function parseArgs(argv: string[]): Parsed {
   const [name, ...items] = argv
@@ -20,7 +41,7 @@ export function parseArgs(argv: string[]): Parsed {
   const error = (message: string): Parsed => ({ error: message, text })
   if (!command) return error(`Укажите команду: ${COMMANDS.join(', ')}.`)
 
-  const flags = ['--text', ...(command === 'estimate' ? ['--check'] : []), ...(command === 'pick' ? ['--roadmap', '--branch', '--step-slug'] : [])]
+  const flags = ['--text', ...FLAGS[command]]
   const seen = new Set<string>()
   const args: Args = { command, text, check: false }
   for (let index = 0; index < items.length; index += 1) {
@@ -30,13 +51,14 @@ export function parseArgs(argv: string[]): Parsed {
       if (seen.has(item)) return error(`Флаг ${item} указан несколько раз.`)
       seen.add(item)
 
-      if (item === '--check') args.check = true
-      if (item === '--roadmap' || item === '--branch' || item === '--step-slug') {
+      if (Object.hasOwn(BOOLEAN_FLAGS, item)) {
+        args[BOOLEAN_FLAGS[item as keyof typeof BOOLEAN_FLAGS]] = true
+      } else if (Object.hasOwn(VALUE_FLAGS, item)) {
         const value = items[++index]
-        if (!value || value.startsWith('-')) return error(`Укажите значение флага ${item}.`)
-        if (item === '--roadmap') args.roadmap = value
-        else if (item === '--branch') args.branch = value
-        else args.stepSlug = value
+        if (!value?.trim() || (value.startsWith('-') && !(/^-\d/.test(value) && (item === '--days' || item === '--gap')))) {
+          return error(`Укажите значение флага ${item}.`)
+        }
+        args[VALUE_FLAGS[item as keyof typeof VALUE_FLAGS]] = value
       }
     } else {
       if (args.target !== undefined) return error(`Лишний аргумент: ${item}.`)
@@ -44,8 +66,9 @@ export function parseArgs(argv: string[]): Parsed {
     }
   }
 
-  if (!args.target && (command === 'init' || command === 'pick')) {
-    return error(command === 'init' ? 'Укажите слаг роадмапа.' : 'Укажите идентификатор шага.')
+  if (!args.target) {
+    if (command === 'init' || command === 'finish') return error('Укажите слаг роадмапа.')
+    if (command === 'pick' || command === 'close' || command === 'mark') return error('Укажите идентификатор шага.')
   }
   return { args }
 }

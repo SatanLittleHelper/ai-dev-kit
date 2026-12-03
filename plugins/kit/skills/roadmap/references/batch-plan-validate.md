@@ -56,7 +56,7 @@ Default drafting skill: writing-plans
 
 ### On every invocation, before building a queue
 
-Run `references/sync-and-isolate.md` sections A and B first: roadmap steps are read from the fresh default branch, and steps already in flight in an open PR are left out of the queue.
+Run `status <slug>` first (see `references/sync-and-isolate.md`). Leave steps reported as in flight out of the queue.
 
 1. Check whether `tmp/reports/batch-plan-queue.md` already exists.
 2. **If it doesn't exist** — build a fresh queue as described in Input, write the state file with every task as `queued`, then proceed to Phase 1.
@@ -92,7 +92,7 @@ For each queue task still `queued` or `drafted`, run the chosen drafting skill *
 
 **Design-only mode:** if the task's drafting mode is `brainstorming (design-only)`, stop after the design doc is drafted — do not run the auto-chain `writing-plans` pass that the plain `brainstorming` mode runs. The task is ready for Phase 2 validation with just the design (which carries the step's requirements and success criteria).
 
-If the roadmap has a `docs/<feature-slug>/roadmap-state.json`, record a drafted design as `spec-drafted` with `specPath` and fill `stepFolder` if it was empty. Keep pending implementation-plan paths in the queue. Publish `plan-drafted` and `planPath` after saving the approved implementation plan in Phase 2.
+For a roadmap with state, run `mark <id> --roadmap <slug> --status spec-drafted` for a drafted design. Keep draft paths in the queue. Register documents with `mark` once their approved files have been saved.
 
 Whenever the drafting skill would normally stop and ask the user a blocking question:
 
@@ -118,11 +118,11 @@ After each answered question, update that task's row in the state file: clear `n
 
 Take the next batch of up to **3** tasks with `status: ready-for-validation`, in queue order (this is the validation batch cap — independent of how many tasks Phase 1 drafted). Starting from the first task in the batch, and only moving to the next after the current one is approved:
 
-1. Use the existing implementation-plan draft in `tmp/drafts/<task-slug>.md`. For design drafts, make a copy there. For a pre-existing `ready-for-validation` implementation-plan row with the draft already at its final target, copy it once to the stable temporary path and record the old target's SHA-256 in the queue. If the roadmap entry already exposes this pending plan as `plan-drafted`, clear that `planPath` and restore `spec-validated` when a spec was approved, `spec-drafted` when a spec is still pending, or `not-started` for direct planning.
+1. Use the existing implementation-plan draft in `tmp/drafts/<task-slug>.md`. For design drafts, make a copy there. For a pre-existing `ready-for-validation` implementation-plan row with the draft already at its final target, copy it once to the stable temporary path and record the old target's SHA-256 in the queue. If an old queue already published the pending plan as `plan-drafted`, correct this legacy entry by editing `roadmap-state.json` directly: clear its `planPath` and restore `spec-validated`, `spec-drafted` or `not-started` as appropriate. `mark` only advances status.
 2. For an implementation plan, generate the `implementation` selection per `rules/skills/document-approval.md`. Post that selection in chat and open the same file in Plannotator with the approval gate and version history. For designs and standalone test plans, show the full draft.
 3. If annotations arrive, release the implementation-plan selection, apply feedback to the same full draft, and repeat step 2. On dismissal, release the selection and retain the draft.
 4. On `approved`, use the `save` command from `rules/skills/document-approval.md` for an implementation plan. Pass the recorded old target SHA-256 as the last argument only for a migrated row. If save fails, keep the queue row pending and resolve the error before marking it approved. For a design, write the approved draft to its target path.
-5. After saving, release the selection, remove the temporary draft, and set the queue row to `validated`. In `roadmap-state.json`, set a validated design to `spec-validated`. For an approved implementation plan, set `plan-drafted` and publish its final `planPath`, plus `testPlanPath` when a separate test plan was approved. Re-check the step estimate against the approved document. Set `estimate.basis` to `spec-validated`, update the `(est: ...)` tag, and recompute `## Оценка`. Flag the step for splitting if `manual.max` exceeds 3д. Return to step 1 for the next task in the batch.
+5. After saving, release the selection, remove the temporary draft, and set the queue row to `validated`. For a validated design, run `mark <id> --roadmap <slug> --status spec-validated --spec <path>`. For an approved implementation plan, use `--status plan-drafted --plan <path>` and include `--test-plan <path>` when a separate test plan was approved. Re-check the estimate. Record a revised estimate with `--manual <min-max> --agent <min-max> --basis <spec-validated|plan-drafted>`, which also refreshes the tags and estimate table. Flag steps with `agent.max > 7д` for splitting. Return to step 1 for the next task.
 
 ### After the batch
 
