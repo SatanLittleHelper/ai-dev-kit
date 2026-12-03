@@ -21,6 +21,7 @@ export interface TaskState {
   stepDir?: string
   stages: Stage[]
   session?: Session
+  agent?: string
   reviews?: Partial<Record<DocumentStageName, ReviewProgress>>
   superseded?: { path: string; hash: string }[]
   drift?: Drift[]
@@ -138,7 +139,14 @@ export interface GuardResponse {
   message?: string
 }
 
-export type FlowResponse = GuardResponse | OkResponse | AgentPackageResponse | PackageResponse | ValidResponse | BlockedResponse | NeedsInputResponse | PendingResponse | DecisionResponse | ReviewFeedbackResponse | TimeResponse | { result: 'ok'; forgotten: string[] }
+export interface UsageResponse {
+  result: 'ok'
+  task: string
+  usage: Partial<Record<DocumentStageName, unknown>>
+  main: unknown
+}
+
+export type FlowResponse = UsageResponse | GuardResponse | OkResponse | AgentPackageResponse | PackageResponse | ValidResponse | BlockedResponse | NeedsInputResponse | PendingResponse | DecisionResponse | ReviewFeedbackResponse | TimeResponse | { result: 'ok'; forgotten: string[] }
 
 // Ответ команды с предупреждениями, накопленными за один вызов.
 export type FlowOutput = FlowResponse & { warnings?: string[] }
@@ -157,6 +165,7 @@ export interface Session {
 
 export interface PendingResponse {
   result: 'pending'
+  backgroundReview?: true
   task: string
   stage: SessionStage
   draft: string
@@ -167,6 +176,7 @@ export interface PendingResponse {
 
 export type ReviewProgress = { draft: string; draftHash?: string | null } & (
   | { status: 'running' | 'done' | 'exhausted' }
+  | { status: 'waiting'; jobId: string }
   | { status: 'finishing'; summary: ReviewSummary; reason: 'converged' | 'cap-hit' }
 )
 

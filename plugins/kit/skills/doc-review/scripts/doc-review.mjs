@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { activeReview, readSessionUsage, reviewUsage, runReviewWorker, startReview, waitReview } from "./background.mjs";
 import { resolveProfile as resolveCodexProfile } from "./profiles.mjs";
 
 // ---------- constants ----------
@@ -100,11 +101,11 @@ function slugify(docPath) {
   return clean;
 }
 
-function resolveDocPath(docPathArg) {
+function resolveDocPath(docPathArg, allowMissing = false) {
   const cwd = process.cwd();
   const abs = isAbsolute(docPathArg) ? docPathArg : resolve(cwd, docPathArg);
-  if (!existsSync(abs)) die(`doc not found: ${docPathArg}`);
-  if (!statSync(abs).isFile()) die(`doc path is not a file: ${docPathArg}`);
+  if (!existsSync(abs) && !allowMissing) die(`doc not found: ${docPathArg}`);
+  if (existsSync(abs) && !statSync(abs).isFile()) die(`doc path is not a file: ${docPathArg}`);
   const rel = relative(cwd, abs);
   if (rel.startsWith("..") || isAbsolute(rel)) {
     die(`doc must live inside the working directory (${cwd}); got ${docPathArg}`);
@@ -203,8 +204,16 @@ function acquireLock(stateDir) {
       err.exitCode = 2;
       throw err;
     }
+    if (pid) unlinkSync(lockPath);
   }
-  writeFileSync(lockPath, String(process.pid));
+  try {
+    writeFileSync(lockPath, String(process.pid), { flag: "wx" });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    const locked = new Error(`state dir locked: ${stateDir.dir}`);
+    locked.exitCode = 2;
+    throw locked;
+  }
   return () => {
     try { unlinkSync(lockPath); } catch {}
   };
@@ -395,6 +404,7 @@ async function runCodex({ stateDir, iter, sessionId, prompt, model, effort, over
   const { default: fs } = await import("node:fs");
   const outStream = fs.createWriteStream(stdoutPath);
 
+  const counts = { calls: 0, input: 0, cachedInput: 0, output: 0 };
   let capturedSessionId = sessionId ?? null;
   let exitCode = null;
   let timedOut = false;
@@ -412,6 +422,18 @@ async function runCodex({ stateDir, iter, sessionId, prompt, model, effort, over
     const rl = createInterface({ input: child.stdout });
     rl.on("line", (line) => {
       outStream.write(`${line}\n`);
+      try {
+        const event = JSON.parse(line);
+        const usage = event.type === "turn.completed" ? event.usage : undefined;
+        if (usage && Number.isFinite(usage.input_tokens) && Number.isFinite(usage.output_tokens)) {
+          counts.calls++;
+          counts.input += usage.input_tokens;
+          counts.cachedInput += usage.cached_input_tokens ?? 0;
+          counts.output += usage.output_tokens;
+        }
+      } catch {
+        // Codex stdout can include non-JSON lines.
+      }
       if (!capturedSessionId) {
         const id = extractSessionId(line);
         if (id) capturedSessionId = id;
@@ -435,6 +457,12 @@ async function runCodex({ stateDir, iter, sessionId, prompt, model, effort, over
       resolvePromise();
     });
   });
+
+  if (counts.calls) {
+    fs.appendFileSync(join(stateDir.dir, "token-usage.jsonl"), JSON.stringify({
+      id: process.env.DEV_KIT_DOC_REVIEW_JOB, model, sessionId: capturedSessionId, iteration: iter, ...counts, uncachedInput: counts.input - counts.cachedInput,
+    }) + "\n");
+  }
 
   if (timedOut) {
     const err = new Error(`codex exec timed out after ${Math.round(timeoutMs / 1000)}s (override with --timeout=<minutes>)`);
@@ -532,6 +560,12 @@ async function cmdStatus(args) {
     return;
   }
   process.stdout.write(JSON.stringify({ exists: true, state_dir: stateDir.dir, state }, null, 2) + "\n");
+}
+
+function acquireLaunchLock(dir) {
+  const lockDir = join(dir, "launch");
+  mkdirSync(lockDir, { recursive: true });
+  return acquireLock({ dir: lockDir });
 }
 
 async function cmdNext(args) {
@@ -860,6 +894,7 @@ async function cmdReset(args) {
     process.stdout.write(JSON.stringify({ archived: false, reason: "no state dir" }) + "\n");
     return;
   }
+  if (activeReview(stateDir.dir)) die("review is still running; wait before resetting");
   const ts = new Date().toISOString().replace(/[:.]/g, "-");
   const archive = `${stateDir.dir}.archived-${ts}`;
   renameSync(stateDir.dir, archive);
@@ -879,7 +914,9 @@ function die(msg) {
 function usageText() {
   return `Usage:
   doc-review status            <doc-path>
-  doc-review next              <doc-path> [--type=plan|design] [--max=N] [--timeout=<minutes>] [--profile=<name>] [--effort=medium] [--model=<name>] [--focus="..."]
+  doc-review next              <doc-path> [--type=plan|design] [--max=N] [--timeout=<minutes>] [--profile=<name>] [--effort=medium] [--model=<name>] [--focus="..."] [--background] [--agent=<name>]
+  doc-review wait              <doc-path> [--timeout=<minutes>] [--id=<job-id>]
+  doc-review usage             <doc-path>
   doc-review record-iteration  <doc-path> --note="..." [--no-changes]
   doc-review finish            <doc-path> --reason=converged|cap-hit|aborted
   doc-review reset             <doc-path>
@@ -903,8 +940,38 @@ try {
       await cmdStatus(rest);
       break;
     case "next":
-      await cmdNext(rest);
+    case "wait":
+    case "usage":
+    case "background-worker": {
+      const { flags, positional } = parseArgs(rest);
+      if (cmd === "next" && !flags.background) {
+        await cmdNext(rest);
+        break;
+      }
+      const doc = resolveDocPath(requireDocPath(positional), cmd === "usage");
+      const { dir } = stateDirFor(doc);
+      if (cmd === "background-worker") {
+        runReviewWorker(dir, positional[1], doc.abs);
+        break;
+      }
+      if (cmd === "next") {
+        const argv = rest.filter((arg) => arg !== "--background");
+        const releaseLock = acquireLaunchLock(dir);
+        try {
+          process.stdout.write(JSON.stringify(startReview({ dir, argv, doc: doc.abs, agent: flags.agent })) + "\n");
+        } finally {
+          releaseLock();
+        }
+      } else if (cmd === "usage") {
+        const main = flags["session-log"] ? readSessionUsage({ path: flags["session-log"], since: flags.since, until: flags.until }) : null;
+        process.stdout.write(JSON.stringify({ ...reviewUsage(dir), main }) + "\n");
+      } else {
+        const minutes = Number(flags.timeout ?? 30);
+        if (!Number.isFinite(minutes) || minutes < 0) die("wait timeout must be non-negative");
+        process.stdout.write(JSON.stringify(await waitReview(dir, minutes * 60_000, flags.id)) + "\n");
+      }
       break;
+    }
     case "record-iteration":
       await cmdRecordIteration(rest);
       break;

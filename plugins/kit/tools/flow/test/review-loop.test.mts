@@ -4,7 +4,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { reviewProfile } from '../src/review.mts'
 import { ReviewUnavailable } from '../src/runners.mts'
-import type { ReviewOutcome } from '../src/runners.mts'
+import type { ReviewOutcome, Runners } from '../src/runners.mts'
+import { waitForDecision } from '../src/wait.mts'
 import { submitDraft } from '../src/submit.mts'
 import { begin, closeThrough, expectBlocked, tempRoot } from './support.mts'
 import { seedRules } from './rules-support.mts'
@@ -120,4 +121,31 @@ test('U26: профиль берётся по приоритету из конф
   assert.equal(reviewProfile(root), 'main')
   write({ codex: { profile: 'main', review: { profile: 'local' } } })
   assert.equal(reviewProfile(root), 'local')
+})
+
+test('D4: flow wait opens Plannotator once after a resumable review', () => {
+  const { root } = atTestPlan()
+  const { runners, calls } = stubRunners({})
+  const jobId = 'job-1'
+  let starts = 0
+  let completed = false
+  const review: Runners['review'] = runners.review
+  review.start = () => {
+    starts++
+    return jobId
+  }
+  review.wait = ({ id }) => {
+    assert.equal(id, jobId)
+    return completed ? outcome({ converged: true, verdict: 'NO_MAJOR_ISSUES', blocking: 0 }) : null
+  }
+
+  assert.equal(submit(root, runners).result, 'pending')
+  const wait = () => waitForDecision({ root, id: 'A2', timeoutMs: 0, runners, now: NOW })
+  assert.equal(wait().result, 'pending')
+  completed = true
+  const shown = wait()
+  assert.equal(shown.result, 'pending', JSON.stringify(shown))
+  assert.equal(wait().result, 'pending')
+  assert.equal(starts, 1)
+  assert.equal(calls.plannotator.length, 1)
 })

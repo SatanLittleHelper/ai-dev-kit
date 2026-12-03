@@ -16,6 +16,7 @@ export interface ReviewOptions {
   profile: string
   focus: string
   cwd: string
+  agent?: string
 }
 
 export interface ReviewOutcome {
@@ -32,7 +33,7 @@ export class ReviewUnavailable extends Error {}
 
 export interface Runners {
   plannotator: { start(options: StartOptions): void; startReview(options: { resultFile: string; cwd: string }): void }
-  review: { run(options: ReviewOptions): ReviewOutcome; reset(options: { draft: string; cwd: string }): void; finish(options: { draft: string; cwd: string; reason: 'converged' | 'cap-hit' }): void }
+  review: { run(options: ReviewOptions): ReviewOutcome; start?(options: ReviewOptions): string; usage?(options: { draft: string; cwd: string }): unknown; wait?(options: { draft: string; cwd: string; id: string; timeoutMs: number }): ReviewOutcome | null; reset(options: { draft: string; cwd: string }): void; finish(options: { draft: string; cwd: string; reason: 'converged' | 'cap-hit' }): void }
 }
 
 const DOC_REVIEW = fileURLToPath(new URL('../../../skills/doc-review/scripts/doc-review.mjs', import.meta.url))
@@ -93,24 +94,20 @@ export const defaultRunners: Runners = {
   review: {
     run({ draft, type, max, profile, focus, cwd }) {
       const raw = docReview(cwd, ['next', draft, `--type=${type}`, `--max=${max}`, `--profile=${profile}`, `--focus=${focus}`])
-      let out: any
-      try {
-        out = JSON.parse(raw)
-      } catch {
-        throw new ReviewUnavailable('doc-review вернул некорректный результат итерации.')
-      }
-      // doc-review уже повторил запрос с напоминанием; verdict == null значит, что ревьюер так и не выдал отчёт с вердиктом.
-      if (out?.verdict === null) {
-        throw new ReviewUnavailable(`ревьюер не выдал вердикт за итерацию ${out.iter} даже после автоповторов (auto_retries=${out.auto_retries ?? '?'}); отчёт: ${out.report_path}. Смените модель или профиль (--profile=codex).`)
-      }
-      try {
-        if (!Number.isInteger(out?.iter) || !Number.isInteger(out.max) || typeof out.verdict !== 'string' || typeof out.converged !== 'boolean' || !Number.isInteger(out.blocking_count) || typeof out.report_path !== 'string' || typeof out.at_cap !== 'boolean') {
-          throw new Error('неполный ответ')
-        }
-        return { iter: out.iter, max: out.max, verdict: out.verdict, converged: out.converged, blocking: out.blocking_count, reportPath: out.report_path, atCap: out.at_cap }
-      } catch {
-        throw new ReviewUnavailable('doc-review вернул некорректный результат итерации.')
-      }
+      return parseReviewOutcome(raw)
+    },
+    start({ draft, type, max, profile, focus, cwd, agent }) {
+      const raw = docReview(cwd, ['next', draft, '--background', `--type=${type}`, `--max=${max}`, `--profile=${profile}`, `--focus=${focus}`, ...(agent ? [`--agent=${agent}`] : [])])
+      const { id } = JSON.parse(raw)
+      if (typeof id !== 'string') throw new ReviewUnavailable('doc-review did not return a job ID')
+      return id
+    },
+    wait({ draft, cwd, id, timeoutMs }) {
+      const raw = docReview(cwd, ['wait', draft, `--id=${id}`, `--timeout=${timeoutMs / 60_000}`])
+      return JSON.parse(raw).result === 'pending' ? null : parseReviewOutcome(raw)
+    },
+    usage({ draft, cwd }) {
+      return JSON.parse(docReview(cwd, ['usage', draft]))
     },
     reset({ draft, cwd }) {
       docReview(cwd, ['reset', draft])
@@ -119,4 +116,25 @@ export const defaultRunners: Runners = {
       docReview(cwd, ['finish', draft, `--reason=${reason}`])
     },
   },
+}
+
+function parseReviewOutcome(raw: string): ReviewOutcome {
+  let out: any
+  try {
+    out = JSON.parse(raw)
+  } catch {
+    throw new ReviewUnavailable('doc-review вернул некорректный результат итерации.')
+  }
+  // doc-review уже повторил запрос с напоминанием; verdict == null значит, что ревьюер так и не выдал отчёт с вердиктом.
+  if (out?.verdict === null) {
+    throw new ReviewUnavailable(`ревьюер не выдал вердикт за итерацию ${out.iter} даже после автоповторов (auto_retries=${out.auto_retries ?? '?'}); отчёт: ${out.report_path}. Смените модель или профиль (--profile=codex).`)
+  }
+  try {
+    if (!Number.isInteger(out?.iter) || !Number.isInteger(out.max) || typeof out.verdict !== 'string' || typeof out.converged !== 'boolean' || !Number.isInteger(out.blocking_count) || typeof out.report_path !== 'string' || typeof out.at_cap !== 'boolean') {
+      throw new Error('неполный ответ')
+    }
+    return { iter: out.iter, max: out.max, verdict: out.verdict, converged: out.converged, blocking: out.blocking_count, reportPath: out.report_path, atCap: out.at_cap }
+  } catch {
+    throw new ReviewUnavailable('doc-review вернул некорректный результат итерации.')
+  }
 }

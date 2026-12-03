@@ -9,7 +9,7 @@ import { recordIterationCommand, ReviewUnavailable } from './runners.mts'
 import type { Runners } from './runners.mts'
 import { writeState } from './store.mts'
 import { blocked } from './responses.mts'
-import type { BlockedResponse, ReviewFeedbackResponse, ReviewProgress, ReviewSummary, TaskState } from './types.mts'
+import type { BlockedResponse, PendingResponse, ReviewFeedbackResponse, ReviewProgress, ReviewSummary, TaskState } from './types.mts'
 
 export function reviewProfile(root: string): string {
   const file = join(root, '.claude', 'dev-conventions.json')
@@ -63,11 +63,14 @@ const disagreementInstruction = (stage: 'test-plan' | 'plan') => stage === 'plan
   : 'Добавьте в начало черновика раздел «Не сошлись».'
 
 export function reviewDraft(root: string, state: TaskState, stage: 'test-plan' | 'plan', draft: string, runners: Runners['review']):
-  { summary?: ReviewSummary } | { response: BlockedResponse | ReviewFeedbackResponse } {
-  const hash = stage === 'plan' ? fileHash(root, draft) : undefined
+  { summary?: ReviewSummary } | { response: BlockedResponse | PendingResponse | ReviewFeedbackResponse } {
+  const hash = fileHash(root, draft)
   const saved = state.reviews?.[stage]
   const staleDone = stage === 'plan' && saved?.status === 'done' && saved.draftHash !== hash
   const progress = saved?.draft === draft && !staleDone ? saved : undefined
+  if (saved?.status === 'waiting' && (saved.draft !== draft || saved.draftHash !== hash)) {
+    return { response: blocked('Черновик изменился во время ревью. Дождитесь завершения текущей итерации.') }
+  }
   if (progress?.status === 'done') return {}
   if (progress?.status === 'exhausted') {
     const markdown = readFileSync(draft, 'utf8')
@@ -97,9 +100,21 @@ export function reviewDraft(root: string, state: TaskState, stage: 'test-plan' |
     if (progress?.status === 'finishing') {
       ({ summary, reason } = progress)
     } else {
+      const pending = (): { response: PendingResponse } => ({ response: {
+        result: 'pending', backgroundReview: true, task: state.id, stage, draft, instruction: 'Автоматическое ревью выполняется. Выполните flow wait.',
+      } })
       const focus = reviewFocus(root, state, stage)
       if (progress === undefined) runners.reset({ draft, cwd: root })
-      const { atCap, ...outcome } = runners.run({ draft, type: stage, max: REVIEW_MAX, profile: reviewProfile(root), focus, cwd: root })
+      const options = { draft, type: stage, max: REVIEW_MAX, profile: reviewProfile(root), focus, cwd: root, agent: state.agent }
+      if (runners.start && runners.wait && progress?.status !== 'waiting') {
+        save({ status: 'waiting', draft, draftHash: hash, jobId: runners.start(options) })
+        return pending()
+      }
+      const result = progress?.status === 'waiting' && runners.wait
+        ? runners.wait({ draft, cwd: root, id: progress.jobId, timeoutMs: 0 })
+        : runners.run(options)
+      if (!result) return pending()
+      const { atCap, ...outcome } = result
       summary = outcome
       reason = summary.converged ? 'converged' : atCap || summary.iter >= REVIEW_MAX ? 'cap-hit' : undefined
       if (reason) save({ draft, draftHash: hash, status: 'finishing', summary, reason })
@@ -120,7 +135,13 @@ export function reviewDraft(root: string, state: TaskState, stage: 'test-plan' |
 
     return { response: { result: 'review-feedback', task: state.id, stage, iter, max, verdict, blocking, reportPath, instruction } }
   } catch (error) {
-    if (error instanceof ReviewUnavailable) return { response: blocked(`Ревью doc-review недоступно: ${error.message}`) }
+    if (error instanceof ReviewUnavailable) {
+      if (progress?.status === 'waiting' && progress.draftHash === hash) {
+        state.reviews = { ...state.reviews, [stage]: { status: 'running', draft, draftHash: hash } }
+        writeState(root, state)
+      }
+      return { response: blocked(`Ревью doc-review недоступно: ${error.message}`) }
+    }
     throw error
   }
 }

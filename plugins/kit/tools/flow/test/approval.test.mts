@@ -125,3 +125,15 @@ test('U37: сброс стадии очищает сессию показа', ()
   wait(root)
   assert.match(readFileSync(join(root, TARGET), 'utf8'), /Новая версия/)
 })
+
+test('F1: ожидание после таймаута применяет решение исходного показа', () => {
+  const { root } = submitted({})
+  const session = readStateFile(root, 'A2').session
+  assert.ok(session)
+  assert.equal(wait(root).result, 'pending')
+  assert.equal(readStateFile(root, 'A2').session?.resultFile, session.resultFile)
+  writeFileSync(session.resultFile, JSON.stringify({ decision: 'approved' }))
+  assert.equal(wait(root).result, 'approved')
+  assert.equal(wait(root).result, 'approved')
+  assert.equal(readFileSync(join(root, TARGET), 'utf8'), SPEC)
+})

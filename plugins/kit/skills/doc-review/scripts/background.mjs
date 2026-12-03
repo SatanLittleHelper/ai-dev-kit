@@ -1,0 +1,167 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+function readJson(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  }
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function jobPaths(dir, id) {
+  if (!/^[0-9a-f-]{36}$/.test(id ?? '')) throw new Error('invalid review job ID');
+  return { request: join(dir, `job-${id}.json`), result: join(dir, `job-${id}-result.json`) };
+}
+
+export function activeReview(dir) {
+  const active = readJson(join(dir, 'active-job.json'));
+  return active && !readJson(jobPaths(dir, active.id).result) && alive(active.pid) ? active : null;
+}
+
+export function startReview({ dir, argv, doc, agent }) {
+  mkdirSync(dir, { recursive: true });
+  const pointer = join(dir, 'active-job.json');
+  const hash = createHash('sha256').update(readFileSync(doc)).digest('hex');
+  const previous = readJson(pointer);
+  const active = activeReview(dir);
+  if (active) {
+    if (active.hash !== hash) throw new Error('an earlier revision is still being reviewed');
+    return { result: 'pending', id: active.id };
+  }
+
+  const previousResult = previous && readJson(jobPaths(dir, previous.id).result);
+  if (previousResult?.verdict === 'ISSUES_REMAIN' && !previousResult.at_cap) {
+    const state = readJson(join(dir, 'state.json'));
+    if (!state?.iter_notes?.some((note) => note.iter === previousResult.iter)) {
+      throw new Error('record the response to the previous review before starting a new iteration');
+    }
+  }
+
+  const id = randomUUID();
+  const paths = jobPaths(dir, id);
+  const startedAt = new Date().toISOString();
+  writeFileSync(paths.request, JSON.stringify({ argv, id, hash, agent, startedAt }));
+  const child = spawn(process.execPath, [process.argv[1], 'background-worker', doc, id], {
+    detached: true, stdio: 'ignore',
+  });
+  child.on('error', (error) => writeFileSync(paths.result, JSON.stringify({ error: error.message })));
+  child.unref();
+  const temporary = `${pointer}.${id}`;
+  writeFileSync(temporary, JSON.stringify({ id, hash, pid: child.pid }));
+  renameSync(temporary, pointer);
+  return { result: 'pending', id };
+}
+
+export async function waitReview(dir, timeout, id) {
+  const active = readJson(join(dir, 'active-job.json'));
+  if (!active || (id && active.id !== id)) throw new Error('review job not found');
+  const deadline = Date.now() + timeout;
+  do {
+    const result = readJson(jobPaths(dir, active.id).result);
+    if (result?.error) throw new Error(result.error);
+    if (result) return result;
+    if (!alive(active.pid)) throw new Error('review process exited without a result');
+    if (Date.now() >= deadline) return { result: 'pending', id: active.id };
+    await delay(Math.min(250, Math.max(1, deadline - Date.now())));
+  } while (true);
+}
+
+export function runReviewWorker(dir, id, doc) {
+  const paths = jobPaths(dir, id);
+  const request = readJson(paths.request);
+  if (!request) throw new Error('review request not found');
+  const currentHash = () => createHash('sha256').update(readFileSync(doc)).digest('hex');
+  const outcome = (() => {
+    try {
+      if (currentHash() !== request.hash) return { error: 'draft changed before review started' };
+      const run = spawnSync(process.execPath, [process.argv[1], 'next', ...request.argv], {
+        encoding: 'utf8', env: { ...process.env, DEV_KIT_DOC_REVIEW_JOB: id },
+      });
+      if (run.status !== 0) return { error: run.error?.message || run.stderr.trim() || `exit ${run.status}` };
+      if (currentHash() !== request.hash) return { error: 'draft changed during review' };
+      return JSON.parse(run.stdout);
+    } catch (error) {
+      return { error: error.message };
+    }
+  })();
+  const state = readJson(join(dir, 'state.json'));
+  appendFileSync(join(dir, 'usage.jsonl'), JSON.stringify({
+    id, agent: request.agent, startedAt: request.startedAt, finishedAt: new Date().toISOString(),
+    iteration: outcome.iter, model: state?.model, modelSource: state?.model ? 'profile' : undefined,
+    sessionId: outcome.session_id, outcome: outcome.error ? 'failed' : outcome.verdict,
+  }) + '\n');
+  const temporary = `${paths.result}.tmp`;
+  writeFileSync(temporary, JSON.stringify(outcome));
+  renameSync(temporary, paths.result);
+}
+
+function readJsonLines(path) {
+  try {
+    return readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  }
+}
+
+export function readSessionUsage({ path, since, until }) {
+  const start = Date.parse(since);
+  const end = Date.parse(until);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
+    throw new Error('session usage requires a valid --since and --until interval');
+  }
+  const totals = { calls: 0, input: 0, cachedInput: 0, output: 0, uncachedInput: 0 };
+  let previous = 0;
+  let firstLimit;
+  let lastLimit;
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    if (!line) continue;
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const payload = event.payload;
+    if (event.type !== 'event_msg' || payload?.type !== 'token_count') continue;
+    const time = Date.parse(event.timestamp);
+    const count = payload.info?.total_token_usage?.total_tokens;
+    const usage = count > previous ? payload.info.last_token_usage : undefined;
+    if (Number.isFinite(count)) previous = Math.max(count, previous);
+    if (!Number.isFinite(time) || time < start || time > end) continue;
+    const primary = payload.rate_limits?.primary;
+    if (primary?.window_minutes === 300 && Number.isFinite(primary.used_percent)) {
+      const reading = { timestamp: event.timestamp, usedPercent: primary.used_percent, resetsAt: primary.resets_at };
+      firstLimit ??= reading;
+      lastLimit = reading;
+    }
+    if (!usage || !Number.isFinite(usage.input_tokens) || !Number.isFinite(usage.output_tokens)) continue;
+    totals.calls++;
+    totals.input += usage.input_tokens;
+    totals.cachedInput += usage.cached_input_tokens ?? 0;
+    totals.output += usage.output_tokens;
+  }
+  totals.uncachedInput = totals.input - totals.cachedInput;
+  return { totals, accountLimit: firstLimit ? { first: firstLimit, last: lastLimit } : null };
+}
+
+export function reviewUsage(dir) {
+  return {
+    iterations: readJsonLines(join(dir, 'usage.jsonl')),
+    usage: readJsonLines(join(dir, 'token-usage.jsonl')),
+  };
+}
