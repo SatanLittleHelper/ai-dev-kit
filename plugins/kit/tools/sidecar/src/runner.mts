@@ -6,7 +6,7 @@
 // тексты/формат token-usage.jsonl сохранены.
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { appendFileSync, createWriteStream, existsSync, unlinkSync } from 'node:fs'
+import { appendFileSync, createWriteStream, existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { SidecarError } from './common.mts'
 import type { BackendId, AdapterRun, AdapterPaths, UsageCounts } from './adapters/index.mts'
 import { binPath, getBackend } from './adapters/index.mts'
@@ -33,7 +33,24 @@ export interface RunBackendResult {
   text: string
 }
 
+// Публичный вход: наружу — только SidecarError. Setup-путь до/вокруг spawn
+// (runSpec с записью settings, createWriteStream, unlink, createInterface, appendFileSync usage)
+// может бросить сырой ErrnoException — оборачиваем в SidecarError здесь.
 export async function runBackend(o: RunBackendInput): Promise<RunBackendResult> {
+  try {
+    return await runBackendCore(o)
+  } catch (err) {
+    if (err instanceof SidecarError) throw err
+    const e = new SidecarError(
+      `sidecar «${o.backendId}»: ${(err as Error)?.message ?? String(err)}`,
+      { exitCode: 1 },
+    )
+    if (o.paths?.stdout) e.stdoutPath = o.paths.stdout
+    throw e
+  }
+}
+
+async function runBackendCore(o: RunBackendInput): Promise<RunBackendResult> {
   const backend = getBackend(o.backendId)
 
   // До spawn: если бинарь не найден — сразу ошибка с hint установки, БЕЗ запуска процесса.
@@ -66,10 +83,19 @@ export async function runBackend(o: RunBackendInput): Promise<RunBackendResult> 
   let timedOut = false
   let tail = ''
 
+  // 'close' даёт гарантию, что stdout/stderr потоки дозаписаны и readline успел выдать 'line'
+  // по буферу, но внук, удерживающий stdio, может откладывать его вечно — поэтому гонка
+  // 'exit' + короткий grace-таймер (300 мс); проигравший довольствуется уже принятыми строками.
   await new Promise<void>((resolvePromise, rejectPromise) => {
     const child = spawn(bin, argv, { cwd: o.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
 
     let killTimer: ReturnType<typeof setTimeout> | undefined
+    let graceTimer: ReturnType<typeof setTimeout> | undefined
+    const clearTimers = () => {
+      clearTimeout(timeout)
+      if (killTimer) clearTimeout(killTimer)
+      if (graceTimer) clearTimeout(graceTimer)
+    }
     const timeout = setTimeout(() => {
       timedOut = true
       try { child.kill('SIGTERM') } catch {}
@@ -79,10 +105,9 @@ export async function runBackend(o: RunBackendInput): Promise<RunBackendResult> 
     const rl = createInterface({ input: child.stdout })
     rl.on('line', (line) => {
       outStream.write(`${line}\n`)
-      tail = (tail + line + '\n').slice(-4000)
       const usage = backend.usage(line)
       if (usage) {
-        counts.calls++
+        counts.calls += usage.calls
         counts.input += usage.input
         counts.cachedInput += usage.cachedInput
         counts.output += usage.output
@@ -93,14 +118,34 @@ export async function runBackend(o: RunBackendInput): Promise<RunBackendResult> 
       }
     })
 
+    // stderr — только в хвост для classify; stdout пишется в paths.stdout и служит вторым
+    // источником классификации (у claude статус 429/limit живёт в result-JSON на stdout).
     child.stderr.on('data', (chunk) => {
       process.stderr.write(chunk)
       tail = (tail + chunk.toString()).slice(-4000)
     })
 
+    let settled = false
+    const settle = () => {
+      if (settled) return
+      settled = true
+      clearTimers()
+      rl.close()
+      // Резолв только после реальной дозаписи write-stream на диск: claude/opencode finalize
+      // синхронно читают paths.stdout целиком и иначе теряют последнюю JSON-строку.
+      outStream.end((err?: Error | null) => {
+        if (err) {
+          rejectPromise(new SidecarError(`sidecar «${o.backendId}»: не удалось дописать ${o.paths.stdout}: ${err.message}`, { exitCode: 1, hint: backend.loginHint }))
+          return
+        }
+        resolvePromise()
+      })
+    }
+
     child.on('error', (err) => {
-      clearTimeout(timeout)
-      if (killTimer) clearTimeout(killTimer)
+      if (settled) return
+      settled = true
+      clearTimers()
       outStream.end()
       // Ошибки runner-а наружу — только SidecarError (spawn может упасть с ENOENT гонкой).
       const e = new SidecarError(`sidecar «${o.backendId}»: не удалось запустить процесс: ${(err as Error).message}`, { exitCode: 1, hint: backend.installHint })
@@ -108,14 +153,16 @@ export async function runBackend(o: RunBackendInput): Promise<RunBackendResult> 
       e.stdoutPath = o.paths.stdout
       rejectPromise(e)
     })
-    // 'close' (а не 'exit'): гарантирует, что stdout/stderr потоки дозаписаны и
-    // readline успел выдать 'line' по буферу — иначе захват session гонит с киллом по дедлайну.
+    // Процесс завершился — снимаем дедлайн (иначе поздний 'close' мог бы словить ложный timedOut)
+    // и запускаем grace-таймер на случай 'close', который не придёт никогда.
+    child.on('exit', (code) => {
+      if (exitCode === null) exitCode = code
+      clearTimers()
+      graceTimer = setTimeout(settle, 300)
+    })
     child.on('close', (code) => {
-      clearTimeout(timeout)
-      if (killTimer) clearTimeout(killTimer)
-      outStream.end()
       exitCode = code
-      resolvePromise()
+      settle()
     })
   })
 
@@ -140,7 +187,10 @@ export async function runBackend(o: RunBackendInput): Promise<RunBackendResult> 
   }
 
   if (exitCode !== 0) {
-    const err = new SidecarError(`sidecar «${o.backendId}» exited with code ${exitCode} (check ${o.paths.stdout})`, { exitCode: exitCode || 1, hint: backend.authHint(tail) ?? backend.loginHint })
+    // classify: сначала хвост stderr, затем stdout как второй источник (result-JSON с 429/limit),
+    // loginHint — общий fallback. Семантика authHint не изменена — изменён только вход.
+    const hint = backend.authHint(tail) ?? backend.authHint(readStdoutTail(o.paths.stdout)) ?? backend.loginHint
+    const err = new SidecarError(`sidecar «${o.backendId}» exited with code ${exitCode} (check ${o.paths.stdout})`, { exitCode: exitCode || 1, hint })
     err.capturedSessionId = capturedSessionId
     err.stdoutPath = o.paths.stdout
     throw err
@@ -154,8 +204,16 @@ export async function runBackend(o: RunBackendInput): Promise<RunBackendResult> 
     const e = err instanceof SidecarError ? err : new SidecarError(String((err as Error).message ?? err))
     if (e.capturedSessionId === undefined) e.capturedSessionId = capturedSessionId
     if (!e.stdoutPath) e.stdoutPath = o.paths.stdout
+    // Адаптер не поставил hint (например claude is_error при exit=0) — добавляем из второго
+    // источника классификации, stdout-лога; authHint при этом вызывается на тех же входах-выходах.
+    if (!e.hint) e.hint = backend.authHint(readStdoutTail(o.paths.stdout)) ?? undefined
     throw e
   }
 
   return { reportPath: o.paths.report, session: fin.session, text: fin.text }
+}
+
+// Хвост stdout-лога для классификации (файл мог не создаться/не прочитаться — пустой вход без hint).
+function readStdoutTail(path: string): string {
+  try { return readFileSync(path, 'utf8').slice(-4000) } catch { return '' }
 }
