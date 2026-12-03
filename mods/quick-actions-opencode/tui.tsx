@@ -1,29 +1,39 @@
 import { Plugin } from "@opencode/plugin/tui"
 
-// Аналог mods/quick-actions для Claude Code: кликабельные кнопки над промптом
-// OpenCode, каждая запускает скилл кита. Хоткеев нет (по решению). Кнопки вставляют
-// в сессию промпт с упоминанием скилла `@<skill-id>` — в OpenCode скилл резолвится
-// по голому ID папки (без префикса `kit:`).
+// Аналог mods/quick-actions для Claude Code: кликабельные кнопки в футере промпта
+// OpenCode, каждая запускает скилл кита. Кнопки шлют в активную сессию промпт с
+// skills-вложением (POST /api/session/{id}/prompt, поле skills[].id) — в OpenCode
+// ID скилла = имя папки, без префикса `kit:`.
 //
-// ВНИМАНИЕ: не проверено в реальном TUI (в headless/cloud-сессии отрисовку и клик
-// проверить нельзя). Включать только после живого теста. Держим весь body под
-// try/catch, чтобы ошибка плагина не ломала запуск OpenCode.
+// ВНИМАНИЕ: плагин грузится на старте TUI и в headless/cloud-сессии не проверяется —
+// включается в проектах только через install-opencode.sh --buttons. Живой тест пройден
+// в TUI 2.4.3 (Orca, встроенный терминал): кнопки видны и шлют промпты.
 const ACTIONS = [
-  { key: "pr-dashboard", label: "PR dashboard", skill: "forgejo-pr-dashboard" },
-  { key: "roadmap", label: "Roadmap", skill: "roadmap" },
+  {
+    key: "pr-dashboard",
+    label: "PR dashboard",
+    skill: "forgejo-pr-dashboard",
+    text: "Покажи дашборд открытых PR текущего проекта (скилл forgejo-pr-dashboard).",
+  },
+  {
+    key: "roadmap",
+    label: "Roadmap",
+    skill: "roadmap",
+    text: "Вызови скилл roadmap: покажи status и предложи следующий готовый чекпоинт.",
+  },
 ] as const
 
-async function runSkill(context: any, skill: string): Promise<void> {
+async function runSkill(context: any, action: (typeof ACTIONS)[number]): Promise<void> {
   try {
-    // ID активной сессии: берём из props слота (см. render ниже) либо последнюю в списке.
-    const sessionID = context.__kitActiveSession ?? context.data.session.list?.()?.[0]?.id
+    // ID активной сессии: из props слота, иначе последняя в списке.
+    const sessionID = context.__kitActiveSession ?? context.data.session.list()?.[0]?.id
     if (!sessionID) {
       context.ui.toast.show({ message: "OpenCode: нет активной сессии для кнопки", variant: "error" })
       return
     }
-    await context.client.session.prompt({ sessionID, text: `@${skill}` })
+    await context.client.session.prompt({ sessionID, text: action.text, skills: [{ id: action.skill }] })
   } catch (error) {
-    context.ui.toast.show({ message: `Не удалось запустить скилл ${skill}: ${String(error)}`, variant: "error" })
+    context.ui.toast.show({ message: `Не удалось запустить скилл ${action.skill}: ${String(error)}`, variant: "error" })
   }
 }
 
@@ -31,34 +41,27 @@ export default Plugin.define({
   id: "ai-dev-kit.quick-actions",
   setup(context) {
     try {
-      const dispose = context.ui.slot({
+      return context.ui.slot({
         append: "prompt.footer",
-        // props слота могут содержать sessionID текущей сессии — запоминаем его для runSkill.
+        // props слота содержат sessionID текущей сессии — запоминаем его для runSkill.
         render: (props: { sessionID?: string }) => {
           if (props?.sessionID) context.__kitActiveSession = props.sessionID
-          const { Button } = context.ui.resolve?.() ?? {}
           return (
             <>
-              {ACTIONS.map((action) =>
-                Button ? (
-                  <Button key={action.key} label={action.label} onPress={() => runSkill(context, action.skill)} />
-                ) : (
-                  // Fallback, если Button-виджета в этом API нет: кликабельный текст.
-                  <box
-                    key={action.key}
-                    paddingLeft={1}
-                    paddingRight={1}
-                    onMouseDown={() => runSkill(context, action.skill)}
-                  >
-                    <text fg={context.theme?.text?.base ?? "#ffffff"}>{action.label}</text>
-                  </box>
-                ),
-              )}
+              {ACTIONS.map((action) => (
+                <box
+                  key={action.key}
+                  paddingLeft={1}
+                  paddingRight={1}
+                  onMouseDown={() => void runSkill(context, action)}
+                >
+                  <text fg={context.theme.text.base}>[{action.label}]</text>
+                </box>
+              ))}
             </>
           )
         },
       })
-      return () => dispose?.()
     } catch (error) {
       console.error("ai-dev-kit quick-actions-opencode: не удалось зарегистрировать кнопки", error)
       return () => {}
