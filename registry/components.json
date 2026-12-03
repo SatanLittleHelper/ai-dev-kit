@@ -1,0 +1,208 @@
+{
+  "version": 1,
+  "$schemaHint": "Единый реестр компонентов кита. Компонент по умолчанию идёт во всех агентов; delivery записи — ТОЛЬКО отличия: \"<агент>\": false (исключение) или \"<агент>\": {source,skillsFrom,strict,skills,…} (оверрайд/extra). отсутствие delivery = везде, без исключений. source: строка ./ (внутри репо) | {url,sha} (внешний плагин) | {marketplace,repo} (внешняя зависимость). Униформа канала (policy/category Codex, обёртка Claude Code, голые имена OpenCode) и природа kind (что агент делает с tool/rule/external-plugin) — логика адаптера (фаза B), не реестр. tool/rule адресуются id с префиксом ради глобальной уникальности; skill и доставочные юниты — голое имя.",
+  "components": [
+    {
+      "id": "kit",
+      "kind": "skill-plugin",
+      "title": "Скиллы кита",
+      "description": "Скиллы кита: roadmap, doc-review, codex-implement, Forgejo-скиллы, jira-writer, splitting-pr, testing-changes, scaffolding-nestjs-app, update-ai-dev-kit",
+      "source": "./plugins/kit",
+      "delivery": {
+        "opencode": {
+          "skillsFrom": "./plugins/kit/skills"
+        }
+      }
+    },
+    {
+      "id": "quick-actions",
+      "kind": "mod",
+      "title": "Быстрые действия",
+      "description": "Кнопки над промптом: PR dashboard и Roadmap",
+      "source": "./mods/quick-actions",
+      "delivery": {
+        "codex": false,
+        "opencode": {
+          "source": "./mods/quick-actions-opencode"
+        }
+      }
+    },
+    {
+      "id": "pr-flow",
+      "kind": "mod",
+      "title": "Поток создания ПР",
+      "description": "Поток создания ПР: инструкции на «сделай ПР», запрет коммита в trunk, проверка серьёзности и описания перед созданием ПР",
+      "source": "./mods/pr-flow",
+      "delivery": {
+        "codex": {
+          "source": "./plugins/pr-flow-codex"
+        },
+        "opencode": false
+      }
+    },
+    {
+      "id": "angular-best-practices",
+      "kind": "external-plugin",
+      "description": "Angular best practices (сторонний плагин alfredoperez, закреплён по sha)",
+      "source": {
+        "url": "https://github.com/alfredoperez/angular-best-practices.git",
+        "sha": "a499a4786182097a500dd2fb6ddc2489caee3854"
+      }
+    },
+    {
+      "id": "nestjs-best-practices",
+      "kind": "external-plugin",
+      "description": "NestJS best practices (сторонний репозиторий kadajett без манифеста, закреплён по sha)",
+      "source": {
+        "url": "https://github.com/kadajett/agent-nestjs-skills.git",
+        "sha": "3986e0cede33958e000f959031cbee0cd83c2941"
+      },
+      "delivery": {
+        "claude": {
+          "strict": false,
+          "skills": [
+            "./skills/nestjs-best-practices"
+          ]
+        }
+      }
+    },
+    {
+      "id": "superpowers",
+      "kind": "external-tool",
+      "description": "Плагин superpowers (внешний marketplace, ставится через dependencies/install.sh)",
+      "source": {
+        "marketplace": "superpowers-marketplace",
+        "repo": "obra/superpowers-marketplace"
+      }
+    },
+    {
+      "id": "plannotator",
+      "kind": "external-tool",
+      "description": "Plannotator: marketplace-плагин и CLI согласования (ставится через dependencies/install.sh; свой цикл обновлений)",
+      "source": {
+        "marketplace": "plannotator",
+        "repo": "backnotprop/plannotator"
+      }
+    },
+    {
+      "id": "codex-implement",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/codex-implement"
+    },
+    {
+      "id": "doc-review",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/doc-review"
+    },
+    {
+      "id": "forgejo-pr-dashboard",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/forgejo-pr-dashboard"
+    },
+    {
+      "id": "forgejo-pr-feedback",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/forgejo-pr-feedback"
+    },
+    {
+      "id": "jira-writer",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/jira-writer"
+    },
+    {
+      "id": "roadmap",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/roadmap"
+    },
+    {
+      "id": "scaffolding-nestjs-app",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/scaffolding-nestjs-app"
+    },
+    {
+      "id": "simplify",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/simplify"
+    },
+    {
+      "id": "splitting-pr",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/splitting-pr"
+    },
+    {
+      "id": "task-flow",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/task-flow"
+    },
+    {
+      "id": "testing-changes",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/testing-changes"
+    },
+    {
+      "id": "update-ai-dev-kit",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/update-ai-dev-kit"
+    },
+    {
+      "id": "tool:flow",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/flow"
+    },
+    {
+      "id": "tool:forgejo",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/forgejo"
+    },
+    {
+      "id": "tool:jira",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/jira"
+    },
+    {
+      "id": "tool:roadmap",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/roadmap"
+    },
+    {
+      "id": "rule:RULES",
+      "kind": "rule",
+      "source": "./rules/RULES.md"
+    },
+    {
+      "id": "rule:core",
+      "kind": "rule",
+      "source": "./rules/core.md"
+    },
+    {
+      "id": "rule:orchestrator",
+      "kind": "rule",
+      "source": "./rules/orchestrator.md"
+    },
+    {
+      "id": "rule:codex",
+      "kind": "rule",
+      "source": "./rules/codex.md"
+    },
+    {
+      "id": "rule:base",
+      "kind": "rule",
+      "source": "./rules/base/"
+    },
+    {
+      "id": "rule:nestjs",
+      "kind": "rule",
+      "source": "./rules/nestjs/"
+    },
+    {
+      "id": "rule:angular",
+      "kind": "rule",
+      "source": "./rules/angular/"
+    },
+    {
+      "id": "rule:skills",
+      "kind": "rule",
+      "source": "./rules/skills/"
+    }
+  ]
+}
