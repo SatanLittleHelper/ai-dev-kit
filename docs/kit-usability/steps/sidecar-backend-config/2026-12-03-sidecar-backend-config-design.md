@@ -162,6 +162,14 @@ All failure surfaces return `{ ok: false, error, hint }` classified by code: mis
 3. Command JSON contracts are backward compatible (fields only added); `--agent` keeps its host-label meaning.
 4. Codex-backend behavior on an equivalent config matches today's (argv goldens + ported tests), including the Responses-API check note and placeholder semantics.
 
+## Roadmap & registry alignment (addendum, after the `kit-usability` rewrite in main)
+
+- **This feature is the merged checkpoint of roadmap steps D2 + D3** (`docs/kit-usability/2026-12-03-kit-usability-roadmap.md`), by the owner's decision: one spec/plan for both skill conversions. D2/D3 wording is revised to this scope (D3's text points at the same step folder), the `D1` dependency of D2/D3 is dropped — this step establishes the «prose → `tools/<name>/`» pattern concretely, `D1` (its written convention + `update-ai-dev-kit`) remains a separate later step. Execution is driven by the roadmap tool: `pick D2 --step-slug sidecar-backend-config`, `mark --spec/--plan`, `close D2`; `D3` closes after the same PR lands.
+- **Terminology collision resolved**: roadmap phase B's "adapters" are *delivery* adapters (registry → consumer agent). The spawn-side adapters of this spec are always called **backend adapters** in all texts.
+- **`registry/components.json` is a composition mirror and must move in the same change**: skill entry `codex-implement` → `sidecar-implement` (new source path), plus a new `{"id": "tool:sidecar", "kind": "tool", "source": "./plugins/kit/tools/sidecar"}` entry. `registry/README.md` numbers updated if they enumerate components.
+- **Backend output shapes are verified against the installed CLIs** (2026-12-03): `opencode run --format json` emits NDJSON events `{type: "step_start"|"text"|"step_finish", sessionID: "ses_…", part: …}` — final report = last `text` part, session id = any event's `sessionID` (not a UUID; session regex is adapter-owned), tokens = `step_finish.part.tokens`; `claude -p --output-format json` emits a single result object `{type:"result", subtype, result, session_id (uuid), is_error, usage{input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens}, api_error_*}` — a non-zero exit can still carry a parseable error result, so the parser must classify `is_error` (e.g. `api_error_status:429`) separately from a transport failure.
+- **Test hook**: adapters resolve the executable as `process.env[`SIDECAR_BIN_${ID_UPPER}`] ?? bin`, letting tests inject fake CLI scripts via PATH-free env overrides (same idea the review background tests use today).
+
 ## Out of scope
 
 - Running the two skills from hosts other than Claude Code («FOR CLAUDE CODE ONLY» stays; sidecar backend ≠ host).
