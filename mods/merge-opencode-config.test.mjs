@@ -58,3 +58,21 @@ test('OC5: --kit-path переопределяет путь подмодуля',
   run(file, '--kit-path', 'vendor/kit');
   assert.ok(read(file).skills.includes('./vendor/kit/plugins/kit/skills'));
 });
+
+test('OC6: принимает JSONC с хвостовыми запятыми (Prettier trailingComma: all)', () => {
+  // Prettier форматтирует .jsonc в проектах с trailingComma: "all" — парсер обязан
+  // это переживать, иначе повторный запуск установщика считает валидный конфиг битым.
+  const file = fresh('{\n  "model": "a",\n  "skills": ["./mine",],\n  "commands": {\n    "roadmap": { "template": "custom", },\n  },\n}\n');
+  assert.equal(run(file, '--kit-path', 'vendor/kit').status, 0);
+  const cfg = read(file);
+  assert.ok(cfg.skills.includes('./mine'));
+  assert.ok(cfg.skills.includes('./vendor/kit/plugins/kit/skills'));
+  assert.equal(cfg.commands.roadmap.template, 'custom', 'своя команда сохранена');
+  assert.ok(cfg.commands['pr-dashboard'], 'недостающая команда добавлена');
+});
+
+test('OC7: запятая внутри строки не вырезается, значения не портятся', () => {
+  const file = fresh('{\n  "commands": { "x": { "template": "a, } b" } }\n}\n');
+  assert.equal(run(file).status, 0);
+  assert.equal(read(file).commands.x.template, 'a, } b');
+});

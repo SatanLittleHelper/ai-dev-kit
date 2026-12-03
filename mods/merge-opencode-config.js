@@ -10,6 +10,9 @@
 
 const fs = require('fs');
 
+// Removes comments and trailing commas from JSONC so JSON.parse can read it.
+// A trailing comma is a comma whose next meaningful character (after whitespace and
+// more comments) is `}` or `]`; commas inside strings are never touched.
 function stripJsonComments(text) {
   let out = '';
   let inStr = false, inLine = false, inBlock = false;
@@ -21,6 +24,17 @@ function stripJsonComments(text) {
     if (c === '"') { inStr = true; out += c; continue; }
     if (c === '/' && n === '/') { inLine = true; i++; continue; }
     if (c === '/' && n === '*') { inBlock = true; i++; continue; }
+    if (c === ',') {
+      let j = i + 1;
+      while (j < text.length) {
+        const d = text[j];
+        if (d === ' ' || d === '\t' || d === '\r' || d === '\n') { j++; continue; }
+        if (d === '/' && text[j + 1] === '/') { j += 2; while (j < text.length && text[j] !== '\n') j++; continue; }
+        if (d === '/' && text[j + 1] === '*') { const e = text.indexOf('*/', j + 2); j = e < 0 ? text.length : e + 2; continue; }
+        break;
+      }
+      if (text[j] === '}' || text[j] === ']') { i = j - 1; continue; }
+    }
     out += c;
   }
   return out;
