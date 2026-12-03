@@ -52,7 +52,10 @@ export const claude: Backend = {
     if (obj.is_error) {
       const reason = obj.terminal_reason ? ` (terminal_reason ${obj.terminal_reason})` : ''
       const status = obj.api_error_status ? ` (api_error_status ${obj.api_error_status})` : ''
-      throw new SidecarError(`claude sidecar failed: ${String(obj.result ?? obj.subtype ?? '').slice(0, 400)}${status}${reason}`)
+      const err = new SidecarError(`claude sidecar failed: ${String(obj.result ?? obj.subtype ?? '').slice(0, 400)}${status}${reason}`)
+      // Кинутая ошибка несёт session_id (из JSON, иначе аргумент capturedSession) — чтобы упавший прогон оставался возобновляемым (как в исходных скриптах).
+      err.capturedSessionId = obj.session_id ?? capturedSession
+      throw err
     }
     const text = typeof obj.result === 'string' ? obj.result : ''
     const session = obj.session_id ?? capturedSession ?? null

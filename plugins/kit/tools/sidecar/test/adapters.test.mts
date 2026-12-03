@@ -86,9 +86,20 @@ test('claude finalize: парсит весь stdout (pretty JSON), пишет re
   assert.equal(r.text, 'Отчёт готов')
   assert.equal(r.session, 'sid-1')
   assert.equal(readFileSync(paths.report, 'utf8'), 'Отчёт готов')
-  // non-zero exit может нести валидный JSON с is_error/api_error_status — finalize обязан это читать
+  // non-zero exit может нести валидный JSON с is_error/api_error_status — finalize обязан это читать;
+  // кинутая ошибка несёт capturedSessionId (session_id из JSON, иначе аргумент capturedSession),
+  // чтобы упавший прогон оставался возобновляемым (как в исходных скриптах doc-review/codex-implement).
   writeFileSync(paths.stdout, JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, api_error_status: 429, result: 'rate limited', session_id: 'sid-2' }))
-  assert.throws(() => b.finalize({ ...run }, null), /claude sidecar failed/)
+  let err: any
+  try { b.finalize({ ...run }, 'fallback-sess') } catch (e) { err = e }
+  assert.ok(/claude sidecar failed/.test(err?.message ?? ''), 'finalize бросает на is_error')
+  assert.equal(err.capturedSessionId, 'sid-2')
+  // JSON без session_id → ошибка несёт аргумент capturedSession
+  writeFileSync(paths.stdout, JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'boom' }))
+  let err2: any
+  try { b.finalize({ ...run }, 'arg-sess') } catch (e) { err2 = e }
+  assert.ok(/claude sidecar failed/.test(err2?.message ?? ''))
+  assert.equal(err2.capturedSessionId, 'arg-sess')
 })
 test('opencode finalize: последний text-ивент → report; error-ивент → бросает', () => {
   const b = getBackend('opencode')
