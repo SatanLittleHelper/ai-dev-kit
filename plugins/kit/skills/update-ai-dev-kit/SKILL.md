@@ -52,7 +52,7 @@ Run from the project root. A part whose prerequisite is missing is skipped, and 
     ```
     bash .claude/ai-dev-kit/mods/install-opencode.sh
     ```
-    It adds only missing keys and never overwrites the project's own values; it does **not** pass `--buttons` (the TUI buttons plugin stays a deliberate manual opt-in, verified in a real TUI). OpenCode reloads `opencode.jsonc` live — no restart needed (`/reload` forces it). In a Prettier project, `AGENTS.md` reformatting is handled the same way as step 3.
+    It adds only missing keys and never overwrites the project's own values; it registers the TUI buttons plugin by default (`--no-buttons` skips it, removing the entry from `opencode.jsonc → plugins` disables it manually). OpenCode reloads `opencode.jsonc` live — no restart needed (`/reload` forces it). In a Prettier project, `AGENTS.md` reformatting is handled the same way as step 3.
 7. **Hooks.** Register the kit-sync hook if it is missing (idempotent; an already registered hook is kept as is): `bash .claude/ai-dev-kit/rules/hooks/install-kit-sync.sh` (add `--codex` if `.codex/hooks.json` exists). In Codex the developer must approve the hook once via `/hooks`. Так же зарегистрируйте хуки task-flow и git-хук `pre-push`, если их нет (идемпотентно): `bash .claude/ai-dev-kit/rules/hooks/install-flow-guard.sh` (с `--codex`, если есть `.codex/hooks.json`) и `bash .claude/ai-dev-kit/rules/hooks/install-pre-push.sh`.
 8. **External workflow dependencies** (needs Claude Code CLI):
    ```
@@ -79,5 +79,5 @@ Run from the project root. A part whose prerequisite is missing is skipped, and 
 | Leaving old `npx skills` copies next to the plugin | Run `mods/migrate-legacy-skills.sh` — otherwise `roadmap` and `kit:roadmap` both load |
 | Installing or removing arbitrary third-party plugins | Only the kit's marketplace plugins and the dependencies in `dependencies/plugins.json` |
 | Regenerating `AGENTS.md` when the project never opted into Codex | Only if the `ai-dev-kit:rules:start` marker is already present |
-| Skipping OpenCode refresh in a project that opted in | If `opencode.jsonc` already has the kit skills source/commands, re-run `mods/install-opencode.sh` (idempotent); it does not enable `--buttons` |
+| Skipping OpenCode refresh in a project that opted in | If `opencode.jsonc` already has the kit skills source/commands, re-run `mods/install-opencode.sh` (idempotent); it also adds the TUI buttons plugin unless the project disabled them (`--no-buttons`) |
 | Leaving `AGENTS.md` as `build-agents-md.sh` wrote it in a Prettier project | The script drops formatting (table alignment); run `npx prettier --write AGENTS.md` so the diff is not noise |

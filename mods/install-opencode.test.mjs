@@ -16,7 +16,7 @@ function fixture(t) {
   mkdirSync(cwd, { recursive: true })
   for (const dir of ['mods', 'rules']) cpSync(dir, join(cwd, dir), { recursive: true })
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: join(root, 'project') }).status, 0)
-  const run = () => spawnSync('bash', ['.claude/ai-dev-kit/mods/install-opencode.sh'],
+  const run = (args = []) => spawnSync('bash', ['.claude/ai-dev-kit/mods/install-opencode.sh', ...args],
     { cwd: join(root, 'project'), encoding: 'utf8', timeout: 30_000 })
   return {
     project: join(root, 'project'),
@@ -32,6 +32,8 @@ test('O1: создаёт opencode.jsonc с реальным относитель
   const cfg = f.config()
   assert.ok(cfg.skills.includes('./.claude/ai-dev-kit/plugins/kit/skills'))
   assert.ok(cfg.commands['pr-dashboard'] && cfg.commands.roadmap)
+  assert.ok(cfg.plugins.includes('./.claude/ai-dev-kit/mods/quick-actions-opencode'),
+    'кнопки подключаются по умолчанию')
   assert.ok(readFileSync(join(f.project, 'AGENTS.md'), 'utf8')
     .includes('ai-dev-kit:rules:start'), 'AGENTS.md сгенерирован')
 })
@@ -42,4 +44,10 @@ test('O2: повтор идемпотентен', t => {
   const before = readFileSync(join(f.project, 'opencode.jsonc'), 'utf8')
   assert.equal(f.run().status, 0)
   assert.equal(readFileSync(join(f.project, 'opencode.jsonc'), 'utf8'), before)
+})
+
+test('O3: --no-buttons не добавляет плагин кнопок', t => {
+  const f = fixture(t)
+  assert.equal(f.run(['--no-buttons']).status, 0)
+  assert.ok(!('plugins' in f.config()), 'запись plugins не появляется')
 })

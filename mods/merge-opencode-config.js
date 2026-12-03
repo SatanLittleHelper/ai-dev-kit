@@ -90,7 +90,8 @@ for (const [name, def] of Object.entries(COMMANDS)) {
   if (!(name in cfg.commands)) { cfg.commands[name] = def; changed = true; }
 }
 
-// 3. optional TUI buttons plugin (missing only). Unverified in headless — only on --buttons.
+// 3. TUI buttons plugin (missing only) — install-opencode.sh passes --buttons by default,
+// the flag only gates this script; headless-unverified, loads at OpenCode startup.
 if (buttons) {
   cfg.plugins = Array.isArray(cfg.plugins) ? cfg.plugins : [];
   const pluginPkg = `./${kitPath}/mods/quick-actions-opencode`;
