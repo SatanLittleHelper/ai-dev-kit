@@ -1,5 +1,5 @@
 // Общие примитивы сайдкара-раннера: CLI-парсинг, пути, slug, состояние, lock, gitignore.
-// Порт из skills/doc-review/scripts/doc-review.mjs и skills/codex-implement/scripts/codex-implement.mjs —
+// Порт из skills/doc-review/scripts/doc-review.mjs и прежнего implement-скилла —
 // тексты сообщений об ошибках сохранены дословно (контракт для пользователей).
 
 import { spawnSync } from 'node:child_process'

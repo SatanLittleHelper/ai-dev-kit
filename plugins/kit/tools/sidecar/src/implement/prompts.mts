@@ -1,5 +1,5 @@
 // Промпт-модуль implement-петли. Перенесён ДОСЛОВНО из
-// skills/codex-implement/scripts/codex-implement.mjs (buildInitialPrompt, RESUME_CONSTRAINTS,
+// прежнего implement-скилла (scripts, buildInitialPrompt, RESUME_CONSTRAINTS,
 // buildResumePrompt, parseCompletion). Тексты и sentinel-контракт — контракт поведения модели,
 // не править формулировки.
 

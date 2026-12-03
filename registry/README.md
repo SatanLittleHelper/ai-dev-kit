@@ -29,7 +29,7 @@
 - `{ … }` — остаётся в агенте, но с оверрайдом/extra (`source`, `skillsFrom`, `strict`, `skills`);
 - `true` — редкий явный «добавить сюда», на текущем составе не встречается.
 
-На сегодняшнем составе `delivery` есть лишь у 4 записей (`kit`, `quick-actions`, `pr-flow`, `nestjs-best-practices`) — всего 6 отклонений; у остальных 27 поля `delivery` нет.
+На сегодняшнем составе `delivery` есть лишь у 4 записей (`kit`, `quick-actions`, `pr-flow`, `nestjs-best-practices`) — всего 6 отклонений; у остальных 28 полей `delivery` нет (32 компонента всего).
 
 ## Классы (`kind`)
 

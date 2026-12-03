@@ -1,4 +1,4 @@
-// Диспетчер группы implement: порт entrypoint skills/codex-implement/scripts/codex-implement.mjs:40–71
+// Диспетчер группы implement: порт entrypoint прежнего implement-скилла (scripts, :40–71)
 // (switch «один-в-один», имена подкоманд не меняются). Экспортирует runImplement(sub, args) для
 // cli/main.mts (task 9); при прямом запуске файла сам служит точкой входа (групповой префикс
 // `implement` необязателен) — по образцу review/cli.mts.

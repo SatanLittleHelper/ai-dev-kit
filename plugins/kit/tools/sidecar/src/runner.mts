@@ -2,7 +2,7 @@
 // стрим-парсинг stdout (session/usage), дедлайн SIGTERM→SIGKILL, хвост stderr,
 // usage-лог и классификация ошибок в SidecarError с hint.
 // Обобщает runCodex (skills/doc-review/scripts/doc-review.mjs:384-490) и
-// runCheckpoint (skills/codex-implement/scripts/codex-implement.mjs:305-394);
+// runCheckpoint (прежний implement-скилл, :305-394);
 // тексты/формат token-usage.jsonl сохранены.
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'

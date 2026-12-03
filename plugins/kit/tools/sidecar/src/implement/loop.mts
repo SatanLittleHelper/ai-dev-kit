@@ -1,4 +1,4 @@
-// Петля implement: портирована из skills/codex-implement/scripts/codex-implement.mjs —
+// Петля implement: портирована из прежнего implement-скилла (scripts) —
 // тексты промптов и сообщения об ошибках сохранены дословно (контракт SKILL.md).
 // Codex-специфика (runCheckpoint/resolveCodexProfile) заменена на адаптерные
 // resolveProfile + runBackend; state живёт в <cwd>/.sidecar-implement/<slug>/ и прячется

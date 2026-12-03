@@ -8,7 +8,7 @@
     {
       "name": "kit",
       "source": "./plugins/kit",
-      "description": "Скиллы кита: roadmap, doc-review, codex-implement, Forgejo-скиллы, jira-writer, splitting-pr, testing-changes, scaffolding-nestjs-app, update-ai-dev-kit"
+      "description": "Скиллы кита: roadmap, doc-review, sidecar-implement, Forgejo-скиллы, jira-writer, splitting-pr, testing-changes, scaffolding-nestjs-app, update-ai-dev-kit"
     },
     {
       "name": "quick-actions",
