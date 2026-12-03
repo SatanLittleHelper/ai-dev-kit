@@ -273,3 +273,5 @@ If not a git repo, or the doc has no unstaged edits (e.g., the loop made zero ch
 - **Session id missing**: rare; sidecar falls back to scanning `~/.codex/sessions/` for the newest file written during the run. If still missing, `reset` and start a fresh session.
 - **Pre-flight commit conflicts**: if Step 0's commit fails (e.g., a pre-commit hook rejects it), surface the error and stop — let the user resolve before re-running `/doc-review`. Don't bypass hooks.
 - **Post-loop commit conflicts**: same — if the final commit fails, tell the user and leave the doc edits in place. Don't retry destructively.
+
+Для фонового режима выполните `doc-review next <doc> --background --agent=codex`. Затем выполните `doc-review wait <doc>` и ожидайте тот же процесс с максимально доступным интервалом до 60 секунд. При `pending` повторяйте `wait` с тем же идентификатором через `--id=<id>`. Результат можно прочитать повторно. Локальная диагностика расхода дочерних запусков доступна через `doc-review usage <doc>`.

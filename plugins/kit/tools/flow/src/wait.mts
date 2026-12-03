@@ -8,6 +8,9 @@ import { planReviewPath, releaseSessionView } from './plan-review.mts'
 import { blocked, currentStage } from './responses.mts'
 import { isDocumentStage } from './stages.mts'
 import type { DocumentStageName } from './stages.mts'
+import type { Runners } from './runners.mts'
+import { ReviewUnavailable } from './runners.mts'
+import { submitDraft } from './submit.mts'
 import { writeState } from './store.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
 import type { FlowResponse, Session, TaskState } from './types.mts'
@@ -16,11 +19,38 @@ export const sleepSync = (ms: number): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 }
 
-export function waitForDecision({ root, id, timeoutMs, sleep = sleepSync }: { root: string; id?: string; timeoutMs: number; sleep?: (ms: number) => void }): FlowResponse {
+export function waitForDecision({ root, id, timeoutMs, sleep = sleepSync, runners, now = new Date() }: { root: string; id?: string; timeoutMs: number; sleep?: (ms: number) => void; runners?: Runners; now?: Date }): FlowResponse {
   const loaded = loadTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id
+  const stage = currentStage(loaded.state)
+  const pending = stage && isDocumentStage(stage) ? loaded.state.reviews?.[stage] : undefined
+  if (runners?.review.wait && pending?.status === 'waiting' && (stage === 'plan' || stage === 'test-plan')) {
+    try {
+      const result = runners.review.wait({ cwd: root, draft: pending.draft, id: pending.jobId, timeoutMs })
+      if (!result) return { result: 'pending', backgroundReview: true, task, stage, draft: pending.draft, instruction: 'Автоматическое ревью выполняется. Повторите flow wait.' }
+    } catch (error) {
+      if (!(error instanceof ReviewUnavailable)) throw error
+      // Повторное чтение под блокировкой возвращает причину и освобождает состояние для явного повтора.
+    }
+    const current = loadTask({ root, id: task })
+    if (!('state' in current)) return current.response
+    if (current.state.reviews?.[stage]?.status !== 'waiting') return waitForDecision({ root, id: task, timeoutMs: 0, sleep })
+    if (fileHash(root, pending.draft) !== pending.draftHash) {
+      return withTaskLock(root, task, () => {
+        const fresh = loadTask({ root, id: task })
+        if (!('state' in fresh)) return fresh.response
+        const review = fresh.state.reviews?.[stage]
+        if (review?.status === 'waiting' && review.jobId === pending.jobId) {
+          delete fresh.state.reviews?.[stage]
+          writeState(root, fresh.state)
+        }
+        return blocked('Черновик изменился во время ревью. Повторите flow submit для новой версии.')
+      })
+    }
+    return submitDraft({ root, cwd: root, id: task, draft: pending.draft, runners, now, reviewJobId: pending.jobId })
+  }
   const session = loaded.state.session
   if (!session) return noSession()
   if (session.status === 'stale') return staleDraft()

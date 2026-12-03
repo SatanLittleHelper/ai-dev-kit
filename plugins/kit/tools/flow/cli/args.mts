@@ -15,10 +15,13 @@ export interface ParsedArgs {
   agent?: string
   evidence?: string
   timeout?: string
+  sessionLog?: string
+  since?: string
+  until?: string
   error?: string
 }
 
-const VALUE_FLAGS = { '--branch': 'branch', '--method': 'method', '--agent': 'agent', '--evidence': 'evidence', '--task': 'task', '--reason': 'reason', '--step-dir': 'stepDir', '--draft': 'draft', '--timeout': 'timeout' } as const
+const VALUE_FLAGS = { '--branch': 'branch', '--method': 'method', '--agent': 'agent', '--evidence': 'evidence', '--task': 'task', '--reason': 'reason', '--step-dir': 'stepDir', '--draft': 'draft', '--timeout': 'timeout', '--session-log': 'sessionLog', '--since': 'since', '--until': 'until' } as const
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const parsed: ParsedArgs = { positional: [], noTracker: false, text: false }

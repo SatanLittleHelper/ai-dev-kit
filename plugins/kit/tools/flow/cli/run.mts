@@ -1,3 +1,5 @@
+import { readSessionUsage } from '../../../skills/doc-review/scripts/background.mjs'
+import { loadTask } from '../src/task-access.mts'
 import { guard, GUARD_EVENTS } from '../src/guard.mts'
 import type { GuardEvent } from '../src/guard.mts'
 import { doneStage } from '../src/done.mts'
@@ -29,7 +31,7 @@ export interface Io {
   sleep?(ms: number): void
 }
 
-const COMMANDS = ['start', 'status', 'skip', 'sync', 'restart', 'next', 'validate', 'submit', 'wait', 'done', 'guard']
+const COMMANDS = ['usage', 'start', 'status', 'skip', 'sync', 'restart', 'next', 'validate', 'submit', 'wait', 'done', 'guard']
 
 // Команды, принимающие один позиционный аргумент: ключ, стадия или событие.
 const POSITIONAL_COMMANDS = ['start', 'skip', 'restart', 'done', 'guard']
@@ -54,6 +56,24 @@ if (args.confirmJira && args.command !== 'next') return blocked('Флаг --conf
 
   const [first] = args.positional
   switch (args.command) {
+    case 'usage': {
+      const loaded = loadTask({ root, id: args.task })
+      if (!('state' in loaded)) return loaded.response
+      const usage = (io.runners ?? defaultRunners).review.usage
+      const entries = Object.entries(loaded.state.reviews ?? {}).map(([stage, review]) => {
+        try {
+          return [stage, usage?.({ draft: review.draft, cwd: root }) ?? null]
+        } catch {
+          return [stage, null]
+        }
+      })
+      try {
+        const main = args.sessionLog ? readSessionUsage({ path: args.sessionLog, since: args.since, until: args.until }) : null
+        return { result: 'ok', task: loaded.state.id, usage: Object.fromEntries(entries), main }
+      } catch (error) {
+        return blocked((error as Error).message)
+      }
+    }
     case 'start': return startTask({ root, id: first, noTracker: args.noTracker, stepDir: args.stepDir })
     case 'skip': return skipStage({ root, id: args.task, stage: first ?? '', reason: args.reason })
     case 'sync': return syncDrift({ root, id: args.task })
@@ -66,8 +86,8 @@ if (args.confirmJira && args.command !== 'next') return blocked('Флаг --conf
     case 'guard':
       if (!first || !(GUARD_EVENTS as readonly string[]).includes(first)) return blocked(`Укажите событие: ${GUARD_EVENTS.join(', ')}.`)
       return guard({ root, event: first as GuardEvent, branch: args.branch, stopActive: args.stopActive })
-    case 'submit': return submitDraft({ root, cwd, id: args.task, draft: args.draft, runners: io.runners ?? defaultRunners, now })
-    case 'wait': return waitForDecision({ root, id: args.task, timeoutMs, sleep: io.sleep })
+    case 'submit': return submitDraft({ root, cwd, id: args.task, draft: args.draft, runners: io.runners ?? defaultRunners, now, agent: args.agent })
+    case 'wait': return waitForDecision({ root, id: args.task, timeoutMs, sleep: io.sleep, runners: io.runners ?? defaultRunners, now })
     default: return getStatus({ root, id: args.task })
   }
 }

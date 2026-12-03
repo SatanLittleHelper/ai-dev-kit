@@ -18,12 +18,14 @@ export function renderText(response: FlowResponse): string {
   if (response.result === 'guard') return response.message ?? ''
   if (response.result === 'needs-input') return [response.question, ...response.options.map((option, index) => `${index + 1}. ${option}`)].join('\n')
 
-if (response.result === 'pending') return `${response.stage === 'review' ? 'Ревью кода ждёт решения в Plannotator.' : `Документ стадии ${response.stage} ждёт решения в Plannotator: ${response.draft}.`}${response.instruction ? `\n${response.instruction}` : ''}`
+  if (response.result === 'pending' && response.backgroundReview) return response.instruction ?? 'Автоматическое ревью выполняется.'
+  if (response.result === 'pending') return `${response.stage === 'review' ? 'Ревью кода ждёт решения в Plannotator.' : `Документ стадии ${response.stage} ждёт решения в Plannotator: ${response.draft}.`}${response.instruction ? `\n${response.instruction}` : ''}`
   if (response.result === 'approved') return `Согласовано: ${response.target}.${response.feedback ? `\n${response.feedback}` : ''}${response.instruction ? `\n${response.instruction}` : ''}`
   if (response.result === 'annotated') return `Замечания${response.annotationCount === undefined ? '' : ` (${response.annotationCount})`}: ${response.feedback}${response.instruction ? `\n${response.instruction}` : ''}`
   if (response.result === 'dismissed') return 'Согласование отклонено.'
   if (response.result === 'review-feedback') return `Ревью, итерация ${response.iter} из ${response.max}: ${response.verdict}, отчёт ${response.reportPath}. ${response.instruction}`
 
+  if ('usage' in response) return JSON.stringify({ stages: response.usage, main: response.main }, null, 2)
   if ('agentPackage' in response) return renderAgentPackage(response)
   if ('package' in response) return renderPackage(response)
   if ('valid' in response) return `Документ стадии ${response.stage} прошёл проверку.${response.taskCount === undefined ? '' : ` Задач в плане: ${response.taskCount}.`}`

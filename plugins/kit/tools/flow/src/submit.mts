@@ -8,6 +8,7 @@ import { IMPLEMENTATION_LABEL, planReviewPath, releasePlanReview, writePlanRevie
 import { reviewDraft } from './review.mts'
 import { blocked, currentStage } from './responses.mts'
 import type { Runners } from './runners.mts'
+import { isDocumentStage } from './stages.mts'
 import { writeState } from './store.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
 import { validateDraft } from './validate.mts'
@@ -20,6 +21,8 @@ interface SubmitOptions {
   draft?: string
   runners: Runners
   now: Date
+  agent?: string
+  reviewJobId?: string
 }
 
 const WAIT_HINT = 'Показ открыт в Plannotator. Выполните flow wait: решение пользователя приходит только через него.'
@@ -33,11 +36,17 @@ export function submitDraft(options: SubmitOptions): FlowResponse {
   return withTaskLock(root, task, () => submit({ ...options, id: task }))
 }
 
-function submit({ root, cwd, id, draft, runners, now }: SubmitOptions & { id: string }): FlowResponse {
+function submit({ root, cwd, id, draft, runners, now, agent, reviewJobId }: SubmitOptions & { id: string }): FlowResponse {
   const loaded = loadTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const { state } = loaded
+  if (reviewJobId) {
+    const stage = currentStage(state)
+    const pending = stage && isDocumentStage(stage) ? state.reviews?.[stage] : undefined
+    if (pending?.status !== 'waiting' || pending.jobId !== reviewJobId) return blocked('Итерация ревью уже обработана или заменена.')
+  }
+  if (agent) state.agent = agent
   const unsynced = syncBlock(state)
   if (unsynced) return unsynced
   const session = state.session
