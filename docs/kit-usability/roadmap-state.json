@@ -1,21 +1,21 @@
 {
   "feature": "kit-usability",
-  "roadmapPath": "docs/kit-usability/2026-11-13-kit-usability-roadmap.md",
-  "updatedAt": "2026-11-13T11:17:11.444080+00:00",
+  "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
+  "updatedAt": "2026-12-03T14:25:15.919Z",
   "steps": [
     {
       "id": "A1",
-      "title": "Диагностика doctor",
+      "title": "[registry] Схема реестра + наполнение read-only зеркалом",
       "ticket": "TBD",
       "dependsOn": [],
       "estimate": {
         "manual": {
-          "min": 1.0,
-          "max": 3.0
+          "min": 1.5,
+          "max": 3
         },
         "agent": {
-          "min": 0.5,
-          "max": 1.5
+          "min": 1,
+          "max": 2
         },
         "basis": "initial",
         "actualDays": null
@@ -28,19 +28,69 @@
     },
     {
       "id": "A2",
-      "title": "Итоговый отчёт установки",
+      "title": "[cli] `kit registry validate` как паритет-гейт",
       "ticket": "TBD",
       "dependsOn": [
         "A1"
       ],
       "estimate": {
         "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
           "min": 0.5,
           "max": 1.5
         },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "A3",
+      "title": "[cli] Манифесты Claude Code и Codex генерируются из реестра",
+      "ticket": "TBD",
+      "dependsOn": [
+        "A2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1.5,
+          "max": 3
+        },
         "agent": {
-          "min": 0.25,
-          "max": 0.75
+          "min": 1,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "A4",
+      "title": "[cli] `opencode.jsonc.skills` и блок `AGENTS.md` генерируются из реестра",
+      "ticket": "TBD",
+      "dependsOn": [
+        "A2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
         },
         "basis": "initial",
         "actualDays": null
@@ -53,17 +103,19 @@
     },
     {
       "id": "B1",
-      "title": "Короткий стартовый раздел README",
+      "title": "[adapter] Интерфейс адаптера и `kit adapters`",
       "ticket": "TBD",
-      "dependsOn": [],
+      "dependsOn": [
+        "A1"
+      ],
       "estimate": {
         "manual": {
-          "min": 0.5,
-          "max": 1.0
+          "min": 1,
+          "max": 2
         },
         "agent": {
-          "min": 0.25,
-          "max": 0.5
+          "min": 0.5,
+          "max": 1.5
         },
         "basis": "initial",
         "actualDays": null
@@ -76,17 +128,69 @@
     },
     {
       "id": "B2",
-      "title": "Памятка повседневных запросов",
+      "title": "[adapter] Адаптер Claude Code",
       "ticket": "TBD",
-      "dependsOn": [],
+      "dependsOn": [
+        "B1"
+      ],
       "estimate": {
         "manual": {
-          "min": 0.5,
-          "max": 1.0
+          "min": 1.5,
+          "max": 3
         },
         "agent": {
-          "min": 0.25,
-          "max": 0.5
+          "min": 1,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "B3",
+      "title": "[adapter] Адаптер Codex",
+      "ticket": "TBD",
+      "dependsOn": [
+        "B1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 2,
+          "max": 4
+        },
+        "agent": {
+          "min": 1.5,
+          "max": 3
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "B4",
+      "title": "[adapter] Адаптер OpenCode",
+      "ticket": "TBD",
+      "dependsOn": [
+        "B1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
         },
         "basis": "initial",
         "actualDays": null
@@ -99,17 +203,23 @@
     },
     {
       "id": "C1",
-      "title": "Единый реестр компонентов",
+      "title": "[cli] `kit doctor` из реестра и адаптеров",
       "ticket": "TBD",
-      "dependsOn": [],
+      "dependsOn": [
+        "A3",
+        "A4",
+        "B2",
+        "B3",
+        "B4"
+      ],
       "estimate": {
         "manual": {
-          "min": 1.0,
-          "max": 3.0
+          "min": 1.5,
+          "max": 3
         },
         "agent": {
-          "min": 0.5,
-          "max": 1.5
+          "min": 1,
+          "max": 2
         },
         "basis": "initial",
         "actualDays": null
@@ -122,16 +232,65 @@
     },
     {
       "id": "C2",
-      "title": "Единая команда управления",
+      "title": "[cli] Единая команда `kit install|status|doctor|update|adapters`",
       "ticket": "TBD",
       "dependsOn": [
-        "A1",
         "C1"
       ],
       "estimate": {
         "manual": {
-          "min": 1.0,
-          "max": 3.0
+          "min": 1.5,
+          "max": 3
+        },
+        "agent": {
+          "min": 1,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "C3",
+      "title": "[cli] Итоговый отчёт установки",
+      "ticket": "TBD",
+      "dependsOn": [
+        "C1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "agent": {
+          "min": 0.25,
+          "max": 1
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "C4",
+      "title": "[cli] `kit update`: предпросмотр обновления",
+      "ticket": "TBD",
+      "dependsOn": [
+        "C2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
         },
         "agent": {
           "min": 0.5,
@@ -147,62 +306,11 @@
       "planPath": null
     },
     {
-      "id": "D1",
-      "title": "Подготовка машины коллеги после клонирования",
+      "id": "C5",
+      "title": "[cli] `kit update`: отчёт о результате обновления",
       "ticket": "TBD",
       "dependsOn": [
-        "A1",
-        "C1"
-      ],
-      "estimate": {
-        "manual": {
-          "min": 1.0,
-          "max": 2.0
-        },
-        "agent": {
-          "min": 0.5,
-          "max": 1.0
-        },
-        "basis": "initial",
-        "actualDays": null
-      },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
-      "testPlanPath": null,
-      "planPath": null
-    },
-    {
-      "id": "E1",
-      "title": "Предварительный просмотр обновления",
-      "ticket": "TBD",
-      "dependsOn": [
-        "C1"
-      ],
-      "estimate": {
-        "manual": {
-          "min": 1.0,
-          "max": 2.0
-        },
-        "agent": {
-          "min": 0.5,
-          "max": 1.0
-        },
-        "basis": "initial",
-        "actualDays": null
-      },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
-      "testPlanPath": null,
-      "planPath": null
-    },
-    {
-      "id": "E2",
-      "title": "Отчёт о результате обновления",
-      "ticket": "TBD",
-      "dependsOn": [
-        "E1"
+        "C4"
       ],
       "estimate": {
         "manual": {
@@ -223,16 +331,16 @@
       "planPath": null
     },
     {
-      "id": "E3",
-      "title": "Возврат к предыдущему состоянию кита",
+      "id": "C6",
+      "title": "[cli] `kit update`: возврат к предыдущему состоянию",
       "ticket": "TBD",
       "dependsOn": [
-        "E2"
+        "C5"
       ],
       "estimate": {
         "manual": {
-          "min": 1.0,
-          "max": 3.0
+          "min": 1,
+          "max": 3
         },
         "agent": {
           "min": 0.5,
@@ -248,14 +356,266 @@
       "planPath": null
     },
     {
-      "id": "F1",
-      "title": "Понятные объяснения остановок агента",
+      "id": "C7",
+      "title": "[cli] Подготовка машины коллеги после клонирования",
       "ticket": "TBD",
-      "dependsOn": [],
+      "dependsOn": [
+        "C1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D1",
+      "title": "[convention] Конвенция выноса и первый экземпляр: `update-ai-dev-kit`",
+      "ticket": "TBD",
+      "dependsOn": [
+        "B1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D2",
+      "title": "[skill] `codex-implement`: хенд-off и backend-профили → CLI",
+      "ticket": "TBD",
+      "dependsOn": [
+        "D1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2.5
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D3",
+      "title": "[skill] `doc-review`: цикл итераций и разбор verdict → CLI",
+      "ticket": "TBD",
+      "dependsOn": [
+        "D1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1.5,
+          "max": 3
+        },
+        "agent": {
+          "min": 0.75,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D4",
+      "title": "[skill] `scaffolding-nestjs-app`: генерация каркаса → CLI",
+      "ticket": "TBD",
+      "dependsOn": [
+        "D1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 2,
+          "max": 4
+        },
+        "agent": {
+          "min": 1.5,
+          "max": 3
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D5",
+      "title": "[skill] `scaffolding-nestjs-app`: конвенции и baseline-deploy → CLI",
+      "ticket": "TBD",
+      "dependsOn": [
+        "D4"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1.5,
+          "max": 3
+        },
+        "agent": {
+          "min": 0.75,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D6",
+      "title": "[skill] `splitting-pr`: разбивка diff и учёт состояния → CLI",
+      "ticket": "TBD",
+      "dependsOn": [
+        "D1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1.5,
+          "max": 3
+        },
+        "agent": {
+          "min": 0.75,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D7",
+      "title": "[skill] `simplify` и `testing-changes`: вычисляемые хвосты → CLI",
+      "ticket": "TBD",
+      "dependsOn": [
+        "D1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2.5
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "E1",
+      "title": "[docs] Короткий стартовый раздел README",
+      "ticket": "TBD",
+      "dependsOn": [
+        "C2"
+      ],
       "estimate": {
         "manual": {
           "min": 0.5,
-          "max": 1.0
+          "max": 1
+        },
+        "agent": {
+          "min": 0.25,
+          "max": 0.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "E2",
+      "title": "[docs] Памятка повседневных запросов",
+      "ticket": "TBD",
+      "dependsOn": [
+        "C2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 0.5,
+          "max": 1
+        },
+        "agent": {
+          "min": 0.25,
+          "max": 0.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "E3",
+      "title": "[docs] Понятные объяснения остановок агента",
+      "ticket": "TBD",
+      "dependsOn": [
+        "C1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 0.5,
+          "max": 1
         },
         "agent": {
           "min": 0.25,
