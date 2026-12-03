@@ -168,7 +168,7 @@ case "$OPENCODE_ANSWER" in
     bash "$SUBMODULE_PATH/mods/install-opencode.sh"
     ;;
   *)
-    log "skipping OpenCode — rerun 'bash $SUBMODULE_PATH/mods/install-opencode.sh' anytime (add --buttons for the TUI buttons after testing them in a real TUI)"
+    log "skipping OpenCode — rerun 'bash $SUBMODULE_PATH/mods/install-opencode.sh' anytime (TUI buttons come by default; --no-buttons to skip them)"
     ;;
 esac
 
