@@ -1,0 +1,164 @@
+// Общие примитивы сайдкара-раннера: CLI-парсинг, пути, slug, состояние, lock, gitignore.
+// Порт из skills/doc-review/scripts/doc-review.mjs и skills/codex-implement/scripts/codex-implement.mjs —
+// тексты сообщений об ошибках сохранены дословно (контракт для пользователей).
+
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
+
+export class SidecarError extends Error {
+  exitCode: number
+  hint?: string
+  capturedSessionId?: string | null
+  stdoutPath?: string
+
+  constructor(message: string, opts: { exitCode?: number; hint?: string } = {}) {
+    super(message)
+    this.exitCode = opts.exitCode ?? 1
+    this.hint = opts.hint
+  }
+}
+
+export const fail = (message: string, opts?: { exitCode?: number; hint?: string }): never => {
+  throw new SidecarError(message, opts)
+}
+
+export function parseArgs(args: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
+  const positional: string[] = []
+  const flags: Record<string, string | boolean> = {}
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (a.startsWith('--')) {
+      const eq = a.indexOf('=')
+      if (eq !== -1) {
+        flags[a.slice(2, eq)] = a.slice(eq + 1)
+      } else {
+        const key = a.slice(2)
+        const next = args[i + 1]
+        if (next !== undefined && !next.startsWith('--')) {
+          flags[key] = next
+          i++
+        } else {
+          flags[key] = true
+        }
+      }
+    } else {
+      positional.push(a)
+    }
+  }
+  return { positional, flags }
+}
+
+export function slugify(p: string, fallback: string): string {
+  const base = basename(p).replace(/\.md$/i, '')
+  const clean = base
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || fallback
+  return clean
+}
+
+export function resolveTarget(pathArg: string, { allowMissing = false, label }: { allowMissing?: boolean; label: 'doc' | 'plan' }): { abs: string; rel: string; cwd: string } {
+  const cwd = process.cwd()
+  const abs = isAbsolute(pathArg) ? pathArg : resolve(cwd, pathArg)
+  if (!existsSync(abs) && !allowMissing) fail(`${label} not found: ${pathArg}`)
+  if (existsSync(abs) && !statSync(abs).isFile()) fail(`${label} path is not a file: ${pathArg}`)
+  const rel = relative(cwd, abs)
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    fail(`${label} must live inside the working directory (${cwd}); got ${pathArg}`)
+  }
+  return { abs, rel, cwd }
+}
+
+export function stateDirFor(info: { abs: string; rel: string; cwd: string }, stateRoot: string, pathKey: 'doc_path' | 'plan_path'): { slug: string; dir: string; root: string } {
+  const root = join(info.cwd, stateRoot)
+  const baseSlug = slugify(info.rel, pathKey === 'doc_path' ? 'doc' : 'plan')
+  let slug = baseSlug
+  // Коллизия: если <root>/<slug>/state.json существует и ссылается на другой путь, дополняем слаг хэшем rel.
+  const candidate = join(root, slug)
+  const candidateState = join(candidate, 'state.json')
+  if (existsSync(candidateState)) {
+    try {
+      const existing = JSON.parse(readFileSync(candidateState, 'utf8'))
+      if (existing[pathKey] && existing[pathKey] !== info.rel) {
+        const hash = createHash('sha1').update(info.rel).digest('hex').slice(0, 6)
+        slug = `${baseSlug}-${hash}`
+      }
+    } catch {
+      // malformed state — treat as fresh using baseSlug
+    }
+  }
+  return { slug, dir: join(root, slug), root }
+}
+
+export function loadState(target: string | { dir: string }): any | null {
+  const dir = typeof target === 'string' ? target : target.dir
+  const p = join(dir, 'state.json')
+  if (!existsSync(p)) return null
+  try {
+    return JSON.parse(readFileSync(p, 'utf8'))
+  } catch (err) {
+    fail(`state.json is malformed at ${p}: ${(err as Error).message}`)
+  }
+}
+
+export function saveState(dirObj: { dir: string }, state: unknown): void {
+  if (!existsSync(dirObj.dir)) mkdirSync(dirObj.dir, { recursive: true })
+  writeFileSync(join(dirObj.dir, 'state.json'), `${JSON.stringify(state, null, 2)}\n`)
+}
+
+export function acquireLock(dirObj: { dir: string }): () => void {
+  const lockPath = join(dirObj.dir, '.lock')
+  if (!existsSync(dirObj.dir)) mkdirSync(dirObj.dir, { recursive: true })
+  if (existsSync(lockPath)) {
+    const pid = Number(readFileSync(lockPath, 'utf8').trim())
+    if (pid && pidIsAlive(pid)) {
+      throw new SidecarError(`state dir locked by pid ${pid}: ${dirObj.dir}`, { exitCode: 2 })
+    }
+    if (pid) unlinkSync(lockPath)
+  }
+  try {
+    writeFileSync(lockPath, String(process.pid), { flag: 'wx' })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    throw new SidecarError(`state dir locked: ${dirObj.dir}`, { exitCode: 2 })
+  }
+  return () => {
+    try { unlinkSync(lockPath) } catch {}
+  }
+}
+
+export function pidIsAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true } catch { return false }
+}
+
+export function ensureGitignore(cwd: string, entry: string): void {
+  const gi = join(cwd, '.gitignore')
+  const bare = entry.replace(/\/+$/, '')
+  if (!existsSync(gi)) {
+    if (!inGitRepo(cwd)) return
+    writeFileSync(gi, `${entry}\n`)
+    return
+  }
+  const contents = readFileSync(gi, 'utf8')
+  const hit = contents
+    .split(/\r?\n/)
+    .some((line) => line.trim() === entry || line.trim() === bare)
+  if (!hit) {
+    const sep = contents.endsWith('\n') || contents.length === 0 ? '' : '\n'
+    writeFileSync(gi, `${contents}${sep}${entry}\n`)
+  }
+}
+
+export function inGitRepo(cwd: string): boolean {
+  const r = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd, encoding: 'utf8' })
+  return r.status === 0 && r.stdout.trim() === 'true'
+}
+
+export function headSha(cwd: string): string | null {
+  const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' })
+  if (r.status !== 0) return null
+  return r.stdout.trim() || null
+}
