@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-03T16:11:02.489Z",
+  "updatedAt": "2026-12-03T16:31:23.000Z",
   "steps": [
     {
       "id": "A1",
@@ -567,6 +567,31 @@
         "agent": {
           "min": 0.5,
           "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D8",
+      "title": "[tool] `sidecar`: fallback-агент «host-subagent», когда ни один бэкенд не поднялся",
+      "ticket": "TBD",
+      "dependsOn": [
+        "D2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1
         },
         "basis": "initial",
         "actualDays": null
