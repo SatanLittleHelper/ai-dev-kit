@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parseAfterMergeArgs } from '../cli/args.mts'
@@ -86,6 +86,27 @@ test('M1 I2: сохранённый jira.testerEmail используется б
   assert.equal(response.code, 0, response.stderr)
   assert.equal(JSON.parse(response.stdout).assignee, TESTER)
   assert.equal(fake.state.issues[0].assignee, 'petrov')
+})
+
+test('M1 I2b: jira.testerEmail только в dev-conventions.local.json — after-merge видит его из merged-конфига', async () => {
+  issue()
+  const box = sandbox(fake)
+  writeFileSync(join(box.cwd, '.claude', 'dev-conventions.local.json'), JSON.stringify({ jira: { testerEmail: TESTER } }))
+  const response = await box.run(['after-merge', '--stack-open', '', '--head-ref', `${KEY}-fix`, '--no-dry-run'])
+
+  assert.equal(response.code, 0, response.stderr)
+  assert.equal(JSON.parse(response.stdout).assignee, TESTER)
+  assert.equal(fake.state.issues[0].assignee, 'petrov')
+})
+
+test('M1 I2c: testerEmail из .local переопределяет сохранённый в проектном файле', async () => {
+  issue()
+  const box = sandbox(fake, { jira: { testerEmail: 'saved@example.com' } })
+  writeFileSync(join(box.cwd, '.claude', 'dev-conventions.local.json'), JSON.stringify({ jira: { testerEmail: TESTER } }))
+  const response = await box.run(['after-merge', '--stack-open', '', '--head-ref', `${KEY}-fix`, '--no-dry-run'])
+
+  assert.equal(response.code, 0, response.stderr)
+  assert.equal(JSON.parse(response.stdout).assignee, TESTER)
 })
 
 test('M1 I3: без email — needs-tester-email, Jira не тронута', async () => {

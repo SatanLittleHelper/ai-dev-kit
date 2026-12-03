@@ -45,21 +45,26 @@ function readOptional(readFile: (path: string) => string, path: string): Record<
   }
 }
 
+// Сырой смерженный dev-conventions (проектный + local, local побеждает) для потребителей, которым нужен весь объект.
+// Нет ни одного файла → null (вызывающий решает, ошибка ли это).
+export function loadMergedConfig(cwd: string, readFile: (path: string) => string): Record<string, unknown> | null {
+  const project = readOptional(readFile, join(cwd, CONFIG_FILE))
+  const local = readOptional(readFile, join(cwd, LOCAL_FILE))
+  if (project === null && local === null) return null
+  return deepMerge(project ?? {}, local ?? {})
+}
+
 export function loadConfig(cwd: string, readFile: (path: string) => string): JiraConfig {
-  const projectPath = join(cwd, CONFIG_FILE)
-  const localPath = join(cwd, LOCAL_FILE)
-  const project = readOptional(readFile, projectPath)
-  const local = readOptional(readFile, localPath)
-  if (project === null && local === null) {
-    throw new CliError(`Не найден ${projectPath}: запустите команду из корня проекта.`, EXIT.FAILURE, 'config')
-  }
-  const json = deepMerge(project ?? {}, local ?? {}) as { ticketPrefix?: unknown; jira?: {
+  const json = loadMergedConfig(cwd, readFile) as { ticketPrefix?: unknown; jira?: {
     baseUrl?: unknown
     defaultIssueType?: unknown
     dryRun?: unknown
     inProgressTransition?: unknown
     inProgressStatus?: unknown
-  } }
+  } } | null
+  if (json === null) {
+    throw new CliError(`Не найден ${join(cwd, CONFIG_FILE)}: запустите команду из корня проекта.`, EXIT.FAILURE, 'config')
+  }
   const baseUrl = text(json?.jira?.baseUrl)
   if (!baseUrl) throw new CliError('Не задан jira.baseUrl в .claude/dev-conventions.json (или .local).', EXIT.FAILURE, 'config')
   let url: URL

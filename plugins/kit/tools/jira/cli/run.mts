@@ -5,7 +5,7 @@ import { parseDraft } from '../src/draft/split.mts'
 import { commentIssue } from '../src/scenarios/comment-issue.mts'
 import { editIssue } from '../src/scenarios/edit-issue.mts'
 import { planAfterMerge, withTesterEmail } from '../src/after-merge.mts'
-import { loadConfig, resolveDryRun, resolveIssueType, resolveProject } from '../src/config.mts'
+import { loadConfig, loadMergedConfig, resolveDryRun, resolveIssueType, resolveProject } from '../src/config.mts'
 import type { JiraConfig } from '../src/config.mts'
 import { CliError, EXIT, technicalCode } from '../src/errors.mts'
 import { launch, openJira, whenClosed, withSession } from '../src/browser.mts'
@@ -120,24 +120,17 @@ async function transition(rest: string[], io: Io): Promise<number> {
 async function afterMerge(rest: string[], io: Io): Promise<number> {
   const args = parseAfterMergeArgs(rest)
   const path = join(io.cwd, '.claude', 'dev-conventions.json')
-  let raw = '{}'
-  try {
-    raw = io.readFile(path)
-  } catch {
-    // Нет файла настроек — проект без Jira, план вернёт skipped.
-  }
-  let json: Parameters<typeof planAfterMerge>[0]
-  try {
-    json = JSON.parse(raw)
-  } catch {
-    throw new CliError(`${path} — невалидный JSON.`, EXIT.FAILURE)
-  }
+  // Значения для плана читаются из смерженных dev-conventions (local побеждает), как у всех потребителей конфига.
+  const json = (loadMergedConfig(io.cwd, io.readFile) ?? {}) as Parameters<typeof planAfterMerge>[0]
   const plan = planAfterMerge(json, args)
   if (plan.result !== 'ready') {
     io.out(JSON.stringify(plan))
     return 0
   }
   if (args.testerEmail) {
+    // Адрес сохраняется в проектный файл (не в local). Сырое текстовое чтение — чтобы withTesterEmail сохранил остальное как есть.
+    let raw = '{}'
+    try { raw = io.readFile(path) } catch { /* нет проектного файла — write-back создаст его */ }
     try { io.writeFile(path, withTesterEmail(raw, args.testerEmail)) }
     catch (error) { throw new CliError(`Не удалось сохранить адрес тестировщика в настройках${technicalCode(error) ? ` (${technicalCode(error)})` : ''}.`, EXIT.FAILURE, 'config.write') }
   }
