@@ -17,7 +17,7 @@ IMPORT_LINE="@${SUBMODULE_PATH}/rules/RULES.md"
 BASE_PLUGINS=(kit quick-actions pr-flow)
 STACK_PLUGINS=()
 # Files that a submodule pinned before the plugin delivery was introduced does not have yet.
-REQUIRED_KIT_FILES=(mods/install-mods.sh mods/install-codex-plugins.sh mods/migrate-legacy-skills.sh rules/hooks/install-kit-sync.sh rules/hooks/kit-sync.js rules/hooks/install-flow-guard.sh rules/hooks/install-pre-push.sh rules/hooks/flow-guard.js dependencies/install.sh defaults/install-dev-conventions.sh)
+REQUIRED_KIT_FILES=(mods/install-mods.sh mods/install-codex-plugins.sh mods/install-opencode.sh mods/merge-opencode-config.js mods/migrate-legacy-skills.sh rules/hooks/install-kit-sync.sh rules/hooks/kit-sync.js rules/hooks/install-flow-guard.sh rules/hooks/install-pre-push.sh rules/hooks/flow-guard.js dependencies/install.sh defaults/install-dev-conventions.sh)
 
 log() { echo "-- $*"; }
 die() { echo "Error: $*" >&2; exit 1; }
@@ -150,6 +150,25 @@ case "$CODEX_ANSWER" in
     ;;
   *)
     log "skipping Codex — rerun the two commands above anytime to add it later"
+    ;;
+esac
+
+# 4b. OpenCode — opt-in, ask the user. OpenCode reads AGENTS.md (flat rules) + a skills
+# source in opencode.jsonc; it has no Claude-plugin/marketplace concept, so the kit skills
+# must be registered explicitly here. Idempotent; safe to rerun via install-opencode.sh.
+OPENCODE_ANSWER="n"
+if [ -r /dev/tty ]; then
+  read -r -p "Add OpenCode support (AGENTS.md + kit skills source + /pr-dashboard and /roadmap commands)? [y/N] " OPENCODE_ANSWER < /dev/tty || OPENCODE_ANSWER="n"
+else
+  log "no TTY to ask about OpenCode support — skipping; run 'bash $SUBMODULE_PATH/mods/install-opencode.sh' later if you want it"
+fi
+case "$OPENCODE_ANSWER" in
+  [Yy]*)
+    log "configuring OpenCode"
+    bash "$SUBMODULE_PATH/mods/install-opencode.sh"
+    ;;
+  *)
+    log "skipping OpenCode — rerun 'bash $SUBMODULE_PATH/mods/install-opencode.sh' anytime (add --buttons for the TUI buttons after testing them in a real TUI)"
     ;;
 esac
 
