@@ -123,11 +123,12 @@ bash "$SUBMODULE_PATH/mods/install-mods.sh" "${ALL_PLUGINS[@]}"
 log "installing Superpowers and Plannotator"
 bash "$SUBMODULE_PATH/dependencies/install.sh"
 
-# 3f. Default Codex backend profiles (`codex` and `local`) in .claude/dev-conventions.json.
+# 3f. Sidecar defaults (block `sidecar`: profiles `codex` and `local`) in .claude/dev-conventions.json.
 # Adds only keys that are missing and never overwrites the project's own values. No secrets are
 # written: the local profile only names the env var LOCAL_LLM_API_KEY, which each developer
-# exports in their own shell.
-log "adding default Codex profiles to .claude/dev-conventions.json"
+# exports in their own shell. The installer also keeps .claude/dev-conventions.local.json (personal
+# overrides) out of git via the project's .gitignore.
+log "adding sidecar defaults to .claude/dev-conventions.json"
 bash "$SUBMODULE_PATH/defaults/install-dev-conventions.sh"
 
 # 4. Codex — opt-in, ask the user. Reads from /dev/tty, not stdin: this script is normally run as
