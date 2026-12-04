@@ -40,6 +40,38 @@ function call(cwd: string, fake: string | null, args: string[], extraEnv: Record
   return spawnSync(process.execPath, [cli, ...args], { cwd, env, encoding: 'utf8' })
 }
 
+// git-репо с docs/x.md + `.claude/dev-conventions.json` (проектный sidecar-конфиг).
+function repoWithConfig(t: { after: (fn: () => void) => void }, config: unknown): { cwd: string; doc: string; fake: string } {
+  const { cwd, doc, fake } = repoWithDoc(t)
+  mkdirSync(join(cwd, '.claude'), { recursive: true })
+  writeFileSync(join(cwd, '.claude', 'dev-conventions.json'), JSON.stringify(config))
+  return { cwd, doc, fake }
+}
+
+// Global Constraint плана/спеки: `--agent` — только метка хоста (usage); backend выбирается
+// `--profile`/`--backend`/конфиггом. Мост `resolveFlags` в review/loop.mts нарушал это, утекая
+// `--agent=<host>` в выбор backend-агента. Принудительно глушим claude-бинарь (SIDECAR_BIN_CLAUDE=''),
+// чтобы красный путь падал на выборе backend-а, а не на реальном хостовом claude.
+test('--agent=claude (метка хоста) не переопределяет backend из sidecar.profile=codex', (t) => {
+  const { cwd, doc, fake } = repoWithConfig(t, { sidecar: { profile: 'codex' } })
+  const run = call(cwd, fake, ['next', doc, '--agent=claude'], { SIDECAR_BIN_CLAUDE: '' })
+  assert.equal(run.status, 0, run.stderr)
+  const out = JSON.parse(run.stdout)
+  assert.equal(out.agent, 'codex', 'backend из конфига, а не из --agent')
+  assert.equal(out.verdict, 'NO_MAJOR_ISSUES')
+})
+
+test('--agent=claude не включает codex-only provider-guard на local-профиле (agent=codex+provider)', (t) => {
+  const { cwd, doc, fake } = repoWithConfig(t, {
+    sidecar: { profile: 'local', profiles: { local: { agent: 'codex', model: 'gpt-test', provider: { baseUrl: 'http://x.test/v1' } } } },
+  })
+  const run = call(cwd, fake, ['next', doc, '--agent=claude'], { SIDECAR_BIN_CLAUDE: '' })
+  // Мост вёл бы backend=claude → merged.provider → fail «поле provider поддержано только backend=codex».
+  assert.equal(run.status, 0, run.stderr)
+  const out = JSON.parse(run.stdout)
+  assert.equal(out.agent, 'codex')
+})
+
 test('next без sidecar-конфига → needs_choice, state-директория не создана', (t) => {
   const { cwd, doc } = repoWithDoc(t)
   const run = call(cwd, null, ['next', doc])

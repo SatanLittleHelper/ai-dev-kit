@@ -12,13 +12,15 @@ import {
   fail,
   loadState,
   parseArgs,
+  requireIntFlag,
   resolveTarget,
+  resolveTimeoutMs,
   saveState,
   stateDirFor,
 } from '../common.mts'
 import type { BackendId, Backend } from '../adapters/index.mts'
 import { getBackend } from '../adapters/index.mts'
-import { resolveProfile, saveChoice, type Resolution } from '../profiles.mts'
+import { resolveOrAsk, saveChoiceFlag, type Resolution } from '../profiles.mts'
 import { runBackend } from '../runner.mts'
 import { activeReview } from './background.mts'
 import { buildFollowupPrompt, buildInitialPrompt } from './prompts.mts'
@@ -128,14 +130,6 @@ function initState({ docInfo, slug, max, effort, model, focus, type, profile, ag
   }
 }
 
-// `--agent` (наследие doc-review) — тег backend-а в usage-логе; если явно не выбран
-// профиль/бэкенд, трактуем его как выбор адаптера, чтобы `--agent=codex` не падал needs_choice.
-function resolveFlags(flags: Record<string, string | boolean>): Record<string, string | boolean> {
-  if (typeof flags.profile === 'string' || typeof flags.backend === 'string') return flags
-  if (typeof flags.agent === 'string') return { ...flags, backend: flags.agent }
-  return flags
-}
-
 function isTransient(backend: Backend, err: any): boolean {
   let text = String(err?.stderrTail ?? '')
   try {
@@ -181,16 +175,11 @@ export async function cmdNext(args: string[]): Promise<void> {
   const preState = loadState(stateDir)
   let resolution: Extract<Resolution, { needsChoice: false }> | null = null
   if (!preState) {
-    const resolved = resolveProfile({ cwd: docInfo.cwd, role: 'review', flags: resolveFlags(flags) })
-    if (resolved.needsChoice) {
-      process.stdout.write(JSON.stringify({ needs_choice: true, candidates: resolved.candidates, ...(resolved.hint ? { hint: resolved.hint } : {}) }) + '\n')
-      return
-    }
-    resolution = resolved
-    if (flags.save !== undefined) {
-      if (flags.save !== 'project' && flags.save !== 'local') fail(`--save must be project|local; got ${flags.save}`)
-      saved_path = saveChoice({ cwd: docInfo.cwd, scope: flags.save, role: 'review', name: resolution.profile.profile })
-    }
+    // `--agent` (наследие doc-review) — только метка хоста для usage-лога (см. cli.mts →
+    // background.mts); backend выбирается `--profile`/`--backend`/конфиггом, никогда из `--agent`.
+    resolution = resolveOrAsk({ cwd: docInfo.cwd, role: 'review', flags })
+    if (!resolution) return
+    saved_path = saveChoiceFlag({ cwd: docInfo.cwd, role: 'review', flags, name: resolution.profile.profile })
   }
 
   if (!existsSync(stateDir.dir)) mkdirSync(stateDir.dir, { recursive: true })
@@ -199,25 +188,11 @@ export async function cmdNext(args: string[]): Promise<void> {
   try {
     let state = loadState(stateDir)
 
-    const requestedMax = flags.max !== undefined ? Number(flags.max) : null
-    if (requestedMax !== null && (!Number.isFinite(requestedMax) || requestedMax < 1)) {
-      fail(`--max must be a positive integer; got ${flags.max}`)
-    }
-    if (requestedMax !== null && requestedMax > HARD_MAX) {
-      fail(`--max exceeds hard cap of ${HARD_MAX}`)
-    }
+    const requestedMax = requireIntFlag(flags.max, '--max', HARD_MAX)
 
     // Профиль зафиксирован на первом `next` и лежит в state; возобновления его переиспользуют.
     const profileTimeoutMin = state ? (state.timeout_min ?? null) : resolution!.profile.timeoutMin
-    const requestedTimeout = flags.timeout !== undefined ? Number(flags.timeout)
-      : profileTimeoutMin != null ? Number(profileTimeoutMin) : null
-    if (requestedTimeout !== null && (!Number.isFinite(requestedTimeout) || requestedTimeout < 1)) {
-      fail(`timeout must be a positive integer (minutes); got ${flags.timeout ?? profileTimeoutMin}`)
-    }
-    if (requestedTimeout !== null && requestedTimeout > HARD_TIMEOUT_MIN) {
-      fail(`timeout exceeds hard cap of ${HARD_TIMEOUT_MIN} minutes`)
-    }
-    const timeoutMs = (requestedTimeout ?? DEFAULT_TIMEOUT_MIN) * 60 * 1000
+    const timeoutMs = resolveTimeoutMs({ flags, profileTimeoutMin, defaultMin: DEFAULT_TIMEOUT_MIN, hardMin: HARD_TIMEOUT_MIN })
 
     const explicitType = typeof flags.type === 'string' ? flags.type : null
 

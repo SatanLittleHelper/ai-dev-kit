@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -46,6 +46,43 @@ echo '{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens"
   assert.equal(usage.iterations[0].agent, 'codex')
   assert.equal(usage.usage[0].uncachedInput, 30)
   assert.equal(usage.usage[0].calls, 1)
+})
+
+test('--agent — только метка хоста в usage-логе; backend из конфига, не из --agent (background)', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'sidecar-review-host-label-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  writeFileSync(join(cwd, 'plan.md'), '# Test')
+  // Проектный конфиг: backend=codex (настроенный). --agent=myhost — метка хоста (flow submit).
+  mkdirSync(join(cwd, '.claude'), { recursive: true })
+  writeFileSync(join(cwd, '.claude', 'dev-conventions.json'), JSON.stringify({ sidecar: { profile: 'codex' } }))
+  writeFileSync(join(cwd, 'codex'), `#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "--output-last-message" ]; then
+    shift
+    echo "VERDICT: NO_MAJOR_ISSUES" > "$1"
+    break
+  fi
+  shift
+done
+echo '{"type":"thread.started","thread_id":"12345678-1234-1234-1234-123456789abc"}'
+echo '{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":70,"output_tokens":20}}'
+`, { mode: 0o755 })
+  const call = (...args: string[]) => {
+    const run = spawnSync(process.execPath, [cli, ...args], {
+      cwd, env: { ...process.env, PATH: `${cwd}:${process.env.PATH}` }, encoding: 'utf8',
+    })
+    assert.equal(run.status, 0, run.stderr)
+    return JSON.parse(run.stdout)
+  }
+  // Запускаем БЕЗ --profile: backend обязан прийти из конфига (codex). --agent=myhost (не валидный
+  // backend id) уходит только в usage как метка хоста. Мост resolveFlags вёл бы worker-`next` на
+  // backend=myhost → «unknown agent» → падение воркера (RED).
+  const started = call('next', 'plan.md', '--background', '--agent=myhost')
+  const outcome = call('wait', 'plan.md')
+  assert.equal(outcome.verdict, 'NO_MAJOR_ISSUES')
+  assert.equal(outcome.agent, 'codex', 'backend = настроенный codex, не метка хоста')
+  const usage = call('usage', 'plan.md')
+  assert.equal(usage.iterations[0].agent, 'myhost', 'usage-лог хранит метку хоста из --agent')
 })
 
 test('session report counts each cumulative sample once within the selected interval', (t) => {
