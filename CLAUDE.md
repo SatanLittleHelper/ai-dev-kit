@@ -38,7 +38,7 @@ bash .claude/ai-dev-kit/rules/build-agents-md.sh
 
 Check the plugin layout and marketplaces, and run every test of the kit's scripts:
 ```bash
-node --test 'tests/*.test.mjs' 'mods/*.test.mjs' 'rules/hooks/*.test.mjs'
+node --test 'tests/*.test.mjs' 'mods/*.test.mjs' 'rules/hooks/*.test.mjs' 'defaults/*.test.cjs'
 claude plugin validate . && claude plugin validate plugins/kit
 ```
 
