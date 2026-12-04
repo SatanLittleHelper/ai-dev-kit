@@ -13,12 +13,14 @@ import {
   headSha,
   loadState,
   parseArgs,
+  requireIntFlag,
   resolveTarget,
+  resolveTimeoutMs,
   saveState,
   stateDirFor,
 } from '../common.mts'
 import type { BackendId } from '../adapters/index.mts'
-import { resolveProfile, saveChoice, type Resolution } from '../profiles.mts'
+import { resolveOrAsk, saveChoiceFlag } from '../profiles.mts'
 import { runBackend } from '../runner.mts'
 import { buildInitialPrompt, buildResumePrompt, parseCompletion, type Completion } from './prompts.mts'
 
@@ -187,18 +189,6 @@ function readResultFile({ flags, kind, cwd }: { flags: Record<string, string | b
   return `[truncated: kept the last ${MAX_RESULT_CHARS} characters]\n${text.slice(-MAX_RESULT_CHARS)}`;
 }
 
-function resolveTimeoutMs(flags: Record<string, string | boolean>, profileTimeoutMin: number | null = null): number {
-  const requestedTimeout = flags.timeout !== undefined ? Number(flags.timeout)
-    : profileTimeoutMin != null ? Number(profileTimeoutMin) : null;
-  if (requestedTimeout !== null && (!Number.isFinite(requestedTimeout) || requestedTimeout < 1)) {
-    fail(`timeout must be a positive integer (minutes); got ${flags.timeout ?? profileTimeoutMin}`);
-  }
-  if (requestedTimeout !== null && requestedTimeout > HARD_TIMEOUT_MIN) {
-    fail(`timeout exceeds hard cap of ${HARD_TIMEOUT_MIN} minutes`);
-  }
-  return (requestedTimeout ?? DEFAULT_TIMEOUT_MIN) * 60 * 1000;
-}
-
 // ---------- commands ----------
 export async function cmdStatus(args: string[]): Promise<void> {
   const { positional } = parseArgs(args)
@@ -226,17 +216,9 @@ export async function cmdStart(args: string[]): Promise<void> {
     fail(`plan already has a run in progress or finished (status=${preState.status}); use 'resume', 'status', or 'reset'`);
   }
 
-  const resolved = resolveProfile({ cwd: planInfo.cwd, role: 'implement', flags });
-  if (resolved.needsChoice) {
-    process.stdout.write(JSON.stringify({ needs_choice: true, candidates: resolved.candidates, ...(resolved.hint ? { hint: resolved.hint } : {}) }) + '\n');
-    return;
-  }
-  const resolution: Extract<Resolution, { needsChoice: false }> = resolved;
-  let saved_path: string | undefined
-  if (flags.save !== undefined) {
-    if (flags.save !== 'project' && flags.save !== 'local') fail(`--save must be project|local; got ${flags.save}`)
-    saved_path = saveChoice({ cwd: planInfo.cwd, scope: flags.save, role: 'implement', name: resolution.profile.profile })
-  }
+  const resolution = resolveOrAsk({ cwd: planInfo.cwd, role: 'implement', flags });
+  if (!resolution) return;
+  const saved_path = saveChoiceFlag({ cwd: planInfo.cwd, role: 'implement', flags, name: resolution.profile.profile });
 
   if (!existsSync(stateDir.dir)) mkdirSync(stateDir.dir, { recursive: true });
 
@@ -247,15 +229,9 @@ export async function cmdStart(args: string[]): Promise<void> {
       fail(`plan already has a run in progress or finished (status=${state.status}); use 'resume', 'status', or 'reset'`);
     }
 
-    const requestedMax = flags["max-checkpoints"] !== undefined ? Number(flags["max-checkpoints"]) : null;
-    if (requestedMax !== null && (!Number.isFinite(requestedMax) || requestedMax < 1)) {
-      fail(`--max-checkpoints must be a positive integer; got ${flags["max-checkpoints"]}`);
-    }
-    if (requestedMax !== null && requestedMax > HARD_MAX_CHECKPOINTS) {
-      fail(`--max-checkpoints exceeds hard cap of ${HARD_MAX_CHECKPOINTS}`);
-    }
+    const requestedMax = requireIntFlag(flags["max-checkpoints"], '--max-checkpoints', HARD_MAX_CHECKPOINTS);
 
-    const timeoutMs = resolveTimeoutMs(flags, resolution.profile.timeoutMin);
+    const timeoutMs = resolveTimeoutMs({ flags, profileTimeoutMin: resolution.profile.timeoutMin, defaultMin: DEFAULT_TIMEOUT_MIN, hardMin: HARD_TIMEOUT_MIN });
     const baseSha = headSha(planInfo.cwd);
 
     state = initState({
@@ -307,7 +283,7 @@ export async function cmdResume(args: string[]): Promise<void> {
       : "timeout";
     const resultText = readResultFile({ flags, kind, cwd: planInfo.cwd });
 
-    const timeoutMs = resolveTimeoutMs(flags, state.timeout_min ?? null);
+    const timeoutMs = resolveTimeoutMs({ flags, profileTimeoutMin: state.timeout_min ?? null, defaultMin: DEFAULT_TIMEOUT_MIN, hardMin: HARD_TIMEOUT_MIN });
     const prompt = buildResumePrompt({ planRel: planInfo.rel, kind, resultText });
     state.status = "active";
     const out = await runOneCheckpoint({ stateDir, state, prompt, timeoutMs });

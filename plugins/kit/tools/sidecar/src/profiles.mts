@@ -100,3 +100,27 @@ export function saveChoice({ cwd, scope, role, name }: { cwd: string; scope: 'pr
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`)
   return file
 }
+
+// Общий контракт review/implement-петель: неразрешённый профиль — не ошибка, а needs_choice в
+// stdout (exit 0, state к этому моменту не создан); хост отвечает `--profile=… --save=…`.
+// Возвращает разрешённый профиль либо null, когда напечатан needs_choice.
+export function resolveOrAsk({ cwd, role, flags }: {
+  cwd: string; role: Role; flags: Record<string, string | boolean>
+}): Extract<Resolution, { needsChoice: false }> | null {
+  const resolved = resolveProfile({ cwd, role, flags })
+  if (resolved.needsChoice) {
+    process.stdout.write(JSON.stringify({ needs_choice: true, candidates: resolved.candidates, ...(resolved.hint ? { hint: resolved.hint } : {}) }) + '\n')
+    return null
+  }
+  return resolved
+}
+
+// `--save=<scope>` — валидация значения и запись выбора (только на свежем запуске); undefined,
+// когда флаг не передан.
+export function saveChoiceFlag({ cwd, role, flags, name }: {
+  cwd: string; role: Role; flags: Record<string, string | boolean>; name: string
+}): string | undefined {
+  if (flags.save === undefined) return undefined
+  if (flags.save !== 'project' && flags.save !== 'local') fail(`--save must be project|local; got ${flags.save}`)
+  return saveChoice({ cwd, scope: flags.save, role, name })
+}

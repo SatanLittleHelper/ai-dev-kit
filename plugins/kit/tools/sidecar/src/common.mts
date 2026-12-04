@@ -37,6 +37,33 @@ export function errorEnvelope(err: unknown): { body: string; stderr: string[]; e
   return { body, stderr, exitCode: e.exitCode ?? 1 }
 }
 
+// Целочисленный лимит-флаг (`--max`, `--max-checkpoints`): positive integer и hard cap.
+// Формат сообщений общий для обеих петель, cap передаёт вызывающий (значения у петель разные).
+export function requireIntFlag(raw: string | boolean | undefined, flag: string, cap: number): number | null {
+  if (raw === undefined) return null
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n < 1) fail(`${flag} must be a positive integer; got ${raw}`)
+  if (n > cap) fail(`${flag} exceeds hard cap of ${cap}`)
+  return n
+}
+
+// `--timeout=<минут>` с приоритетом значения из профиля; default/cap у каждой петли свои
+// (review 20/60, implement 45/120). Тексты ошибок — дословный контракт SKILL.
+export function resolveTimeoutMs({ flags, profileTimeoutMin, defaultMin, hardMin }: {
+  flags: Record<string, string | boolean>
+  profileTimeoutMin: number | null
+  defaultMin: number
+  hardMin: number
+}): number {
+  const requested = flags.timeout !== undefined ? Number(flags.timeout)
+    : profileTimeoutMin != null ? Number(profileTimeoutMin) : null
+  if (requested !== null && (!Number.isFinite(requested) || requested < 1)) {
+    fail(`timeout must be a positive integer (minutes); got ${flags.timeout ?? profileTimeoutMin}`)
+  }
+  if (requested !== null && requested > hardMin) fail(`timeout exceeds hard cap of ${hardMin} minutes`)
+  return (requested ?? defaultMin) * 60 * 1000
+}
+
 export function parseArgs(args: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
   const positional: string[] = []
   const flags: Record<string, string | boolean> = {}
