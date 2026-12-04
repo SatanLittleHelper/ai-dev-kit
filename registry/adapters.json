@@ -1,0 +1,5 @@
+[
+  { "id": "claude", "name": "Claude Code", "status": "planned" },
+  { "id": "codex", "name": "Codex", "status": "planned" },
+  { "id": "opencode", "name": "OpenCode", "status": "planned" }
+]
