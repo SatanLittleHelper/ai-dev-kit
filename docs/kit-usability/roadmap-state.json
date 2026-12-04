@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-04T09:20:51.317Z",
+  "updatedAt": "2026-12-04T13:00:49.287Z",
   "steps": [
     {
       "id": "A1",
@@ -39,15 +39,15 @@
           "max": 2
         },
         "agent": {
-          "min": 0.5,
-          "max": 1.5
+          "min": 0.3,
+          "max": 0.6
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.2
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/registry-validate/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/registry-validate/2026-12-03-registry-validate-design.md",
       "testPlanPath": null,
       "planPath": null
     },
