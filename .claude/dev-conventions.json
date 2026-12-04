@@ -1,18 +1,9 @@
 {
   "sidecar": {
-    "profile": "codex",
+    "profile": "opencode",
     "profiles": {
-      "codex": { "agent": "codex", "model": "gpt-6.2-sol", "effort": "medium" },
-      "local": {
-        "agent": "codex",
-        "model": "YOUR-MODEL",
-        "provider": {
-          "name": "Local",
-          "baseUrl": "https://YOUR-HOST/v1",
-          "envKey": "LOCAL_LLM_API_KEY",
-          "wireApi": "responses"
-        }
-      }
+      "opencode": { "agent": "opencode", "model": "local-chat/qwen3.8-flash-next-chat" },
+      "codex": { "agent": "codex", "model": "gpt-6.2-sol", "effort": "medium" }
     }
   }
 }

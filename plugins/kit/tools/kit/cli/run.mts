@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { parseArgs } from './args.mts'
 import { renderJson, renderText } from '../src/render.mts'
+import { loadAdapterCatalog } from '../src/adapter-catalog.mts'
 import { validate } from '../src/validate.mts'
 
 export type DispatchResult = { code: 0 | 1 | 2; stdout: string; stderr: string }
@@ -8,6 +9,16 @@ export type DispatchResult = { code: 0 | 1 | 2; stdout: string; stderr: string }
 export function dispatch(argv: string[], cwd: string): DispatchResult {
   const parsed = parseArgs(argv)
   if (!parsed.ok) return { code: 2, stdout: '', stderr: `${parsed.message}\n` }
-  const report = validate(resolve(cwd, parsed.repoRoot ?? '.'))
+  const root = resolve(cwd, parsed.repoRoot ?? '.')
+  if (parsed.command === 'adapters') {
+    const catalog = loadAdapterCatalog(root)
+    if (!catalog.ok) return { code: 2, stdout: '', stderr: `${catalog.message}\n` }
+    const lines = catalog.adapters.map(({ id, name, status }) => [id, name, status].join('\t'))
+    const stdout = parsed.text
+      ? lines.map(line => line + '\n').join('')
+      : JSON.stringify(catalog.adapters, null, 2) + '\n'
+    return { code: 0, stdout, stderr: '' }
+  }
+  const report = validate(root)
   return { code: report.code, stdout: parsed.text ? renderText(report) : renderJson(report), stderr: '' }
 }

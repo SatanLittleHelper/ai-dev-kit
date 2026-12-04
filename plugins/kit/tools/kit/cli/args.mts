@@ -1,12 +1,26 @@
-export type ParsedArgs = { ok: true; text: boolean; repoRoot?: string } | { ok: false; message: string }
+export type Command = 'registry-validate' | 'adapters'
+export type ParsedArgs =
+  | { ok: true; command: Command; text: boolean; repoRoot?: string }
+  | { ok: false; message: string }
 
-const USAGE = 'usage: kit registry validate [--text] [--repo-root <path>]'
+const USAGE = 'usage: kit registry validate [--text] [--repo-root <path>] | kit adapters [--text] [--repo-root <path>]'
 
 export function parseArgs(argv: string[]): ParsedArgs {
-  if (argv[0] !== 'registry' || argv[1] !== 'validate') return { ok: false, message: USAGE }
+  let command: Command
+  let from: number
+  if (argv[0] === 'registry' && argv[1] === 'validate') {
+    command = 'registry-validate'
+    from = 2
+  } else if (argv[0] === 'adapters') {
+    command = 'adapters'
+    from = 1
+  } else {
+    return { ok: false, message: USAGE }
+  }
+
   let text = false
   let repoRoot: string | undefined
-  for (let i = 2; i < argv.length; i++) {
+  for (let i = from; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--text') text = true
     else if (a === '--repo-root') {
@@ -15,5 +29,5 @@ export function parseArgs(argv: string[]): ParsedArgs {
       repoRoot = v
     } else return { ok: false, message: `неизвестный флаг ${a}; ${USAGE}` }
   }
-  return { ok: true, text, repoRoot }
+  return { ok: true, command, text, repoRoot }
 }
