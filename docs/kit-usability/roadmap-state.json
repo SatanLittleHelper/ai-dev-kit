@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-04T08:22:13.327Z",
+  "updatedAt": "2026-12-04T09:20:51.317Z",
   "steps": [
     {
       "id": "A1",
@@ -446,13 +446,13 @@
           "max": 3
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.2
       },
       "stepFolder": "docs/kit-usability/steps/sidecar-backend-config/",
-      "status": "implemented",
+      "status": "closed",
       "specPath": "docs/kit-usability/steps/sidecar-backend-config/2026-12-03-sidecar-backend-config-design.md",
       "testPlanPath": null,
-      "planPath": "docs/kit-usability/steps/sidecar-backend-config/2026-12-03-sidecar-backend-config-plan.md"
+      "planPath": null
     },
     {
       "id": "D3",
