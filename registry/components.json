@@ -165,6 +165,11 @@
       "source": "./plugins/kit/tools/roadmap"
     },
     {
+      "id": "tool:kit",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/kit"
+    },
+    {
       "id": "rule:RULES",
       "kind": "rule",
       "source": "./rules/RULES.md"
