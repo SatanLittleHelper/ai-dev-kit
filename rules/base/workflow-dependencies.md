@@ -15,8 +15,8 @@ Run from the consuming project's root:
 |---|---|
 | Superpowers, Plannotator plugin/skills or CLI | `bash .claude/ai-dev-kit/dependencies/install.sh` |
 | `pr-flow`, `quick-actions`, or another kit mod | `bash .claude/ai-dev-kit/mods/install-mods.sh <mod-name>` — use the actual name from the kit's marketplace |
-| Codex CLI (`codex`) — needed by `doc-review` and `codex-implement` | `npm install -g @openai/codex`, then `codex login`; for the `local` profile also replace its `YOUR-…` placeholders in `.claude/dev-conventions.json` and export `LOCAL_LLM_API_KEY` in your shell (never in a project file) |
-| `doc-review` or another kit-owned skill (`codex-implement`, …) — also a missing default profile in `.claude/dev-conventions.json` | skill: below; profile: `bash .claude/ai-dev-kit/defaults/install-dev-conventions.sh` |
+| The CLI of the configured sidecar agent (`codex` \| `claude` \| `opencode`) — used by `doc-review` and `sidecar-implement` | only the selected agent must be installed: `codex` — `npm install -g @openai/codex` + `codex login`; `claude` — Claude Code + login; `opencode` — OpenCode + `opencode auth login`. For the `local` profile also replace its `YOUR-…` placeholders in `.claude/dev-conventions.json` (or `.local`) and export `LOCAL_LLM_API_KEY` |
+| `doc-review` or another kit-owned skill (`sidecar-implement`, …) — also missing sidecar defaults in `.claude/dev-conventions.json` | skill: below; defaults: `bash .claude/ai-dev-kit/defaults/install-dev-conventions.sh` |
 | A kit-owned skill (skills are named `kit:<skill>`) | `bash .claude/ai-dev-kit/mods/install-mods.sh kit` |
 | Angular best practices (`angular-best-practices:angular-best-practices`) | `bash .claude/ai-dev-kit/mods/install-mods.sh angular-best-practices` |
 | NestJS best practices (`nestjs-best-practices:nestjs-best-practices`) | `bash .claude/ai-dev-kit/mods/install-mods.sh nestjs-best-practices` |

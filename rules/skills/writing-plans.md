@@ -18,7 +18,7 @@ Include: goal, architecture, file map, implementation tasks, constraints, and on
 
 The final pass runs build, type-check, lint, and tests exactly once at the end. It is separate from TDD's scoped red/green runs. Do not include `git add`, `git commit`, or PR creation steps.
 
-The plan's `## Global Constraints` section lists `rules/base/minimal-change.md`, so the constraint reaches every implementer, including `codex-implement` and `executing-plans`.
+The plan's `## Global Constraints` section lists `rules/base/minimal-change.md`, so the constraint reaches every implementer, including `sidecar-implement` and `executing-plans`.
 
 Inside a task the target path comes from `flow next`. Outside a task store plans at `docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md` after approval (`rules/skills/document-approval.md`) and delete them after implementation unless the user asks to keep them. Follow `rules/base/artifacts-and-tmp.md` for other artifacts.
 
@@ -37,7 +37,7 @@ Everything else (plan title, goal, architecture, task and step descriptions, pro
 
 ## Review loop (before the user sees it)
 
-Inside a task `flow submit` runs the Codex review (`kit:doc-review`, `--type=plan`, 3 iterations, profile from `.claude/dev-conventions.json`) and `flow validate` checks the format (`### Task N:` headings, checkboxes, Test IDs, no commit or PR steps). Outside a task self-check first (every task heading is `### Task N: <название>`; every test ID of the approved test plan appears in exactly one task; no tests outside the test plan; test-first steps carry code and the expected failure reason; no `git add` / `git commit` / PR steps), then run `/doc-review <draft> --type=plan --max=3 --profile=<P> --focus="<inputs>"` with the approved design spec, the approved test plan, the stack rules and the request to flag any task not required by the spec or test plan. At the limit with open major findings add a «Не сошлись» block at the top. If `doc-review` or the `codex` CLI is unavailable, follow `rules/base/workflow-dependencies.md`. Approval: `rules/skills/document-approval.md`.
+Inside a task `flow submit` runs the sidecar review (`kit:doc-review`, `--type=plan`, 3 iterations, agent resolved from the `sidecar` block of dev-conventions) and `flow validate` checks the format (`### Task N:` headings, checkboxes, Test IDs, no commit or PR steps). Outside a task self-check first (every task heading is `### Task N: <название>`; every test ID of the approved test plan appears in exactly one task; no tests outside the test plan; test-first steps carry code and the expected failure reason; no `git add` / `git commit` / PR steps), then run `/doc-review <draft> --type=plan --max=3 --focus="<inputs>"` with the approved design spec, the approved test plan, the stack rules and the request to flag any task not required by the spec or test plan. At the limit with open major findings add a «Не сошлись» block at the top. If `doc-review` or the selected sidecar CLI is unavailable, follow `rules/base/workflow-dependencies.md`. Approval: `rules/skills/document-approval.md`.
 
 ## Test part of every task
 

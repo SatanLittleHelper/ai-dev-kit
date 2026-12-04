@@ -1,4 +1,3 @@
-import { readSessionUsage } from '../../../skills/doc-review/scripts/background.mjs'
 import { loadTask } from '../src/task-access.mts'
 import { guard, GUARD_EVENTS } from '../src/guard.mts'
 import type { GuardEvent } from '../src/guard.mts'
@@ -64,16 +63,16 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
     case 'usage': {
       const loaded = loadTask({ root, id: args.task })
       if (!('state' in loaded)) return loaded.response
-      const usage = (io.runners ?? defaultRunners).review.usage
+      const runner = (io.runners ?? defaultRunners).review
       const entries = Object.entries(loaded.state.reviews ?? {}).map(([stage, review]) => {
         try {
-          return [stage, usage?.({ draft: review.draft, cwd: root }) ?? null]
+          return [stage, runner.usage?.({ draft: review.draft, cwd: root }) ?? null]
         } catch {
           return [stage, null]
         }
       })
       try {
-        const main = args.sessionLog ? readSessionUsage({ path: args.sessionLog, since: args.since, until: args.until }) : null
+        const main = args.sessionLog ? runner.sessionUsage?.({ cwd: root, sessionLog: args.sessionLog, since: args.since, until: args.until })?.main ?? null : null
         return { result: 'ok', task: loaded.state.id, usage: Object.fromEntries(entries), main }
       } catch (error) {
         return blocked((error as Error).message)

@@ -130,7 +130,7 @@ test('стадия implement: запрос выбора метода', () => {
   const response = expectNeedsInput(nextPackage({ root, now: NOW }))
 
   assert.match(response.question, /flow next --method/)
-  assert.deepEqual(response.options, ['inline', 'subagent-driven-development', 'codex-implement'])
+  assert.deepEqual(response.options, ['inline', 'subagent-driven-development', 'sidecar-implement'])
 })
 
 test('без правил кита: отказ с причиной, а не исключение', () => {

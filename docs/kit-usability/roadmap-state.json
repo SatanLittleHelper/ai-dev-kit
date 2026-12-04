@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-03T15:40:54.270Z",
+  "updatedAt": "2026-12-04T09:20:51.317Z",
   "steps": [
     {
       "id": "A1",
@@ -433,36 +433,32 @@
     },
     {
       "id": "D2",
-      "title": "[skill] `codex-implement`: хенд-off и backend-профили → CLI",
+      "title": "[tool] `sidecar`: петли review/implement в общем туле, настраиваемый backend-агент (claude/codex/opencode), локальные dev-conventions",
       "ticket": "TBD",
-      "dependsOn": [
-        "D1"
-      ],
+      "dependsOn": [],
       "estimate": {
         "manual": {
-          "min": 1,
-          "max": 2.5
+          "min": 3,
+          "max": 5
         },
         "agent": {
-          "min": 0.5,
-          "max": 1.5
+          "min": 1.5,
+          "max": 3
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.2
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/sidecar-backend-config/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/sidecar-backend-config/2026-12-03-sidecar-backend-config-design.md",
       "testPlanPath": null,
       "planPath": null
     },
     {
       "id": "D3",
-      "title": "[skill] `doc-review`: цикл итераций и разбор verdict → CLI",
+      "title": "[skill] `doc-review`: цикл итераций и разбор verdict → CLI — выполняется в том же чекпоинте, см. D2",
       "ticket": "TBD",
-      "dependsOn": [
-        "D1"
-      ],
+      "dependsOn": [],
       "estimate": {
         "manual": {
           "min": 1.5,
@@ -473,13 +469,14 @@
           "max": 2
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.2
       },
       "stepFolder": null,
-      "status": "not-started",
+      "status": "closed",
       "specPath": null,
       "testPlanPath": null,
-      "planPath": null
+      "planPath": null,
+      "note": "закрыт тем же чекпоинтом, что D2"
     },
     {
       "id": "D4",
@@ -571,6 +568,31 @@
         "agent": {
           "min": 0.5,
           "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D8",
+      "title": "[tool] `sidecar`: fallback-агент «host-subagent», когда ни один бэкенд не поднялся",
+      "ticket": "TBD",
+      "dependsOn": [
+        "D2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1
         },
         "basis": "initial",
         "actualDays": null

@@ -1,9 +1,10 @@
 {
-  "codex": {
+  "sidecar": {
     "profile": "codex",
     "profiles": {
-      "codex": { "model": "gpt-6.2-sol", "effort": "medium" },
+      "codex": { "agent": "codex", "model": "gpt-6.2-sol", "effort": "medium" },
       "local": {
+        "agent": "codex",
         "model": "YOUR-MODEL",
         "provider": {
           "name": "Local",

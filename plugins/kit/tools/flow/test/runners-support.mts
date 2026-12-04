@@ -5,6 +5,7 @@ export interface StubOptions {
   startError?: Error
   result?: object | string
   review?: ReviewOutcome[] | Error
+  sessionUsage?: { main?: unknown } | null
 }
 
 export function stubRunners(options: StubOptions = {}): { runners: Runners; calls: { plannotator: StartOptions[]; review: ReviewOptions[]; codeReview: { resultFile: string; cwd: string }[] } } {
@@ -33,6 +34,7 @@ export function stubRunners(options: StubOptions = {}): { runners: Runners; call
       },
       reset() {},
       finish() {},
+      sessionUsage() { return options.sessionUsage ?? null },
     },
   }
 

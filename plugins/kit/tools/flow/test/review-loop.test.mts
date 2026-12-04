@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { reviewProfile } from '../src/review.mts'
+import { fileURLToPath } from 'node:url'
 import { ReviewUnavailable } from '../src/runners.mts'
 import type { ReviewOutcome, Runners } from '../src/runners.mts'
 import { waitForDecision } from '../src/wait.mts'
@@ -32,16 +32,13 @@ const outcome = (over: Partial<ReviewOutcome>): ReviewOutcome => ({ iter: 1, max
 const submit = (root: string, runners: ReturnType<typeof stubRunners>['runners']) => submitDraft({ root, cwd: root, id: 'A2', runners, now: NOW }) as { result: string; iter?: number; reportPath?: string; verdict?: string; instruction?: string; review?: { iter: number } }
 
 test('U20: submit тест-плана сначала запускает ревью', () => {
-  const { root, path } = atTestPlan(dir => {
-    mkdirSync(join(dir, '.claude'), { recursive: true })
-    writeFileSync(join(dir, '.claude', 'dev-conventions.json'), JSON.stringify({ codex: { profile: 'codex' } }))
-  })
+  const { root, path } = atTestPlan()
   const { runners, calls } = stubRunners({ review: [outcome({})] })
 
   submit(root, runners)
 
   assert.equal(calls.review.length, 1)
-  assert.deepEqual([calls.review[0].draft, calls.review[0].type, calls.review[0].max, calls.review[0].profile], [path, 'test-plan', 3, 'codex'])
+  assert.deepEqual([calls.review[0].draft, calls.review[0].type, calls.review[0].max], [path, 'test-plan', 3])
   assert.equal(calls.plannotator.length, 0)
 })
 
@@ -53,6 +50,11 @@ test('U21: замечания возвращаются отчётом итера
 
   assert.deepEqual([response.result, response.iter, response.verdict, response.reportPath], ['review-feedback', 1, 'ISSUES_REMAIN', '.doc-review/x/iter-1-report.md'])
   assert.ok(response.instruction?.includes(`(cd '${root}' && node `))
+  // Команда ведёт на сайдкар-тул (`sidecar/cli/main.mts review record-iteration …`), а не на старый doc-review.mjs.
+  const sidecarTool = fileURLToPath(new URL('../../sidecar/cli/main.mts', import.meta.url))
+  assert.ok(response.instruction?.includes(sidecarTool), `ожидается путь сайдкар-тула в команде: ${response.instruction}`)
+  assert.ok(response.instruction?.includes('review record-iteration'), `ожидается `+ '`review record-iteration`' + ` в команде: ${response.instruction}`)
+  assert.ok(!response.instruction?.includes('doc-review.mjs'), 'команда не должна ссылаться на старый doc-review.mjs')
   assert.match(response.instruction ?? '', /record-iteration/)
   assert.equal(calls.plannotator.length, 0)
 })
@@ -107,20 +109,6 @@ test('U25: недоступный Codex даёт blocked с причиной', (
 
   assert.match(response.reason, /codex не найден/)
   assert.equal(calls.plannotator.length, 0)
-})
-
-test('U26: профиль берётся по приоритету из конфигурации проекта', () => {
-  const root = tempRoot()
-  const write = (config: object): void => {
-    mkdirSync(join(root, '.claude'), { recursive: true })
-    writeFileSync(join(root, '.claude', 'dev-conventions.json'), JSON.stringify(config))
-  }
-
-  assert.equal(reviewProfile(root), 'codex')
-  write({ codex: { profile: 'main' } })
-  assert.equal(reviewProfile(root), 'main')
-  write({ codex: { profile: 'main', review: { profile: 'local' } } })
-  assert.equal(reviewProfile(root), 'local')
 })
 
 test('D4: flow wait opens Plannotator once after a resumable review', () => {
