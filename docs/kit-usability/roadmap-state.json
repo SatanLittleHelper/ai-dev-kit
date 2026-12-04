@@ -469,13 +469,14 @@
           "max": 2
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.2
       },
       "stepFolder": null,
-      "status": "not-started",
+      "status": "closed",
       "specPath": null,
       "testPlanPath": null,
-      "planPath": null
+      "planPath": null,
+      "note": "закрыт тем же чекпоинтом, что D2"
     },
     {
       "id": "D4",

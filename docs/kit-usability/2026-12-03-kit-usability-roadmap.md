@@ -119,7 +119,7 @@
   - Объединённый чекпоинт D2+D3 (решение владельца): спека `docs/kit-usability/steps/sidecar-backend-config/2026-12-03-sidecar-backend-config-design.md`. Хенд-офф/итерации/профили — в `tools/sidecar/cli/main.mts`; тела обоих скиллов нейтральны к агентам; `D1` остаётся отдельным шагом (своя конвенция + `update-ai-dev-kit`), этот шаг — первый фактический экземпляр паттерна.
   - Готово, когда: ready criteria спеки; тесты тула зелёные; flow-прогон ревью идёт без `--profile`.
 
-- [ ] D3 — [skill] `doc-review`: цикл итераций и разбор verdict → CLI (Jira: TBD) (est: 1.5–3д / agent: 0.75–2д) — выполняется в том же чекпоинте, см. D2.
+- [x] D3 — [skill] `doc-review`: цикл итераций и разбор verdict → CLI (Jira: TBD) (est: 1.5–3д / agent: 0.75–2д) — выполняется в том же чекпоинте, см. D2.
 
 - [ ] D4 — [skill] `scaffolding-nestjs-app`: генерация каркаса → CLI (Jira: TBD) (est: 2–4д / agent: 1.5–3д) (depends: D1)
   - Создание приложения/сервиса (Nx/standalone), базовые файлы — в CLI-генератор. Первая половина крупного скилла.
