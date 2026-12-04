@@ -16,7 +16,7 @@ test('F1 U1: первый next на implement просит выбрать мет
 
   const response = expectNeedsInput(nextPackage({ root, now: NOW }))
 
-  assert.deepEqual(response.options, ['inline', 'subagent-driven-development', 'codex-implement'])
+  assert.deepEqual(response.options, ['inline', 'subagent-driven-development', 'sidecar-implement'])
   assert.match(response.question, /flow next --method/)
   assert.deepEqual(readStateFile(root, 'A1'), before)
 })
@@ -29,14 +29,14 @@ test('F1 U2: выбранный метод записывается и возв�
   const state = readStateFile(root, 'A1')
   writeFileSync(join(root, 'tmp', 'flow', 'A1.json'), JSON.stringify({ ...state, stages: state.stages.map(stage => stage.name === 'plan' ? { ...stage, evidence: 'docs/plan.md' } : stage) }))
 
-  const response = expectAgentPackage(nextPackage({ root, now: NOW, method: 'codex-implement' }))
+  const response = expectAgentPackage(nextPackage({ root, now: NOW, method: 'sidecar-implement' }))
 
   assert.equal(response.stage, 'implement')
-  assert.equal(response.agentPackage.method, 'codex-implement')
+  assert.equal(response.agentPackage.method, 'sidecar-implement')
   assert.equal(response.agentPackage.evidencePath, 'tmp/flow/A1/implement.md')
   assert.ok(response.agentPackage.instructions.join('\n').includes(join(root, 'docs', 'plan.md')))
-  assert.equal(readStateFile(root, 'A1').method, 'codex-implement')
-  assert.equal(expectAgentPackage(nextPackage({ root, now: NOW })).agentPackage.method, 'codex-implement')
+  assert.equal(readStateFile(root, 'A1').method, 'sidecar-implement')
+  assert.equal(expectAgentPackage(nextPackage({ root, now: NOW })).agentPackage.method, 'sidecar-implement')
 })
 
 test('F1 U3: неизвестный метод отклоняется', () => {
@@ -46,7 +46,7 @@ test('F1 U3: неизвестный метод отклоняется', () => {
 
   const response = expectBlocked(nextPackage({ root, now: NOW, method: 'magic' }))
 
-  assert.ok(response.reason.includes('inline') && response.reason.includes('codex-implement'))
+  assert.ok(response.reason.includes('inline') && response.reason.includes('sidecar-implement'))
   assert.equal(readStateFile(root, 'A1').method, undefined)
 })
 

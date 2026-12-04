@@ -6,7 +6,7 @@
       "id": "kit",
       "kind": "skill-plugin",
       "title": "Скиллы кита",
-      "description": "Скиллы кита: roadmap, doc-review, codex-implement, Forgejo-скиллы, jira-writer, splitting-pr, testing-changes, scaffolding-nestjs-app, update-ai-dev-kit",
+      "description": "Скиллы кита: roadmap, doc-review, sidecar-implement, Forgejo-скиллы, jira-writer, splitting-pr, testing-changes, scaffolding-nestjs-app, update-ai-dev-kit",
       "source": "./plugins/kit",
       "delivery": {
         "opencode": {
@@ -85,11 +85,6 @@
       }
     },
     {
-      "id": "codex-implement",
-      "kind": "skill",
-      "source": "./plugins/kit/skills/codex-implement"
-    },
-    {
       "id": "doc-review",
       "kind": "skill",
       "source": "./plugins/kit/skills/doc-review"
@@ -118,6 +113,11 @@
       "id": "scaffolding-nestjs-app",
       "kind": "skill",
       "source": "./plugins/kit/skills/scaffolding-nestjs-app"
+    },
+    {
+      "id": "sidecar-implement",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/sidecar-implement"
     },
     {
       "id": "simplify",
@@ -163,6 +163,11 @@
       "id": "tool:roadmap",
       "kind": "tool",
       "source": "./plugins/kit/tools/roadmap"
+    },
+    {
+      "id": "tool:sidecar",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/sidecar"
     },
     {
       "id": "tool:kit",

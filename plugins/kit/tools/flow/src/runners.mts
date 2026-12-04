@@ -13,7 +13,6 @@ export interface ReviewOptions {
   draft: string
   type: 'test-plan' | 'plan'
   max: number
-  profile: string
   focus: string
   cwd: string
   agent?: string
@@ -31,21 +30,24 @@ export interface ReviewOutcome {
 
 export class ReviewUnavailable extends Error {}
 
+// Профиль не выбран: сайдкар просит задать sidecar-блок конфига вместо того, чтобы молча подставить codex.
+const NO_PROFILE_HINT = 'сайдкар-агент не настроен: задайте sidecar.profile или sidecar.review в .claude/dev-conventions.json (кит-дефолты: defaults/install-dev-conventions.sh)'
+
 export interface Runners {
   plannotator: { start(options: StartOptions): void; startReview(options: { resultFile: string; cwd: string }): void }
-  review: { run(options: ReviewOptions): ReviewOutcome; start?(options: ReviewOptions): string; usage?(options: { draft: string; cwd: string }): unknown; wait?(options: { draft: string; cwd: string; id: string; timeoutMs: number }): ReviewOutcome | null; reset(options: { draft: string; cwd: string }): void; finish(options: { draft: string; cwd: string; reason: 'converged' | 'cap-hit' }): void }
+  review: { run(options: ReviewOptions): ReviewOutcome; start?(options: ReviewOptions): string; usage?(options: { draft: string; cwd: string }): unknown; sessionUsage?(options: { cwd: string; sessionLog: string; since?: string; until?: string }): { main?: unknown } | null; wait?(options: { draft: string; cwd: string; id: string; timeoutMs: number }): ReviewOutcome | null; reset(options: { draft: string; cwd: string }): void; finish(options: { draft: string; cwd: string; reason: 'converged' | 'cap-hit' }): void }
 }
 
-const DOC_REVIEW = fileURLToPath(new URL('../../../skills/doc-review/scripts/doc-review.mjs', import.meta.url))
+const SIDECAR = fileURLToPath(new URL('../../sidecar/cli/main.mts', import.meta.url))
 
 const shellArg = (value: string): string => "'" + value.replaceAll("'", "'\\''") + "'"
 
 export function recordIterationCommand(root: string, draft: string): string {
-  return `(cd ${shellArg(root)} && node ${shellArg(DOC_REVIEW)} record-iteration ${shellArg(draft)} --note='опишите решения по замечаниям')`
+  return `(cd ${shellArg(root)} && node ${shellArg(SIDECAR)} review record-iteration ${shellArg(draft)} --note='опишите решения по замечаниям')`
 }
 
-function docReview(cwd: string, args: string[]): string {
-  const run = spawnSync(process.execPath, [DOC_REVIEW, ...args], { cwd, encoding: 'utf8' })
+function sidecar(cwd: string, args: string[]): string {
+  const run = spawnSync(process.execPath, [SIDECAR, ...args], { cwd, encoding: 'utf8' })
   if (run.error || run.status !== 0) throw new ReviewUnavailable((run.error?.message ?? run.stderr.trim()) || `код выхода ${run.status}`)
   return run.stdout
 }
@@ -92,28 +94,39 @@ export const defaultRunners: Runners = {
     },
   },
   review: {
-    run({ draft, type, max, profile, focus, cwd }) {
-      const raw = docReview(cwd, ['next', draft, `--type=${type}`, `--max=${max}`, `--profile=${profile}`, `--focus=${focus}`])
+    run({ draft, type, max, focus, cwd }) {
+      const raw = sidecar(cwd, ['review', 'next', draft, `--type=${type}`, `--max=${max}`, `--focus=${focus}`])
       return parseReviewOutcome(raw)
     },
-    start({ draft, type, max, profile, focus, cwd, agent }) {
-      const raw = docReview(cwd, ['next', draft, '--background', `--type=${type}`, `--max=${max}`, `--profile=${profile}`, `--focus=${focus}`, ...(agent ? [`--agent=${agent}`] : [])])
-      const { id } = JSON.parse(raw)
-      if (typeof id !== 'string') throw new ReviewUnavailable('doc-review did not return a job ID')
-      return id
+    start({ draft, type, max, focus, cwd, agent }) {
+      const raw = sidecar(cwd, ['review', 'next', draft, '--background', `--type=${type}`, `--max=${max}`, `--focus=${focus}`, ...(agent ? [`--agent=${agent}`] : [])])
+      let out: any
+      try {
+        out = JSON.parse(raw)
+      } catch {
+        throw new ReviewUnavailable('сайдкар вернул некорректный результат итерации.')
+      }
+      // Синхронно вернувшийся needs_choice (профиль не выбран) направляется через тот же hint, что и в parseReviewOutcome.
+      if (out?.needs_choice) throw new ReviewUnavailable(NO_PROFILE_HINT)
+      if (typeof out?.id !== 'string') throw new ReviewUnavailable('сайдкар не вернул идентификатор задачи фоновой итерации')
+      return out.id
     },
     wait({ draft, cwd, id, timeoutMs }) {
-      const raw = docReview(cwd, ['wait', draft, `--id=${id}`, `--timeout=${timeoutMs / 60_000}`])
+      const raw = sidecar(cwd, ['review', 'wait', draft, `--id=${id}`, `--timeout=${timeoutMs / 60_000}`])
       return JSON.parse(raw).result === 'pending' ? null : parseReviewOutcome(raw)
     },
     usage({ draft, cwd }) {
-      return JSON.parse(docReview(cwd, ['usage', draft]))
+      return JSON.parse(sidecar(cwd, ['review', 'usage', draft]))
+    },
+    sessionUsage({ cwd, sessionLog, since, until }) {
+      const raw = sidecar(cwd, ['review', 'session-usage', `--session-log=${sessionLog}`, ...(since ? [`--since=${since}`] : []), ...(until ? [`--until=${until}`] : [])])
+      return { main: JSON.parse(raw) }
     },
     reset({ draft, cwd }) {
-      docReview(cwd, ['reset', draft])
+      sidecar(cwd, ['review', 'reset', draft])
     },
     finish({ draft, cwd, reason }) {
-      docReview(cwd, ['finish', draft, `--reason=${reason}`])
+      sidecar(cwd, ['review', 'finish', draft, `--reason=${reason}`])
     },
   },
 }
@@ -123,11 +136,15 @@ function parseReviewOutcome(raw: string): ReviewOutcome {
   try {
     out = JSON.parse(raw)
   } catch {
-    throw new ReviewUnavailable('doc-review вернул некорректный результат итерации.')
+    throw new ReviewUnavailable('сайдкар вернул некорректный результат итерации.')
   }
-  // doc-review уже повторил запрос с напоминанием; verdict == null значит, что ревьюер так и не выдал отчёт с вердиктом.
+  // Профиль не выбран: сайдкар просит задать sidecar-блок конфига вместо того, чтобы молча подставить codex.
+  if (out?.needs_choice) {
+    throw new ReviewUnavailable(NO_PROFILE_HINT)
+  }
+  // сайдкар уже повторил запрос с напоминанием; verdict == null значит, что ревьюер так и не выдал отчёт с вердиктом.
   if (out?.verdict === null) {
-    throw new ReviewUnavailable(`ревьюер не выдал вердикт за итерацию ${out.iter} даже после автоповторов (auto_retries=${out.auto_retries ?? '?'}); отчёт: ${out.report_path}. Смените модель или профиль (--profile=codex).`)
+    throw new ReviewUnavailable(`ревьюер не выдал вердикт за итерацию ${out.iter} даже после автоповторов (auto_retries=${out.auto_retries ?? '?'}); отчёт: ${out.report_path}. Смените агента или профиль (sidecar.review).`)
   }
   try {
     if (!Number.isInteger(out?.iter) || !Number.isInteger(out.max) || typeof out.verdict !== 'string' || typeof out.converged !== 'boolean' || !Number.isInteger(out.blocking_count) || typeof out.report_path !== 'string' || typeof out.at_cap !== 'boolean') {
@@ -135,6 +152,6 @@ function parseReviewOutcome(raw: string): ReviewOutcome {
     }
     return { iter: out.iter, max: out.max, verdict: out.verdict, converged: out.converged, blocking: out.blocking_count, reportPath: out.report_path, atCap: out.at_cap }
   } catch {
-    throw new ReviewUnavailable('doc-review вернул некорректный результат итерации.')
+    throw new ReviewUnavailable('сайдкар вернул некорректный результат итерации.')
   }
 }

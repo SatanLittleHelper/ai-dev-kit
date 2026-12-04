@@ -1,8 +1,10 @@
 {
-  "codex": {
+  "sidecar": {
+    "profile": "codex",
     "profiles": {
-      "codex": {},
+      "codex": { "agent": "codex" },
       "local": {
+        "agent": "codex",
         "model": "YOUR-MODEL",
         "provider": {
           "name": "Local",

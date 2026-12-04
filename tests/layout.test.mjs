@@ -78,3 +78,13 @@ test('L6: источники записей в обоих каталогах с�
     assert.deepEqual(entry.source, twin.source);
   }
 });
+
+const legacy = 'codex' + '-implement';
+test(`L8: сайдкар-тул на месте, у скиллов нет своих скриптов, ${legacy} не осталось`, () => {
+  assert.ok(existsSync(join(ROOT, 'plugins/kit/tools/sidecar/cli/main.mts')));
+  assert.equal(existsSync(join(ROOT, 'plugins/kit/skills', legacy)), false);
+  for (const s of ['doc-review', 'sidecar-implement']) assert.equal(existsSync(join(ROOT, 'plugins/kit/skills', s, 'scripts')), false);
+  const registry = readJson('registry/components.json');
+  const ids = new Set(registry.components.map((c) => c.id));
+  assert.ok(ids.has('sidecar-implement') && ids.has('tool:sidecar') && !ids.has(legacy));
+});

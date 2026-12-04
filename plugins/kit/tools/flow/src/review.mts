@@ -11,18 +11,6 @@ import { writeState } from './store.mts'
 import { blocked } from './responses.mts'
 import type { BlockedResponse, PendingResponse, ReviewFeedbackResponse, ReviewProgress, ReviewSummary, TaskState } from './types.mts'
 
-export function reviewProfile(root: string): string {
-  const file = join(root, '.claude', 'dev-conventions.json')
-  if (!existsSync(file)) return 'codex'
-
-  try {
-    const codex = (JSON.parse(readFileSync(file, 'utf8')) as { codex?: { profile?: string; review?: { profile?: string } } }).codex
-    return codex?.review?.profile ?? codex?.profile ?? 'codex'
-  } catch {
-    return 'codex'
-  }
-}
-
 export function reviewFocus(root: string, state: TaskState, stage: 'test-plan' | 'plan'): string {
   const testPlan = testPlanMode(state)
   const spec = state.stages.find(candidate => candidate.name === 'spec')
@@ -105,7 +93,7 @@ export function reviewDraft(root: string, state: TaskState, stage: 'test-plan' |
       } })
       const focus = reviewFocus(root, state, stage)
       if (progress === undefined) runners.reset({ draft, cwd: root })
-      const options = { draft, type: stage, max: REVIEW_MAX, profile: reviewProfile(root), focus, cwd: root, agent: state.agent }
+      const options = { draft, type: stage, max: REVIEW_MAX, focus, cwd: root, agent: state.agent }
       if (runners.start && runners.wait && progress?.status !== 'waiting') {
         save({ status: 'waiting', draft, draftHash: hash, jobId: runners.start(options) })
         return pending()
@@ -140,7 +128,7 @@ export function reviewDraft(root: string, state: TaskState, stage: 'test-plan' |
         state.reviews = { ...state.reviews, [stage]: { status: 'running', draft, draftHash: hash } }
         writeState(root, state)
       }
-      return { response: blocked(`Ревью doc-review недоступно: ${error.message}`) }
+      return { response: blocked(`Ревью через сайдкар недоступно: ${error.message}`) }
     }
     throw error
   }

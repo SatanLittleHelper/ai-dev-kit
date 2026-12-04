@@ -15,6 +15,6 @@ export type AgentStageName = 'implement' | 'simplify' | 'check' | 'local-test'
 
 export const isAgentStage = (name: StageName): name is AgentStageName => AGENT_STAGES.has(name)
 
-export const IMPLEMENT_METHODS = ['inline', 'subagent-driven-development', 'codex-implement'] as const
+export const IMPLEMENT_METHODS = ['inline', 'subagent-driven-development', 'sidecar-implement'] as const
 
 export type ImplementMethod = (typeof IMPLEMENT_METHODS)[number]
