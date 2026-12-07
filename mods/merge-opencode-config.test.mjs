@@ -20,7 +20,7 @@ test('OC1: создаёт конфиг с источником скиллов и
   const cfg = read(file);
   assert.ok(cfg.skills.includes('./.claude/ai-dev-kit/plugins/kit/skills'));
   assert.ok(cfg.commands['pr-dashboard'] && cfg.commands.roadmap);
-  assert.ok(!('plugins' in cfg), 'без --buttons плагин кнопок не подключается');
+  assert.deepEqual(cfg.plugins, ['./.claude/ai-dev-kit/mods/pr-flow-opencode'], 'без --buttons подключается только pr-flow');
 });
 
 test('OC2: повтор идемпотентен и не дублирует записи', () => {

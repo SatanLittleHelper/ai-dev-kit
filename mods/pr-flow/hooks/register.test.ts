@@ -153,3 +153,39 @@ test('не удалось посчитать границу: проверяет�
   const passed = await $.tool.call({ tool: 'Bash', command: 'gh pr create --base main --body-file /tmp/b.md' })
   expect(passed.deny).toBe(undefined)
 })
+
+test('U14 «сделай ПР» даёт инструкции с путём к Forgejo CLI плагина', async ($, on) => {
+  let context: readonly string[] | undefined
+  on('prompt.submit', (_, e) => {
+    context = e.context
+    return { text: e.text, context: e.context }
+  })
+
+  await $.prompt.submit({ text: 'сделай ПР' })
+
+  const text = context?.join('\n') ?? ''
+  // `$.plugin.root` в тестах недоступен, поэтому корень берётся из самой команды.
+  const root = /node "([^"]+)\/forgejo\.mts" pr create/.exec(text)?.[1]
+  expect(root?.startsWith('/')).toBe(true)
+  expect(root?.endsWith('/pr-flow')).toBe(true)
+  expect(text.includes('plugins/kit/tools')).toBe(false)
+})
+
+test('U15 замечание ядра становится deny с именем плагина', async ($, on) => {
+  on('tool.call', () => ({ result: {} }))
+  git(on, { 'branch --show-current': ok('main\n') })
+
+  const blocked = await $.tool.call({ tool: 'Bash', command: 'rtk git commit -m x' })
+  expect(blocked.deny?.startsWith('pr-flow: ')).toBe(true)
+  expect(blocked.deny?.includes('trunk')).toBe(true)
+})
+
+test('U16 внутренняя ошибка не блокирует команду', async ($, on) => {
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', () => {
+    throw new Error('boom')
+  })
+
+  const passed = await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })
+  expect(passed.deny).toBe(undefined)
+})

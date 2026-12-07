@@ -12,7 +12,7 @@ Release branches use `r<YY>.<Q>.<NN>` (for example `r26.1.01`), release tags app
 
 - Run `git commit` only after an explicit user request; never automatically after a task or plan.
 - Before committing, check that the current branch name matches the task number when it is known (e.g. from the user, the plan, or the commit's ticket prefix): it must be only `<PREFIX>-NNN`. If the branch has extra parts (slug, type prefix) or a different number, stop, tell the user, and propose renaming (`git branch -m`) — do not commit until they confirm. Release and hotfix branches are exempt.
-- Show the user the exact one-line message once, even if they already asked to commit, and never ask for confirmation twice. Put the final message into the `git commit` command itself: the tool's permission prompt is the confirmation, so do not ask a separate chat question first. If no message was proposed yet, show it in the same reply that runs the command.
+- Do not ask the user to confirm the commit message: write it by these rules, run `git commit` right away and show the exact message in the reply after the commit. A request to create a PR is also a request to commit.
 - Use one final commit per feature; implementer subagents never commit.
 - Do not commit single spec/design documents (`docs/superpowers/specs/` and similar). Roadmap documents under `docs/<feature-slug>/` (roadmap, designs, step plans, state files) are permanent git history: when a commit is requested, include them or ask which files to include; never exclude them silently.
 - Message: past tense, one line, no body, bullets, `Co-Authored-By`, `Claude-Session`, or other attribution trailer.
@@ -26,7 +26,7 @@ Release branches use `r<YY>.<Q>.<NN>` (for example `r26.1.01`), release tags app
 | Automatic commit or one commit per plan task | Wait for the user; make one final commit |
 | Branch name with a slug or type prefix when the task number is known (`feat/PROJ-123-login`) | Name it exactly `PROJ-123`; at commit time, flag and propose renaming |
 | Commit on trunk | Run the branch check and create a confirmed branch |
-| A separate chat question to confirm the message, followed by the tool's own prompt | Run `git commit` with the final message; the tool prompt is the single confirmation |
+| Asking the user to confirm the commit message | Commit right away and show the message in the reply |
 | Excluding roadmap documents from a commit without saying so | Include `docs/<feature-slug>/` files or ask which files to include |
 | Imperative or English-only subject | Use past tense and the user's language |
 | Invented ticket number or attribution trailer | Read project config; omit trailers |

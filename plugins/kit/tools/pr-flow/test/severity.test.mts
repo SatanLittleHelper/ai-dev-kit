@@ -1,7 +1,7 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test } from './expect.mts'
 
-import { classify, hasMajorBump } from './severity'
-import type { ChangedFile } from './severity'
+import { classify, hasMajorBump } from '../src/severity.ts'
+import type { ChangedFile } from '../src/severity.ts'
 
 const M = (path: string): ChangedFile => ({ status: 'M', path })
 const run = (files: ChangedFile[], migrationDiff = '', packageDiff = '') =>

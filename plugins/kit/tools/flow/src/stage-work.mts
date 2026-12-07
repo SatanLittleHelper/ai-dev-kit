@@ -39,7 +39,7 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
       : []
     return { stage, instructions: [
       ...closeStep,
-      'Создайте PR по правилам PR-flow (в Codex — skill pr-flow, в Claude Code — инструкции мода pr-flow, отдельного skill нет) и убедитесь, что он открыт из текущей ветки.',
+      'Создайте PR по правилам PR-flow (в Codex — skill pr-flow, в Claude Code и OpenCode — инструкции, которые pr-flow добавляет к запросу; отдельного skill там нет) и убедитесь, что он открыт из текущей ветки.',
       'Закройте стадию: flow done pr --evidence <URL PR>. Для задачи Jira после проверки PR тикет переводится в «Ревью».',
     ] }
   }

@@ -1,6 +1,6 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test } from './expect.mts'
 
-import { validateBody } from './body'
+import { validateBody } from '../src/body.ts'
 
 const GOOD = [
   '🟠 **Серьёзность: Серьёзные** — затронута миграция БД',

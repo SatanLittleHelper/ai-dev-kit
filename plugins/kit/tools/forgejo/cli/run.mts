@@ -36,7 +36,7 @@ export interface Io {
   out(text: string): void
   err(text: string): void
   createProvider(config: Config): ForgeProvider
-  beforeCreate?(draft: PullDraft): void
+  beforeCreate?(draft: PullDraft): void | Promise<void>
 }
 
 interface Args {
@@ -125,7 +125,7 @@ async function execute(argv: string[], io: Io): Promise<void> {
   if (isWhoami) return print(io, { login: await provider.currentUser() })
   if (command === 'find' && typeof head === 'string') return print(io, await provider.findOpenPull(head))
   if (pullDraft) {
-    io.beforeCreate?.(pullDraft)
+    await io.beforeCreate?.(pullDraft)
     return print(io, await provider.createPull(pullDraft))
   }
   if (command === 'list') return print(io, await provider.listPulls(args.flags.state === 'closed' ? 'closed' : 'open'))

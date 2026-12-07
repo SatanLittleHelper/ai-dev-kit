@@ -22,8 +22,9 @@
     }
   },
   // TUI-кнопки quick-actions. Плагин грузится на старте TUI; если в живом TUI что-то
-  // пойдёт не так — убери строку из "plugins" (или всю секцию).
+  // пойдёт не так — убери строку quick-actions из "plugins".
   "plugins": [
-    "./mods/quick-actions-opencode"
+    "./mods/quick-actions-opencode",
+    "./mods/pr-flow-opencode"
   ]
 }
