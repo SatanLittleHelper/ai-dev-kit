@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-07T13:54:29.644Z",
+  "updatedAt": "2026-12-07T14:29:04.430Z",
   "steps": [
     {
       "id": "A1",
@@ -543,13 +543,13 @@
           "max": 1
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.2
       },
       "stepFolder": "docs/kit-usability/steps/sidecar-subagent-fallback/",
-      "status": "implemented",
+      "status": "closed",
       "specPath": "docs/kit-usability/steps/sidecar-subagent-fallback/2026-12-07-sidecar-subagent-fallback-design.md",
-      "testPlanPath": "docs/kit-usability/steps/sidecar-subagent-fallback/2026-12-07-D8-sidecar-subagent-fallback-tests.md",
-      "planPath": "docs/kit-usability/steps/sidecar-subagent-fallback/2026-12-07-D8-sidecar-subagent-fallback.md"
+      "testPlanPath": null,
+      "planPath": null
     },
     {
       "id": "E1",
