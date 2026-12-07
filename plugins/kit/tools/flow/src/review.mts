@@ -9,7 +9,7 @@ import { recordIterationCommand, ReviewUnavailable } from './runners.mts'
 import type { Runners } from './runners.mts'
 import { writeState } from './store.mts'
 import { blocked } from './responses.mts'
-import type { BlockedResponse, PendingResponse, ReviewFeedbackResponse, ReviewProgress, ReviewSummary, TaskState } from './types.mts'
+import type { BlockedResponse, PendingResponse, ReviewFeedbackResponse, ReviewHandoffResponse, ReviewProgress, ReviewSummary, TaskState } from './types.mts'
 
 export function reviewFocus(root: string, state: TaskState, stage: 'test-plan' | 'plan'): string {
   const testPlan = testPlanMode(state)
@@ -51,7 +51,7 @@ const disagreementInstruction = (stage: 'test-plan' | 'plan') => stage === 'plan
   : 'Добавьте в начало черновика раздел «Не сошлись».'
 
 export function reviewDraft(root: string, state: TaskState, stage: 'test-plan' | 'plan', draft: string, runners: Runners['review']):
-  { summary?: ReviewSummary } | { response: BlockedResponse | PendingResponse | ReviewFeedbackResponse } {
+  { summary?: ReviewSummary } | { response: BlockedResponse | PendingResponse | ReviewFeedbackResponse | ReviewHandoffResponse } {
   const hash = fileHash(root, draft)
   const saved = state.reviews?.[stage]
   const staleDone = stage === 'plan' && saved?.status === 'done' && saved.draftHash !== hash
@@ -94,14 +94,29 @@ export function reviewDraft(root: string, state: TaskState, stage: 'test-plan' |
       const focus = reviewFocus(root, state, stage)
       if (progress === undefined) runners.reset({ draft, cwd: root })
       const options = { draft, type: stage, max: REVIEW_MAX, focus, cwd: root, agent: state.agent }
-      if (runners.start && runners.wait && progress?.status !== 'waiting') {
-        save({ status: 'waiting', draft, draftHash: hash, jobId: runners.start(options) })
-        return pending()
+      let result
+      if (progress?.status === 'waiting' && runners.wait) {
+        result = runners.wait({ draft, cwd: root, id: progress.jobId, timeoutMs: 0 })
+      } else if (runners.start && runners.wait) {
+        const started = runners.start(options)
+        if (typeof started === 'string') {
+          save({ status: 'waiting', draft, draftHash: hash, jobId: started })
+          return pending()
+        }
+        result = started
+      } else {
+        result = runners.run(options)
       }
-      const result = progress?.status === 'waiting' && runners.wait
-        ? runners.wait({ draft, cwd: root, id: progress.jobId, timeoutMs: 0 })
-        : runners.run(options)
       if (!result) return pending()
+      if ('handoff' in result) {
+        // Статус running сохраняет петлю: следующий submit не сбросит её и разберёт отчёт.
+        save({ status: 'running', draft, draftHash: hash })
+        const { agent, iter, promptPath, reportPath } = result
+        return { response: {
+          result: 'review-handoff', agent, task: state.id, stage, iter, promptPath, reportPath,
+          instruction: 'Запустите субагента только на чтение с промптом из promptPath, дождитесь ответа, сохраните его дословно в reportPath и повторите flow submit с теми же аргументами. flow wait здесь не нужен. Пути — от корня репозитория. Не ревьюйте документ сами; если субагентов нет, остановитесь и сообщите, что ревью недоступно.',
+        } }
+      }
       const { atCap, ...outcome } = result
       summary = outcome
       reason = summary.converged ? 'converged' : atCap || summary.iter >= REVIEW_MAX ? 'cap-hit' : undefined
