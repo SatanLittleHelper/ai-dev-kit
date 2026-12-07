@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-04T15:27:22.690Z",
+  "updatedAt": "2026-12-07T08:49:17.400Z",
   "steps": [
     {
       "id": "A1",
@@ -70,8 +70,8 @@
         "basis": "initial",
         "actualDays": null
       },
-      "stepFolder": "docs/kit-usability/steps/manifests-generator/",
-      "status": "implemented",
+      "stepFolder": null,
+      "status": "closed",
       "specPath": null,
       "testPlanPath": null,
       "planPath": null
@@ -95,8 +95,8 @@
         "basis": "initial",
         "actualDays": null
       },
-      "stepFolder": "docs/kit-usability/steps/agents-md-from-registry/",
-      "status": "implemented",
+      "stepFolder": null,
+      "status": "closed",
       "specPath": null,
       "testPlanPath": null,
       "planPath": null
