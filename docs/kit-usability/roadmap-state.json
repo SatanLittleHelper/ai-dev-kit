@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-07T08:49:17.400Z",
+  "updatedAt": "2026-12-07T13:02:09.033Z",
   "steps": [
     {
       "id": "A1",
@@ -128,76 +128,26 @@
     },
     {
       "id": "B2",
-      "title": "[adapter] Адаптер Claude Code",
+      "title": "[adapter] Адаптеры Claude Code, Codex и OpenCode",
       "ticket": "TBD",
       "dependsOn": [
         "B1"
       ],
       "estimate": {
         "manual": {
-          "min": 1.5,
-          "max": 3
-        },
-        "agent": {
-          "min": 1,
-          "max": 2
-        },
-        "basis": "initial",
-        "actualDays": null
-      },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
-      "testPlanPath": null,
-      "planPath": null
-    },
-    {
-      "id": "B3",
-      "title": "[adapter] Адаптер Codex",
-      "ticket": "TBD",
-      "dependsOn": [
-        "B1"
-      ],
-      "estimate": {
-        "manual": {
-          "min": 2,
-          "max": 4
-        },
-        "agent": {
-          "min": 1.5,
-          "max": 3
-        },
-        "basis": "initial",
-        "actualDays": null
-      },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
-      "testPlanPath": null,
-      "planPath": null
-    },
-    {
-      "id": "B4",
-      "title": "[adapter] Адаптер OpenCode",
-      "ticket": "TBD",
-      "dependsOn": [
-        "B1"
-      ],
-      "estimate": {
-        "manual": {
-          "min": 1,
-          "max": 2
+          "min": 3,
+          "max": 6
         },
         "agent": {
           "min": 0.5,
           "max": 1.5
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.6
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/consumer-adapters/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/consumer-adapters/2026-12-07-consumer-adapters-design.md",
       "testPlanPath": null,
       "planPath": null
     },
@@ -207,7 +157,7 @@
       "ticket": "TBD",
       "dependsOn": [
         "A1",
-        "B4"
+        "B2"
       ],
       "estimate": {
         "manual": {
@@ -234,9 +184,7 @@
       "dependsOn": [
         "A3",
         "A4",
-        "B2",
-        "B3",
-        "B4"
+        "B2"
       ],
       "estimate": {
         "manual": {

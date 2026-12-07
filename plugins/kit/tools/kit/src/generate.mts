@@ -61,12 +61,17 @@ export function renderOpenCodeSkills(entries: RegistryEntry[], config: string): 
   return config.replace(block, () => `  // kit:skills:start\n  "skills": ${skills},\n  // kit:skills:end`)
 }
 
-export function renderRuleImports(entries: RegistryEntry[], rules: string): string {
+export function ruleImports(entries: readonly RegistryEntry[]): string[] {
   const imports = entries.find(entry => entry.id === 'rule:RULES')?.imports
   if (!Array.isArray(imports) || imports.some(path =>
     typeof path !== 'string' || !/^(?:[\w-]+\/)*[\w-]+\.md$/.test(path))) {
     throw new Error('В реестре ожидается список относительных путей rule:RULES.imports')
   }
+  return imports
+}
+
+export function renderRuleImports(entries: RegistryEntry[], rules: string): string {
+  const imports = ruleImports(entries)
   const block = /^<!-- kit:imports:start -->\r?\n[\s\S]*?^<!-- kit:imports:end -->$/gm
   if ([...rules.matchAll(block)].length !== 1) {
     throw new Error('rules/RULES.md: ожидался один блок kit:imports')

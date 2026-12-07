@@ -42,10 +42,10 @@ node --test 'tests/*.test.mjs' 'mods/*.test.mjs' 'rules/hooks/*.test.mjs' 'defau
 claude plugin validate . && claude plugin validate plugins/kit
 ```
 
-Run the tests of the Forgejo tool, or re-copy its CLI into the Codex plugin after changing `plugins/kit/tools/forgejo/src` or `plugins/kit/tools/forgejo/cli`:
+Run the Forgejo tool tests. After changing `plugins/kit/tools/forgejo/src` or `plugins/kit/tools/forgejo/cli`, regenerate the copy inside the Codex plugin:
 ```bash
 node --test 'plugins/kit/tools/forgejo/test/*.test.mts'
-bash plugins/kit/tools/forgejo/sync-codex.sh
+node plugins/kit/tools/kit/cli/main.mts generate
 ```
 
 Run the tests of the Jira tool (needs Google Chrome and a one-time `npm install --prefix plugins/kit/tools/jira`); `create --dry-run` fills the form in a visible window without saving, for checking the scenario against a real Jira:
@@ -69,4 +69,4 @@ node --test 'plugins/kit/tools/roadmap/test/*.test.mts'
 - A new skill is just a folder in `plugins/kit/skills/` with a `SKILL.md` whose `name` equals the folder name (`tests/layout.test.mjs` checks it); there is nothing to register in `setup.sh`, the skill reaches the `kit` plugin by itself.
 - When adding a new mod under `mods/`, add it to `.claude-plugin/marketplace.json` (entry `name` equal to the mod's `plugin.json` name) and to the `BASE_PLUGINS` array in `setup.sh` — both lists are hardcoded, a forgotten entry silently excludes the mod. Never set `version` in a plugin manifest or marketplace entry: it freezes updates until the string changes.
 - Entries that Codex must see (`.agents/plugins/marketplace.json`, external entries in `.claude-plugin/marketplace.json`) use `./path`, `url` or `git-subdir` sources — never `github`, which Codex skips (`tests/layout.test.mjs` checks it). External plugins are pinned by full `sha`; bumping it is a deliberate change.
-- Every tool lives in `plugins/kit/tools/<name>/` and skills call it in place (`node <base>/../../tools/<name>/cli/main.mts`); never copy a tool into a skill's `scripts/`. The only exception is the Codex PR-flow plugin (`plugins/pr-flow-codex/forgejo/`), a separate plugin that cannot see the kit: after changing `plugins/kit/tools/forgejo/src` or `cli`, run `bash plugins/kit/tools/forgejo/sync-codex.sh` and keep the generated copy in the change; `plugins/kit/tools/forgejo/test/sync.test.mts` checks it.
+- Every tool lives in `plugins/kit/tools/<name>/` and skills call it in place (`node <base>/../../tools/<name>/cli/main.mts`). Keep tools out of a skill's `scripts/` directory. The separate Codex PR-flow plugin keeps a copy under `plugins/pr-flow-codex/forgejo/` because it cannot see the kit. After changing `plugins/kit/tools/forgejo/src` or `cli`, run `node plugins/kit/tools/kit/cli/main.mts generate` and include the generated copy in the change. The test `plugins/kit/tools/kit/test/forgejo-copy.test.mts` checks the copy.
