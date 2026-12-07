@@ -129,3 +129,20 @@ Focus on: whether revisions actually addressed prior findings, NEW problems intr
 
 ${FINDING_AND_VERDICT}`
 }
+
+// Субагент хоста не продолжает сессию, поэтому каждое задание самодостаточно.
+export function buildSubagentPrompt(docRel: string, focus: string | null, docType: string, iterNotes: any[], previousReport: string | null, previousDoc: string | null): string {
+  const initial = buildInitialPrompt(docRel, focus, docType)
+  if (!previousReport) return initial
+  const newFindings = docType === 'test-plan'
+    ? `The version reviewed then is saved at ${previousDoc}. A new critical/high finding is allowed only on text that differs from that version.`
+    : 'Report a new critical/high finding only for a real defect of the current text.'
+  return `${initial}
+
+## Follow-up round
+
+This document was reviewed before, and you have not seen the earlier rounds. Read the previous report first: ${previousReport}
+The author's notes on that round: ${iterNotes.at(-1)?.note ?? '(none recorded)'}
+
+Verify that each previous critical/high finding is fixed. A finding the author rejected with a reason stays closed unless the reason is factually wrong. ${newFindings} End with the verdict line described above.`
+}

@@ -28,6 +28,14 @@ export interface ReviewOutcome {
   atCap: boolean
 }
 
+export interface ReviewHandoff {
+  handoff: true
+  agent: 'subagent'
+  iter: number
+  promptPath: string
+  reportPath: string
+}
+
 export class ReviewUnavailable extends Error {}
 
 // Профиль не выбран: сайдкар просит задать sidecar-блок конфига вместо того, чтобы молча подставить codex.
@@ -35,7 +43,7 @@ const NO_PROFILE_HINT = 'сайдкар-агент не настроен: зад
 
 export interface Runners {
   plannotator: { start(options: StartOptions): void; startReview(options: { resultFile: string; cwd: string }): void }
-  review: { run(options: ReviewOptions): ReviewOutcome; start?(options: ReviewOptions): string; usage?(options: { draft: string; cwd: string }): unknown; sessionUsage?(options: { cwd: string; sessionLog: string; since?: string; until?: string }): { main?: unknown } | null; wait?(options: { draft: string; cwd: string; id: string; timeoutMs: number }): ReviewOutcome | null; reset(options: { draft: string; cwd: string }): void; finish(options: { draft: string; cwd: string; reason: 'converged' | 'cap-hit' }): void }
+  review: { run(options: ReviewOptions): ReviewOutcome | ReviewHandoff; start?(options: ReviewOptions): string | ReviewOutcome | ReviewHandoff; usage?(options: { draft: string; cwd: string }): unknown; sessionUsage?(options: { cwd: string; sessionLog: string; since?: string; until?: string }): { main?: unknown } | null; wait?(options: { draft: string; cwd: string; id: string; timeoutMs: number }): ReviewOutcome | ReviewHandoff | null; reset(options: { draft: string; cwd: string }): void; finish(options: { draft: string; cwd: string; reason: 'converged' | 'cap-hit' }): void }
 }
 
 const SIDECAR = fileURLToPath(new URL('../../sidecar/cli/main.mts', import.meta.url))
@@ -100,16 +108,12 @@ export const defaultRunners: Runners = {
     },
     start({ draft, type, max, focus, cwd, agent }) {
       const raw = sidecar(cwd, ['review', 'next', draft, '--background', `--type=${type}`, `--max=${max}`, `--focus=${focus}`, ...(agent ? [`--agent=${agent}`] : [])])
-      let out: any
+      let id: unknown
       try {
-        out = JSON.parse(raw)
-      } catch {
-        throw new ReviewUnavailable('сайдкар вернул некорректный результат итерации.')
-      }
-      // Синхронно вернувшийся needs_choice (профиль не выбран) направляется через тот же hint, что и в parseReviewOutcome.
-      if (out?.needs_choice) throw new ReviewUnavailable(NO_PROFILE_HINT)
-      if (typeof out?.id !== 'string') throw new ReviewUnavailable('сайдкар не вернул идентификатор задачи фоновой итерации')
-      return out.id
+        id = JSON.parse(raw)?.id
+      } catch {}
+      // Без идентификатора задачи это синхронный ответ: задание субагенту, готовый вердикт или ошибка.
+      return typeof id === 'string' ? id : parseReviewOutcome(raw)
     },
     wait({ draft, cwd, id, timeoutMs }) {
       const raw = sidecar(cwd, ['review', 'wait', draft, `--id=${id}`, `--timeout=${timeoutMs / 60_000}`])
@@ -131,7 +135,7 @@ export const defaultRunners: Runners = {
   },
 }
 
-function parseReviewOutcome(raw: string): ReviewOutcome {
+function parseReviewOutcome(raw: string): ReviewOutcome | ReviewHandoff {
   let out: any
   try {
     out = JSON.parse(raw)
@@ -141,6 +145,12 @@ function parseReviewOutcome(raw: string): ReviewOutcome {
   // Профиль не выбран: сайдкар просит задать sidecar-блок конфига вместо того, чтобы молча подставить codex.
   if (out?.needs_choice) {
     throw new ReviewUnavailable(NO_PROFILE_HINT)
+  }
+  if (out?.handoff === true) {
+    if (typeof out.prompt_path !== 'string' || typeof out.report_path !== 'string' || !Number.isInteger(out.iter)) {
+      throw new ReviewUnavailable('сайдкар вернул некорректное задание субагенту.')
+    }
+    return { handoff: true, agent: 'subagent', iter: out.iter, promptPath: out.prompt_path, reportPath: out.report_path }
   }
   // сайдкар уже повторил запрос с напоминанием; verdict == null значит, что ревьюер так и не выдал отчёт с вердиктом.
   if (out?.verdict === null) {

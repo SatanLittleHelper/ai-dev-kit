@@ -7,3 +7,4 @@
 skills-lock.json
 plugins/kit/tools/jira/node_modules/
 .claude/dev-conventions.local.json
+.sidecar-implement/
