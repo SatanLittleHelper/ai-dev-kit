@@ -112,7 +112,8 @@ esac
 # (Angular/NestJS detected from package.json) — all inside the kit CLI.
 log "installing ai-dev-kit for agents: $AGENTS"
 # Путь — литерал: гейт parity-setup (`kit registry validate`) сверяет наличие вызова по строке.
-node "$SUBMODULE_PATH/plugins/kit/tools/kit/cli/main.mts" install --bootstrap --agents "$AGENTS"
+# Частичный успех (код 1) гасится: curl|bash не обрывается на середине, отчёт виден выше; код 2 (setup невозможен) роняет как раньше.
+node "$SUBMODULE_PATH/plugins/kit/tools/kit/cli/main.mts" install --bootstrap --agents "$AGENTS" || { rc=$?; if [ "$rc" -eq 1 ]; then log "установка завершилась с ошибками — см. отчёт выше; диагностика: kit doctor"; else exit "$rc"; fi }
 
 echo "==> Done. Review 'git status' and commit when you're ready — nothing was committed automatically."
 echo "    Restart Claude Code to load the plugins. Updates arrive on their own (autoUpdate); the kit-sync hook warns if something lags."

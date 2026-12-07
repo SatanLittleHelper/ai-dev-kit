@@ -4,6 +4,7 @@ import { claudeHooks, claudeImport } from '../adapters/claude.mts'
 import { KIT_PATH, MARKETPLACE, sessionHooks } from '../adapters/shared.mts'
 import { overrideOf } from '../project.mts'
 import { isObject, type Agent } from '../types.mts'
+import type { Runner } from '../update.mts'
 import { installCmd, script } from './fix.mts'
 import { check, type DoctorCheck } from './report.mts'
 import { canInstallCodexPlugin, configuredPaths, hookCommands, type Context, type WrittenState } from './written.mts'
@@ -40,7 +41,10 @@ const LISTS = {
   },
 }
 
-function list(agent: 'claude' | 'codex', { root, runner }: Context): Listing {
+export type Listing = { installed: Set<string> } | { reason: string }
+
+// Общий разбор списков установки (переиспользуется отчётом kit install — C3). Поведение 1:1 с прежним приватным list.
+export function installedListing(agent: 'claude' | 'codex', root: string, runner: Runner): Listing {
   if (!runner.has(agent)) return { reason: `CLI ${agent} не найден` }
   const { args, ids } = LISTS[agent]
   const command = `${agent} ${args.join(' ')}`
@@ -51,6 +55,10 @@ function list(agent: 'claude' | 'codex', { root, runner }: Context): Listing {
     if (found) return { installed: new Set(found) }
   } catch {}
   return { reason: `${command}: неожиданный формат вывода` }
+}
+
+function list(agent: 'claude' | 'codex', { root, runner }: Context): Listing {
+  return installedListing(agent, root, runner)
 }
 
 function installedChecks(agent: 'claude' | 'codex', context: Context, written: WrittenState): DoctorCheck[] {

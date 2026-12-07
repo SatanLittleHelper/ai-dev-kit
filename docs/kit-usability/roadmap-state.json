@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-07T20:41:24.719Z",
+  "updatedAt": "2026-12-07T21:54:41.321Z",
   "steps": [
     {
       "id": "A1",
@@ -234,7 +234,7 @@
       "title": "[cli] Итоговый отчёт установки",
       "ticket": "TBD",
       "dependsOn": [
-        "C1"
+        "C2"
       ],
       "estimate": {
         "manual": {
@@ -245,12 +245,12 @@
           "min": 0.25,
           "max": 1
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.5
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/install-final-report/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/install-final-report/2026-12-07-install-final-report-design.md",
       "testPlanPath": null,
       "planPath": null
     },
