@@ -25,6 +25,8 @@ export interface StateStep {
   estimate?: (Estimate & { basis: string; actualDays: number | null }) | null
   stepFolder: string | null
   status: Status
+  // Внешние ожидания шага («analyst», «PR #305»): не стадия жизненного цикла, ортогональное поле; пустой список — не ждёт.
+  blockedBy?: string[]
   specPath: string | null
   testPlanPath: string | null
   planPath: string | null

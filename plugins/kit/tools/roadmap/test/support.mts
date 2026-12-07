@@ -49,6 +49,17 @@ export const pushAll = (work: string, branch = 'trunk'): void => {
   git(work, 'remote', 'set-head', 'origin', branch)
 }
 
+const FEAT_STATE = 'docs/feat/roadmap-state.json'
+
+// PR-ветка: настоящий коммит с правкой состояния на origin; base — ветка, от которой она отходит.
+export function prBranch(work: string, branch: string, steps: StateStep[], base = 'trunk'): void {
+  git(work, 'switch', '-q', '-c', branch, base)
+  write(work, FEAT_STATE, stateJson(steps))
+  commitAll(work, branch)
+  git(work, 'push', '-q', 'origin', branch)
+  git(work, 'switch', '-q', 'trunk')
+}
+
 export const stepState = (id: string, over: Partial<StateStep> = {}): StateStep => ({
   id, title: id, ticket: 'TBD', dependsOn: [], estimate: { manual: { min: 1, max: 2 }, agent: { min: 0.5, max: 1 }, basis: 'initial', actualDays: null },
   stepFolder: null, status: 'not-started', specPath: null, testPlanPath: null, planPath: null, ...over,
@@ -85,6 +96,12 @@ export function hostRunner(handlers: { gh?: (args: string[]) => RunResult; node?
 }
 
 export const okJson = (value: unknown): RunResult => ({ code: 0, stdout: JSON.stringify(value), stderr: '' })
+
+export interface Pr { number: number; head: string; base?: string; files?: string[] }
+
+export const ghPrs = (prs: Pr[]) => (args: string[]): RunResult => args.includes('list')
+  ? okJson(prs.map(p => ({ number: p.number, title: `PR ${p.number}`, headRefName: p.head, baseRefName: p.base ?? 'trunk', url: `https://github.com/o/r/pull/${p.number}`, files: (p.files ?? [FEAT_STATE]).map(path => ({ path })) })))
+  : { code: 1, stdout: '', stderr: 'неожиданный вызов' }
 
 const FLOW_CLI = fileURLToPath(new URL('../../flow/cli/main.mts', import.meta.url))
 
@@ -147,9 +164,9 @@ export function flowDonePr(root: string, id: string, asked: { count: number }): 
   return JSON.parse(text)
 }
 
-export const stateOf = (root: string): RoadmapState => JSON.parse(read(root, 'docs/rm/roadmap-state.json'))
-export function stepIn(root: string, id: string): StateStep {
-  const step = stateOf(root).steps.find(candidate => candidate.id === id)
+export const stateOf = (root: string, slug = 'rm'): RoadmapState => JSON.parse(read(root, `docs/${slug}/roadmap-state.json`))
+export function stepIn(root: string, id: string, slug = 'rm'): StateStep {
+  const step = stateOf(root, slug).steps.find(candidate => candidate.id === id)
   assert.ok(step, `шаг ${id} отсутствует в состоянии`)
   return step
 }

@@ -123,3 +123,42 @@ test('U23: расхождение файла между чтением и зап
   assert.match(read(root, 'docs/rm/2026-12-01-rm-roadmap.md'), /чужая правка/)
   assert.match(failed.reason ?? '', /2026-12-01-rm-roadmap\.md/) // назван файл, требующий сверки
 })
+
+test('U24 (U12): --blocked-by режет пробелы и выбрасывает пустые элементы, шаг целый', () => {
+  const root = stepRepo({})
+  const before = stepOf(root, 'B1')
+  assert.equal(markStep(root, 'B1', { roadmap: 'rm', blockedBy: ' analyst, , PR #305, ' }).result, 'ok')
+  assert.deepEqual(stepOf(root, 'B1'), { ...before, blockedBy: ['analyst', 'PR #305'] })
+})
+
+test('U25 (U13): полностью пустое значение — отказ с примером источника', () => {
+  const root = stepRepo({})
+  const before = read(root, 'docs/rm/roadmap-state.json')
+  const res = markStep(root, 'B1', { roadmap: 'rm', blockedBy: ' , ' })
+  assert.equal(res.result, 'blocked')
+  assert.match(res.result === 'blocked' ? res.reason ?? '' : '', /источник/)
+  assert.match(res.result === 'blocked' ? res.reason ?? '' : '', /--blocked-by analyst/)
+  assert.equal(read(root, 'docs/rm/roadmap-state.json'), before)
+})
+
+test('U26 (U14): --unblock очищает ожидание', () => {
+  const root = stepRepo({ blockedBy: ['analyst'] })
+  assert.equal(markStep(root, 'B1', { roadmap: 'rm', unblock: true }).result, 'ok')
+  assert.deepEqual(stepOf(root, 'B1').blockedBy, [])
+})
+
+test('U27 (U16): --unblock на неотблокированном — ok, ожидание пусто, статус сохранён', () => {
+  const root = stepRepo({ status: 'spec-drafted' })
+  assert.equal(markStep(root, 'B1', { roadmap: 'rm', unblock: true }).result, 'ok')
+  const step = stepOf(root, 'B1')
+  assert.deepEqual([step.blockedBy ?? [], step.status], [[], 'spec-drafted'])
+})
+
+test('U28 (U15): --blocked-by и --unblock вместе — отказ про взаимоисключение', () => {
+  const root = stepRepo({})
+  const before = read(root, 'docs/rm/roadmap-state.json')
+  const res = markStep(root, 'B1', { roadmap: 'rm', blockedBy: 'analyst', unblock: true })
+  assert.equal(res.result, 'blocked')
+  assert.match(res.result === 'blocked' ? res.reason ?? '' : '', /исключают друг друга/)
+  assert.equal(read(root, 'docs/rm/roadmap-state.json'), before)
+})

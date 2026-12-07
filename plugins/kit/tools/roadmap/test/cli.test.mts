@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { StateStep } from '../src/types.mts'
-import { commitAll, git, pushAll, repoWithOrigin, roadmapMd, stateJson, stepLine, stepState, tempDir, write } from './support.mts'
+import { commitAll, git, pushAll, repoWithOrigin, roadmapMd, stateJson, stepIn, stepLine, stepState, tempDir, write } from './support.mts'
 
 const CLI = fileURLToPath(new URL('../cli/main.mts', import.meta.url))
 const STATE = 'docs/feat/roadmap-state.json'
@@ -140,4 +140,18 @@ test('E2: команды не коммитят, не пушат и не созд
   } finally {
     server.close()
   }
+})
+
+test('E3 (U24): mark --blocked-by проходит CLI и меняет state', () => {
+  const good = repo([stepState('A1')], [stepLine('A1', { est: EST })])
+  const out = cli(good.work, ['mark', 'A1', '--roadmap', 'feat', '--blocked-by', 'analyst'])
+  assert.deepEqual([out.code, out.json.result], [0, 'ok'])
+  assert.deepEqual(stepIn(good.work, 'A1', 'feat').blockedBy, ['analyst'])
+})
+
+test('E4 (U25): mark --unblock проходит CLI и очищает state', () => {
+  const good = repo([stepState('A1', { blockedBy: ['analyst'] })], [stepLine('A1', { est: EST })])
+  const out = cli(good.work, ['mark', 'A1', '--roadmap', 'feat', '--unblock'])
+  assert.deepEqual([out.code, out.json.result], [0, 'ok'])
+  assert.deepEqual(stepIn(good.work, 'A1', 'feat').blockedBy, [])
 })

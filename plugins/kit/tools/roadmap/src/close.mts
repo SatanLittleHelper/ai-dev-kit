@@ -191,6 +191,7 @@ export function closeStep(root: string, id: string, options: CloseOptions): Comm
     if ('result' in located) return located
     const { ref, state, stateText, markdown, step } = located
     if (step.status === 'closed') return blocked(`Шаг ${id} уже закрыт.`)
+    if (step.blockedBy?.length) return blocked(`Шаг ${id} ждёт: ${step.blockedBy.join(', ')}. Снимите ожидание: mark ${id} --roadmap ${ref.slug} --unblock.`)
     const prefix = `docs/${ref.slug}/steps/`
     const folderMatch = step.stepFolder && new RegExp(`^${escape(prefix)}([^/\\\\]+)\\/$`).exec(step.stepFolder)
     const folderName = folderMatch && folderMatch[1]

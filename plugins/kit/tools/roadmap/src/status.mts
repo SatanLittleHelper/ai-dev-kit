@@ -81,15 +81,20 @@ function classify(
     if (resolved === 'unreadable') warn(`Не удалось прочитать состояние для зависимости ${dep}.`)
     return resolved !== 'closed'
   })
-  if (!waitingFor.length) return { id, title, status: 'ready', baseSha: sha }
+  const external = step.blockedBy ?? []
+  if (!waitingFor.length) {
+    return external.length ? { id, title, status: 'blocked', waitingFor: external } : { id, title, status: 'ready', baseSha: sha }
+  }
 
   const dependencies = waitingFor.map(dep => dependencyAt(slug, dep))
-  const base = stackBase(pulls, dependencies)
-  if (base) {
-    return { id, title, status: 'stackable', waitingFor, baseSha: base.sha, base: { branch: base.head, pr: base.number } }
+  const candidate = stackBase(pulls, dependencies)
+  // Снятие ожидания записывается явным []. Ветка без поля может предшествовать блокировке.
+  const externalStack = candidate?.state(slug).find(item => item.id === id)?.blockedBy ?? external
+  if (candidate && !externalStack.length) {
+    return { id, title, status: 'stackable', waitingFor, baseSha: candidate.sha, base: { branch: candidate.head, pr: candidate.number } }
   }
   const waitingPrs = pulls.filter(pull => dependencies.some(dep => pull.changed.get(dep.slug)?.has(dep.id))).map(pull => pull.number)
-  return { id, title, status: 'blocked', waitingFor, waitingPrs }
+  return { id, title, status: 'blocked', waitingFor: [...waitingFor, ...externalStack], waitingPrs }
 }
 
 export function statusOf(root: string, options: { slug?: string; run: Runner; env?: NodeJS.ProcessEnv }): StatusResponse {

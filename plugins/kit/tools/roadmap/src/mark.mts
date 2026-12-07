@@ -18,6 +18,8 @@ interface MarkOptions {
   basis?: string
   replace?: boolean
   clear?: string
+  blockedBy?: string
+  unblock?: boolean
 }
 
 const MARK_STATUSES = ['spec-drafted', 'spec-validated', 'plan-drafted'] as const
@@ -33,7 +35,12 @@ export function markStep(root: string, id: string, options: MarkOptions, hooks?:
     const { ref, state, stateText, markdown, step } = located
     if (step.status === 'closed') return blocked(`Шаг ${id} уже закрыт.`)
 
-    const { status, manual, agent, basis, clear, replace } = options
+    const { status, manual, agent, basis, clear, replace, blockedBy, unblock } = options
+    if (blockedBy !== undefined && unblock) return blocked('--blocked-by и --unblock исключают друг друга.')
+    const sources = blockedBy?.split(',').map(item => item.trim()).filter(Boolean)
+    if (sources && !sources.length) return blocked('--blocked-by: укажите хотя бы один источник, например --blocked-by analyst.')
+    const nextBlockedBy = unblock ? [] : sources
+
     const nextStatus = MARK_STATUSES.find(candidate => candidate === status)
     if (status !== undefined && nextStatus === undefined) return blocked(`Недопустимый статус: ${status}.`)
     if (clear !== undefined && clear !== 'test-plan') return blocked('Для --clear допустимо только test-plan.')
@@ -51,7 +58,9 @@ export function markStep(root: string, id: string, options: MarkOptions, hooks?:
       ['testPlanPath', options.testPlan],
     ] as const
     const firstPath = paths.find(([, path]) => path !== undefined)?.[1]
-    if (!nextStatus && !clear && !estimate && firstPath === undefined) return blocked('Укажите хотя бы одну операцию mark.')
+    if (!nextStatus && !clear && !estimate && firstPath === undefined && !nextBlockedBy) {
+      return blocked('Укажите хотя бы одну операцию mark.')
+    }
 
     const original = JSON.stringify(step)
     if (firstPath !== undefined) {
@@ -95,6 +104,7 @@ export function markStep(root: string, id: string, options: MarkOptions, hooks?:
       if (!step.stepFolder) step.stepFolder = `${relative(root, folder).split(sep).join('/')}/`
     }
     if (clear) step.testPlanPath = null
+    if (nextBlockedBy) step.blockedBy = nextBlockedBy
     if (nextStatus && STATUSES.indexOf(nextStatus) > STATUSES.indexOf(step.status)) step.status = nextStatus
     if (estimate) step.estimate = estimate
 

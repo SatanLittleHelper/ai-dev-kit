@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { closeStep } from '../src/close.mts'
 import { processRunner } from '../src/git.mts'
-import { PLAN, PLAN_TEXT, TESTS, TESTS_TEXT, closeRepo, flowDonePr, flowStub, okTime, read, realFlowTask, sha, snapshot, stepIn, taskWith, tempDir, write } from './support.mts'
+import { serializeState } from '../src/state.mts'
+import { PLAN, PLAN_TEXT, TESTS, TESTS_TEXT, closeRepo, flowDonePr, flowStub, okTime, read, realFlowTask, sha, snapshot, stateOf, stepIn, taskWith, tempDir, write } from './support.mts'
 
 const ARCHIVE = 'tmp/archive/rm/b1'
 const snapshotOf = (dir: string): string => JSON.stringify(readdirSync(dir).sort().map(name => [name, sha(readFileSync(join(dir, name), 'utf8'))])) // содержимое каталога архива
@@ -373,4 +374,29 @@ test('I16: закрытый, неизвестный и неоднозначны�
   write(root, 'docs/other/roadmap-state.json', read(root, 'docs/rm/roadmap-state.json'))
   const ambiguous = closeStep(root, 'B1', { run: flowStub({ default: okTime(1, taskWith(hashes)) }) })
   assert.equal(ambiguous.result, 'needs-input'); assert.deepEqual([...(ambiguous.result === 'needs-input' ? ambiguous.options : [])].sort(), ['other', 'rm'])
+})
+
+const withBlocked = (root: string, blockedBy: string[]): void => {
+  const state = stateOf(root)
+  state.steps[0].blockedBy = blockedBy
+  write(root, 'docs/rm/roadmap-state.json', serializeState(state))
+}
+
+test('I17 (U17): ожидающий шаг не закрывается, файлы целые', () => {
+  const { root, hashes } = closeRepo()
+  withBlocked(root, ['analyst'])
+  const before = snapshot(root)
+  const result = closed(root, hashes)
+  assert.equal(result.result, 'blocked')
+  assert.match(result.reason ?? '', /analyst/)
+  assert.match(result.reason ?? '', /--unblock/)
+  assert.equal(existsSync(join(root, ARCHIVE)), false) // архив не создан; snapshot каталоги только обходит
+  assert.equal(snapshot(root), before)
+})
+
+test('I18 (U18): пустой blockedBy закрытию не мешает', () => {
+  const { root, hashes } = closeRepo()
+  withBlocked(root, [])
+  assert.equal(closed(root, hashes).result, 'ok')
+  assertClosed(root, hashes, 1.2)
 })
