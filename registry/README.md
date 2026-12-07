@@ -123,3 +123,21 @@ node plugins/kit/tools/kit/cli/main.mts adapters --text
 node plugins/kit/tools/kit/cli/main.mts registry validate
 node plugins/kit/tools/kit/cli/main.mts registry validate --text
 ```
+
+## Команда `kit doctor`
+
+Проверяет установку кита в проекте и на машине. Ничего не меняет и не обращается к сети.
+
+    node .claude/ai-dev-kit/plugins/kit/tools/kit/cli/main.mts doctor [--agents <claude,codex,opencode>] [--text]
+
+Выбор агентов берётся из `--agents` или `kit.agents`. Если ни один из этих источников не задан, команда определяет агентов по файлам проекта. JSON выводится по умолчанию. Флаг `--text` выводит текстовый отчёт.
+
+Проверки `written` относятся к конфигам проекта, а `confirmed` — к наличию CLI, установленных плагинов и файлов. Статусы проверок — `ok`, `warning`, `error` и `unchecked`.
+
+Для запуска `plugin list` и локального Prettier нужны ограничения на запись и доступ к сети. На macOS используется системный `sandbox-exec`, на Linux — `bwrap`. Если изоляция недоступна или проверка в ней не выполнилась, отчёт показывает `unchecked` с причиной.
+
+| Код | Значение |
+|---|---|
+| `0` | Ошибок нет. Возможны `warning` и `unchecked` |
+| `1` | Есть хотя бы одна проверка со статусом `error` |
+| `2` | Диагностика невозможна, например, вне Git-репозитория, при отсутствующем или неинициализированном ките, неверных аргументах или значении `kit.agents` |

@@ -4,7 +4,7 @@ import type { RegistryEntry } from '../types.mts'
 import { changed } from './shared.mts'
 
 const PATH = 'AGENTS.md'
-const START = '<!-- ai-dev-kit:rules:start (auto-generated, do not edit — regenerate via .claude/ai-dev-kit/rules/build-agents-md.sh) -->'
+export const START = '<!-- ai-dev-kit:rules:start (auto-generated, do not edit — regenerate via .claude/ai-dev-kit/rules/build-agents-md.sh) -->'
 const END = '<!-- ai-dev-kit:rules:end -->'
 
 function block(entries: readonly Readonly<RegistryEntry>[], existing: Readonly<Record<string, string>>, kitPath: string): string {
