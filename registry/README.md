@@ -62,7 +62,7 @@ node plugins/kit/tools/kit/cli/main.mts generate --check
 node plugins/kit/tools/kit/cli/main.mts registry validate
 ```
 
-Команда `generate` обновляет оба marketplace-манифеста, `BASE_PLUGINS` в `setup.sh`, блок `skills` в `opencode.jsonc` и блок импортов в `rules/RULES.md`. Установщик OpenCode подставляет путь к сабмодулю и добавляет недостающие источники. Скрипт `rules/build-agents-md.sh` читает порядок правил из `rule:RULES.imports` и обновляет свой блок в проектном `AGENTS.md`.
+Команда `generate` обновляет оба marketplace-манифеста, `BASE_PLUGINS` в `setup.sh`, блок `skills` в `opencode.jsonc` и блок импортов в `rules/RULES.md`. Она же копирует `src/` и `cli/` Forgejo CLI в `plugins/pr-flow-codex/forgejo/` и удаляет там лишние файлы. Установщик OpenCode подставляет путь к сабмодулю и добавляет недостающие источники. Скрипт `rules/build-agents-md.sh` читает порядок правил из `rule:RULES.imports` и обновляет свой блок в проектном `AGENTS.md`.
 
 `generate --check` сверяет сгенерированный вывод без записи. `registry validate` проверяет состав, поля и пути компонентов и выдаёт подробную диагностику расхождений.
 
@@ -84,7 +84,7 @@ node plugins/kit/tools/kit/cli/main.mts registry validate
 | `name` | да | Отображаемое имя (не пусто). |
 | `status` | да | `planned` — контракт есть, реализации адаптера ещё нет; `ready` — реализация добавлена. |
 
-В шаге B1 все три потребителя (`claude`, `codex`, `opencode`) имеют статус `planned`. Рабочие реализации появятся в B2–B4; существующие установщики пока продолжают обслуживать эти платформы.
+Все три адаптера реализованы в `plugins/kit/tools/kit/src/adapters/`. Установщики переключатся на адаптеры в шаге C2. До переключения тесты паритета выявляют расхождения между ними.
 
 Проверки каталога (читаются в `plugins/kit/tools/kit/src/adapter-catalog.mts`): корень — массив объектов; `id` в kebab-case и уникален; `name` непустое; `status` из допустимого набора. Отсутствующий файл, битый JSON, дубликат `id` и неизвестный статус дают ненулевой код возврата и сообщение с путём и причиной отказа.
 
@@ -96,7 +96,7 @@ node plugins/kit/tools/kit/cli/main.mts registry validate
 - **Исключение доставки.** `projectArtifacts` отсекает запись, у которой `delivery.<id адаптера> === false`, до вызова адаптера; остальные переопределения `delivery` применяет сам формат потребителя.
 - **Результат.** Список `Artifact` — `{ path, content }`, где `content` — полный текст сформированного файла. Формат записи манифеста, префиксы, пути установки, правила слияния и содержимое управляемого блока определяет конкретная реализация адаптера; это позволяет из одних входных данных собрать разные выходные форматы без изменения реестра.
 
-Реальные адаптеры Claude Code, Codex и OpenCode добавляются в B2–B4.
+Каждый адаптер создаётся фабрикой с параметрами `kitPath`, `repo`, `stackPlugins` и возвращает только изменяющиеся файлы. Файлы правил кита, нужные для блока `AGENTS.md`, передаются в `existingFiles` по пути `<kitPath>/rules/…`.
 
 ## Команда `kit adapters`
 

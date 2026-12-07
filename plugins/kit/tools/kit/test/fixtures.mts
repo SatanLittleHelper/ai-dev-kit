@@ -1,8 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { RegistryEntry } from '../src/types.mts'
 
+export const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
 export const REG = 'registry/components.json'
 export const CC = '.claude-plugin/marketplace.json'
 export const AG = '.agents/plugins/marketplace.json'

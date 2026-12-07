@@ -43,7 +43,7 @@ export function projectCodexMarketplace(entries: RegistryEntry[]): CodexRecord[]
   return out
 }
 
-export function projectOpenCode(entries: RegistryEntry[]): { skills: string[]; plugins: string[] } {
+export function projectOpenCode(entries: readonly RegistryEntry[]): { skills: string[]; plugins: string[] } {
   const skills: string[] = []
   const plugins: string[] = []
   for (const e of entries) {
@@ -56,7 +56,7 @@ export function projectOpenCode(entries: RegistryEntry[]): { skills: string[]; p
   return { skills, plugins }
 }
 
-export function projectBasePlugins(entries: RegistryEntry[]): string[] {
+export function projectBasePlugins(entries: readonly RegistryEntry[]): string[] {
   return entries
     .filter(e => (e.kind === 'skill-plugin' || e.kind === 'mod') && overrideOf(e, 'claude') !== false)
     .map(e => e.id)
