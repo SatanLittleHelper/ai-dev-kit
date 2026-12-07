@@ -46,7 +46,7 @@ Run `node <base>/../../tools/roadmap/cli/main.mts <команда>`, where `<bas
 | `status [<slug>]` | Find ready, blocked, in-flight and stackable checkpoints |
 | `pick <id>` | Create the work branch, isolate the roadmap and print the `flow start` command |
 | `close <id>` | Archive plans and close the checkpoint before creating its PR |
-| `mark <id> --roadmap <slug>` | Register documents and record revised estimates |
+| `mark <id> --roadmap <slug>` | Register documents, record revised estimates, and set or clear external blockers (`--blocked-by`, `--unblock`) |
 | `finish <slug>` | Remove the completed roadmap and its finished local tasks after the last PR merges |
 
 The agent decides how to decompose the work, sets estimate ranges, and writes the specs, test plans and implementation plans.
@@ -121,6 +121,12 @@ Each step gets its own folder under `docs/<feature-slug>/steps/`, named by the s
 
 `status` is one of, in order: `not-started` → `spec-drafted` → `spec-validated` → `plan-drafted` → `implemented` → `closed`. For a step with no design doc (drafted with `writing-plans` directly, or a step that needs no architectural decision), the `spec-*` stages are skipped — status goes straight from `not-started` to `plan-drafted` with `specPath: null`.
 
+`blockedBy` is an optional list of external things a step waits for (`["analyst"]`; `null` means absent). It is not a lifecycle stage: the schema rejects `"status": "blocked"`. Set it with `mark <id> --roadmap <slug> --blocked-by "analyst, PR #305"` (comma-separated, at least one source; it replaces the whole list), clear it with `--unblock`.
+
+A step that is neither closed nor in-flight and has a non-empty wait is `blocked`, with the sources in `waitingFor`, and `pick` refuses it. The wait is read from main, except when stacking on an open PR that closes the outstanding dependencies: then the step's record in that PR's branch decides — `[]` allows stacking, a non-empty list blocks it, an absent key falls back to main. The branch record is a full copy, so a value it merely inherited at fork time also wins over a later change on main; rebase the PR branch if the wait changed after it forked.
+
+`close` refuses a waiting step (it reads the working tree), and `validate` flags a wait on a closed step.
+
 Who updates the file, and when:
 
 - `init` creates the state from the roadmap checklist with dependencies, status and initial estimates.
@@ -131,7 +137,7 @@ Who updates the file, and when:
 
 ## Dependencies
 
-A checkpoint's markdown line may end with a machine-readable dependency tag: `(depends: <id>[, <id>...])`, listing the checkpoints that must be closed first. A bare `<id>` refers to a checkpoint **in the same roadmap**; `<feature-slug>:<id>` refers to a checkpoint in a **neighbouring roadmap** — `<feature-slug>` is the name of that roadmap's `docs/<feature-slug>/` folder. Omit the tag entirely when a checkpoint has no dependency — most checkpoints, especially ones in different steps that just wait on their own design, have none. Other external dependencies (an auth/user prerequisite, a merge of an unrelated PR, etc.) stay as free prose in the checkpoint's own line or in the roadmap's `Context`/`Зависимости от ...` sections.
+A checkpoint's markdown line may end with a machine-readable dependency tag: `(depends: <id>[, <id>...])`, listing the checkpoints that must be closed first. A bare `<id>` refers to a checkpoint **in the same roadmap**; `<feature-slug>:<id>` refers to a checkpoint in a **neighbouring roadmap** — `<feature-slug>` is the name of that roadmap's `docs/<feature-slug>/` folder. Omit the tag entirely when a checkpoint has no dependency — most checkpoints, especially ones in different steps that just wait on their own design, have none. Record external dependencies in the step's `blockedBy` (see `## State File`). They may also appear as free prose in the checkpoint's line or in the roadmap's `Context`/`Зависимости от ...` sections.
 
 ```markdown
 - [ ] 1.1b — [backend] ... (Jira: ACD-59) (depends: 1.1a)
@@ -142,13 +148,13 @@ The optional `(est: ...)` tag (`## Estimates`) goes before `(depends: ...)`; `de
 
 `docs/<feature-slug>/roadmap-state.json` mirrors the same information machine-readably: every step entry gets a `"dependsOn": string[]` field (array of checkpoint ids, written exactly as in the tag — `"A1"` or `"ui-kit-e2e:B1"`; empty array when there's no dependency) — `references/writing.md` populates it straight from the markdown tags when creating the state file (see `## State File` above).
 
-A checkpoint is **ready to pick up** when it is unchecked (`- [ ]`) and every entry in its `dependsOn` is satisfied. A bare id is satisfied when that step has `status: "closed"` in this roadmap's `roadmap-state.json`. A `<slug>:<id>` entry is resolved against `docs/<slug>/roadmap-state.json` the same way, and:
+A checkpoint is **ready to pick up** when it is unchecked (`- [ ]`), every entry in its `dependsOn` is satisfied, and its `blockedBy` is empty or absent. A bare id is satisfied when that step has `status: "closed"` in this roadmap's `roadmap-state.json`. A `<slug>:<id>` entry is resolved against `docs/<slug>/roadmap-state.json` the same way, and:
 
 - if `docs/<slug>/` no longer exists, it is **satisfied** — a fully checked-off roadmap is deleted (see "When a roadmap is fully checked off"), so absence means it finished;
 - if the folder exists but has no state file, fall back to the dependency's checkbox in that roadmap's markdown (`- [x]` = satisfied);
 - if the state file exists but has no step with that id, the reference is **broken**: treat the checkpoint as blocked and tell the user to fix the tag instead of guessing.
 
-A blocked checkpoint is **stackable** when every unsatisfied dependency is `closed` in the branch of one open PR (or a chain of PRs); it can then be started from that PR's head branch (see `references/sync-and-isolate.md` and `references/executing-checkpoints.md` step 3). This doesn't make it ready: on main the dependency stays unsatisfied until the PR merges.
+A blocked checkpoint is **stackable** when every unsatisfied dependency is `closed` in the branch of one open PR (or a chain of PRs) and its external wait is empty under the rules in `## State File`. Start it from that PR's head branch (see `references/sync-and-isolate.md` and `references/executing-checkpoints.md` step 3). On main, the dependency stays unsatisfied until the PR merges.
 
 Cross-roadmap references are one-directional and read-only: a checkpoint never edits the other roadmap's files. Multiple checkpoints can be ready at once — that's exactly what makes them safe to parallelize. `references/executing-checkpoints.md` uses this to decide which checkpoint(s) it can offer, instead of always assuming strict top-to-bottom order.
 

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { join } from 'node:path'
+import { readState } from '../src/state.mts'
+import { statusOf } from '../src/status.mts'
 import { validateRoadmaps } from '../src/validate.mts'
-import { roadmapMd, stateJson, stepLine, stepState, tempDir, write } from './support.mts'
+import { GITHUB, commitAll, ghPrs, hostRunner, pushAll, repoWithOrigin, roadmapMd, stateJson, stepLine, stepState, tempDir, write } from './support.mts'
 
 const EST = '1–2д / agent: 0.5–1д'
 
@@ -107,5 +110,69 @@ test('U22: состояние чужого роадмапа есть, шага �
   assert.deepEqual([problems[0].step, problems[0].line], ['A1', 5])
   assert.match(problems[0].message, /битая/)
   assert.match(problems[0].message, /other/)
+})
+
+test('U23 (U1): состояние с blockedBy проходит readState, validate и status, список сохранён', () => {
+  const { work } = repoWithOrigin()
+  project('feat', [stepLine('A1', { est: EST })], [A1({ blockedBy: ['analyst'] })], work)
+  commitAll(work, 'init')
+  pushAll(work)
+  const parsed = readState(join(work, 'docs/feat/roadmap-state.json'))
+  assert.ok(parsed.kind === 'ok')
+  assert.deepEqual(parsed.state.steps[0]?.blockedBy, ['analyst'])
+  assert.deepEqual(validateRoadmaps(work, 'feat'), [])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([]) }, GITHUB).run, env: {} })
+  assert.ok(res.result === 'ok')
+  assert.ok(res.roadmaps.find(r => r.slug === 'feat')?.steps.some(s => s.id === 'A1')) // роадмап не выброшен из-за неизвестного ключа
+})
+
+test('U25 (U20): неверный status называет шаг, значение и допустимые стадии', () => {
+  const root = project('feat', [stepLine('B3', { est: EST })], [stepState('B3', { status: 'blocked' as never })])
+  const result = readState(join(root, 'docs/feat/roadmap-state.json'))
+  assert.ok(result.kind === 'error')
+  assert.match(result.message, /шаг B3/)
+  assert.match(result.message, /status/)
+  assert.match(result.message, /"blocked"/)
+  assert.match(result.message, /not-started, spec-drafted, spec-validated, plan-drafted, implemented, closed/)
+})
+
+test('U26 (U22): шаг без id диагностируется по позиции', () => {
+  const root = project('feat', [stepLine('A1', { est: EST })], [stepState('A1'), stepState('A2'), { title: 1, ticket: 'TBD', status: 'not-started', dependsOn: [] } as never])
+  const result = readState(join(root, 'docs/feat/roadmap-state.json'))
+  assert.ok(result.kind === 'error')
+  assert.match(result.message, /шаг 3/)
+  assert.match(result.message, /id/)
+})
+
+for (const [name, over] of [
+  ['U24 (U3): blockedBy строкой отклоняется с шагом и полем', { blockedBy: 'analyst' as never }],
+  ['U27 (U4): нестроковый элемент массива отклоняется', { blockedBy: ['analyst', 305] as never }],
+  ['U28 (U5): пустой элемент массива отклоняется', { blockedBy: ['analyst', '  '] }],
+] as const) test(name, () => {
+  const root = project('feat', [stepLine('A1', { est: EST })], [A1(over)])
+  const result = readState(join(root, 'docs/feat/roadmap-state.json'))
+  assert.ok(result.kind === 'error')
+  assert.match(result.message, /шаг A1/)
+  assert.match(result.message, /blockedBy/)
+})
+
+test('U29 (U19): blockedBy у закрытого шага — расхождение; пустой массив — нет', () => {
+  const stale = project('feat', [stepLine('A1', { checked: true, est: EST })], [A1({ status: 'closed', blockedBy: ['analyst'] })])
+  const problems = validateRoadmaps(stale, 'feat')
+  assert.equal(problems.length, 1)
+  assert.match(problems[0].message, /Закрытый шаг/)
+  assert.match(problems[0].message, /blockedBy/)
+  const empty = project('feat', [stepLine('A1', { checked: true, est: EST })], [A1({ status: 'closed', blockedBy: [] })])
+  assert.deepEqual(validateRoadmaps(empty, 'feat'), [])
+})
+
+test('U30 (U21): больше пяти проблем — ровно первые пять со счётчиком', () => {
+  const broken = Array.from({ length: 7 }, (_, i) => A1({ id: `A${i + 1}`, status: 'wip' as never }))
+  const root = project('feat', [stepLine('A1', { est: EST })])
+  write(root, 'docs/feat/roadmap-state.json', stateJson(broken, 'feat'))
+  const result = readState(join(root, 'docs/feat/roadmap-state.json'))
+  assert.ok(result.kind === 'error')
+  assert.deepEqual(result.message.match(/шаг A\d+/g), ['шаг A1', 'шаг A2', 'шаг A3', 'шаг A4', 'шаг A5'])
+  assert.match(result.message, /\(и ещё 2\)/)
 })
 

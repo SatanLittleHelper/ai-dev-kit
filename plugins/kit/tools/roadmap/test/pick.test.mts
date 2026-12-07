@@ -6,7 +6,7 @@ import { estimateRoadmaps } from '../src/estimate.mts'
 import { initRoadmap } from '../src/init.mts'
 import { pickStep } from '../src/pick.mts'
 import type { Io, StateStep } from '../src/types.mts'
-import { GITHUB, commitAll, git, hostRunner, okJson, pushAll, read, repoWithOrigin, roadmapMd, stateJson, stepLine, stepState, tempDir, write } from './support.mts'
+import { GITHUB, commitAll, ghPrs, git, hostRunner, okJson, prBranch, pushAll, read, repoWithOrigin, roadmapMd, stateJson, stepLine, stepState, tempDir, write } from './support.mts'
 
 const STATE = 'docs/feat/roadmap-state.json'
 const MD = 'docs/feat/2026-01-01-feat-roadmap.md'
@@ -280,4 +280,25 @@ test('Регрессия: pick с совпадающими идентифика�
   assert.deepEqual(branches(work), [...before, 'b'].sort())
   assert.equal(stateOf(work).steps[0].stepFolder, 'docs/feat/steps/core/')
   assert.equal(existsSync(join(work, 'docs/other')), false)
+})
+
+test('U48 (U10): pick ожидающего шага отказывает с источником и не трогает файлы', () => {
+  const { work } = setup([stepState('A1', { blockedBy: ['analyst'] })], [stepLine('A1', { est: EST })])
+  const beforeBranches = branches(work)
+  const beforeState = read(work, STATE)
+  const res = pick(work, 'A1', { branch: 'x', stepSlug: 'a1' })
+  assert.equal(res.result, 'blocked')
+  assert.match(res.result === 'blocked' ? res.reason ?? '' : '', /analyst/)
+  assert.deepEqual(branches(work), beforeBranches)
+  assert.equal(read(work, STATE), beforeState)
+})
+
+test('U49 (U27): pick отказывает, когда база помечает шаг ожидающим', () => {
+  const { work } = setup([stepState('A1'), stepState('A2', { dependsOn: ['A1'] })], [stepLine('A1', { est: EST }), stepLine('A2', { est: EST, depends: ['A1'] })])
+  prBranch(work, 'pr-a1', [stepState('A1', { status: 'closed' }), stepState('A2', { dependsOn: ['A1'], blockedBy: ['analyst'] })])
+  const beforeBranches = branches(work)
+  const res = pick(work, 'A2', { branch: 'x', stepSlug: 'a2', run: hostRunner({ gh: ghPrs([{ number: 31, head: 'pr-a1' }]) }, GITHUB).run, env: {} })
+  assert.equal(res.result, 'blocked')
+  assert.match(res.result === 'blocked' ? res.reason ?? '' : '', /analyst/)
+  assert.deepEqual(branches(work), beforeBranches)
 })

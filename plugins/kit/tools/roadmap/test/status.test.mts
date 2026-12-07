@@ -4,7 +4,8 @@ import { estimateRoadmaps } from '../src/estimate.mts'
 import { statusOf } from '../src/status.mts'
 import { validateRoadmaps } from '../src/validate.mts'
 import type { StateStep } from '../src/types.mts'
-import { FORGE, GITHUB, commitAll, git, hostRunner, okJson, pushAll, repoWithOrigin, roadmapMd, stateJson, stepLine, stepState, write } from './support.mts'
+import { FORGE, GITHUB, commitAll, ghPrs, git, hostRunner, okJson, prBranch, pushAll, repoWithOrigin, roadmapMd, stateJson, stepLine, stepState, write } from './support.mts'
+import type { Pr } from './support.mts'
 
 const STATE = 'docs/feat/roadmap-state.json'
 const MD = 'docs/feat/2026-01-01-feat-roadmap.md'
@@ -21,21 +22,6 @@ function setup(steps: StateStep[], lines: string[], extra: (work: string) => voi
   pushAll(work)
   return { origin, work }
 }
-
-// PR-ветка: настоящий коммит с правкой состояния на origin; base — ветка, от которой она отходит.
-function prBranch(work: string, branch: string, steps: StateStep[], base = 'trunk'): void {
-  git(work, 'switch', '-q', '-c', branch, base)
-  write(work, STATE, stateJson(steps))
-  commitAll(work, branch)
-  git(work, 'push', '-q', 'origin', branch)
-  git(work, 'switch', '-q', 'trunk')
-}
-
-interface Pr { number: number; head: string; base?: string; files?: string[] }
-
-const ghPrs = (prs: Pr[]) => (args: string[]) => args.includes('list')
-  ? okJson(prs.map(p => ({ number: p.number, title: `PR ${p.number}`, headRefName: p.head, baseRefName: p.base ?? 'trunk', url: `https://github.com/o/r/pull/${p.number}`, files: (p.files ?? [STATE]).map(path => ({ path })) })))
-  : { code: 1, stdout: '', stderr: 'неожиданный вызов' }
 
 const forgejoPrs = (prs: Pr[]) => (args: string[]) => {
   if (!args.some(arg => arg.endsWith('forgejo/cli/main.mts'))) return { code: 1, stdout: '', stderr: 'не CLI Forgejo' }
@@ -255,4 +241,83 @@ test('I1: решения принимаются по origin/<default>, а не �
   assert.equal(stepIn(res, 'A1')?.status, 'closed')
   assert.equal(res.result === 'ok' && res.default, 'trunk')
   assert.equal(res.result === 'ok' && res.behind, 2)
+})
+
+test('U44 (U23): старый state без ключей путей валиден и классифицируется ready', () => {
+  const legacy = { id: 'A1', title: 'A1', ticket: 'TBD', dependsOn: [], status: 'not-started', estimate: { manual: { min: 1, max: 2 }, agent: { min: 0.5, max: 1 }, basis: 'initial', actualDays: null } }
+  const { work } = setup([legacy as never], [stepLine('A1', { est: EST })])
+  assert.deepEqual(validateRoadmaps(work, 'feat'), [])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([]) }, GITHUB).run, env: {} })
+  assert.equal(stepIn(res, 'A1')?.status, 'ready')
+})
+
+test('U45 (U6): шаг с blockedBy и без зависимостей — blocked с причиной', () => {
+  const { work } = setup([stepState('A1', { blockedBy: ['analyst'] })], [stepLine('A1', { est: EST })])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([]) }, GITHUB).run, env: {} })
+  assert.deepEqual([stepIn(res, 'A1')?.status, stepIn(res, 'A1')?.waitingFor], ['blocked', ['analyst']])
+})
+
+test('U46 (U7): зависимости первыми, внешнее ожидание после них', () => {
+  const { work } = setup([stepState('A1'), stepState('A2', { dependsOn: ['A1'], blockedBy: ['analyst'] })], [stepLine('A1', { est: EST }), stepLine('A2', { est: EST, depends: ['A1'] })])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([]) }, GITHUB).run, env: {} })
+  assert.deepEqual([stepIn(res, 'A2')?.status, stepIn(res, 'A2')?.waitingFor], ['blocked', ['A1', 'analyst']])
+})
+
+test('U47 (U8): ожидание и на main, и в базе — по-прежнему blocked', () => {
+  const { work } = setup([stepState('A1'), stepState('A2', { dependsOn: ['A1'], blockedBy: ['analyst'] })], [stepLine('A1', { est: EST }), stepLine('A2', { est: EST, depends: ['A1'] })])
+  prBranch(work, 'pr-a1', [stepState('A1', { status: 'closed' }), stepState('A2', { dependsOn: ['A1'], blockedBy: ['analyst'] })])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([{ number: 31, head: 'pr-a1' }]) }, GITHUB).run, env: {} })
+  assert.deepEqual([stepIn(res, 'A2')?.status, stepIn(res, 'A2')?.base], ['blocked', undefined])
+})
+
+test('U51 (U26): база сняла блок — stackable', () => {
+  const { work } = setup([stepState('A1'), stepState('A2', { dependsOn: ['A1'], blockedBy: ['analyst'] })], [stepLine('A1', { est: EST }), stepLine('A2', { est: EST, depends: ['A1'] })])
+  prBranch(work, 'pr-a1', [stepState('A1', { status: 'closed' }), stepState('A2', { dependsOn: ['A1'], blockedBy: [] })])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([{ number: 31, head: 'pr-a1' }]) }, GITHUB).run, env: {} })
+  assert.deepEqual([stepIn(res, 'A2')?.status, stepIn(res, 'A2')?.base], ['stackable', { branch: 'pr-a1', pr: 31 }])
+})
+
+test('U53 (U28): ветка старше блокировки на main не снимает её', () => {
+  const { work } = setup([stepState('A1'), stepState('A2', { dependsOn: ['A1'] })], [stepLine('A1', { est: EST }), stepLine('A2', { est: EST, depends: ['A1'] })])
+  prBranch(work, 'pr-a1', [stepState('A1', { status: 'closed' }), stepState('A2', { dependsOn: ['A1'] })])
+  write(work, STATE, stateJson([stepState('A1'), stepState('A2', { dependsOn: ['A1'], blockedBy: ['analyst'] })]))
+  commitAll(work, 'block A2')
+  pushAll(work)
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([{ number: 31, head: 'pr-a1' }]) }, GITHUB).run, env: {} })
+  assert.deepEqual([stepIn(res, 'A2')?.status, stepIn(res, 'A2')?.waitingFor], ['blocked', ['A1', 'analyst']])
+})
+
+test('U52 (U27): блок в базе запрещает stack и добавляет источник', () => {
+  const { work } = setup([stepState('A1'), stepState('A2', { dependsOn: ['A1'] })], [stepLine('A1', { est: EST }), stepLine('A2', { est: EST, depends: ['A1'] })])
+  prBranch(work, 'pr-a1', [stepState('A1', { status: 'closed' }), stepState('A2', { dependsOn: ['A1'], blockedBy: ['analyst'] })])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([{ number: 31, head: 'pr-a1' }]) }, GITHUB).run, env: {} })
+  assert.deepEqual([stepIn(res, 'A2')?.status, stepIn(res, 'A2')?.waitingFor], ['blocked', ['A1', 'analyst']])
+})
+
+test('U48 (U9): реально изменённый в PR шаг остаётся in-flight, ожидание не перебивает', () => {
+  const { work } = setup([stepState('A1', { blockedBy: ['analyst'] })], [stepLine('A1', { est: EST })])
+  prBranch(work, 'pr-a1', [stepState('A1', { status: 'implemented', blockedBy: ['analyst'] })])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([{ number: 31, head: 'pr-a1' }]) }, GITHUB).run, env: {} })
+  assert.deepEqual([stepIn(res, 'A1')?.status, stepIn(res, 'A1')?.pr?.number], ['in-flight', 31])
+})
+
+test('U49 (U11): closed с leftover-полем остаётся closed', () => {
+  const { work } = setup([stepState('A1', { status: 'closed', blockedBy: ['analyst'] })], [stepLine('A1', { checked: true, est: EST })])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([]) }, GITHUB).run, env: {} })
+  assert.equal(stepIn(res, 'A1')?.status, 'closed')
+})
+
+test('U50 (U2): явный null валиден и равен отсутствию', () => {
+  const { work } = setup([stepState('A1', { blockedBy: null as never })], [stepLine('A1', { est: EST })])
+  assert.deepEqual(validateRoadmaps(work, 'feat'), [])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([]) }, GITHUB).run, env: {} })
+  assert.equal(stepIn(res, 'A1')?.status, 'ready')
+})
+
+test('U54: отсутствующий ключ пути на main и null в PR не делают шаг in-flight', () => {
+  const { testPlanPath, ...legacy } = stepState('A1')
+  const { work } = setup([legacy as never], [stepLine('A1', { est: EST })])
+  prBranch(work, 'pr-a1', [stepState('A1')])
+  const res = statusOf(work, { run: hostRunner({ gh: ghPrs([{ number: 31, head: 'pr-a1' }]) }, GITHUB).run, env: {} })
+  assert.equal(stepIn(res, 'A1')?.status, 'ready')
 })

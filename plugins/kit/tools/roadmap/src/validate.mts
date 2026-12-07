@@ -43,6 +43,7 @@ export function validateRoadmaps(root: string, slug?: string): Problem[] {
       if (stateSteps && !saved) issue('Шаг отсутствует в состоянии.')
       if (saved) {
         if (step.checked !== (saved.status === 'closed')) issue('Чекбокс расходится со статусом closed.')
+        if (saved.status === 'closed' && saved.blockedBy?.length) issue('Закрытый шаг не может ждать (blockedBy).')
         if (!sameEstimate(step.estimate, saved.estimate)) issue('Тег est расходится с оценкой в состоянии.')
         if (step.dependsOn.length !== saved.dependsOn.length
           || step.dependsOn.some((dep, i) => dep !== saved.dependsOn[i])) issue('Тег depends расходится с зависимостями в состоянии.')

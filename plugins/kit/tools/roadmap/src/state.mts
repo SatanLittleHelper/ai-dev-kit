@@ -11,24 +11,53 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isRange = (value: unknown): boolean =>
   isObject(value) && Number.isFinite(value.min) && Number.isFinite(value.max)
 
-function isStep(value: unknown): value is StateStep {
-  if (!isObject(value)) return false
-  const { id, title, ticket, status, dependsOn, estimate } = value
-  return typeof id === 'string' && typeof title === 'string' && typeof ticket === 'string'
-    && STATUSES.some(item => item === status)
-    && Array.isArray(dependsOn) && dependsOn.every(item => typeof item === 'string')
-    && ['stepFolder', 'specPath', 'testPlanPath', 'planPath'].every(key => value[key] === null || typeof value[key] === 'string')
-    && (estimate == null || (isObject(estimate) && isRange(estimate.manual) && isRange(estimate.agent)))
+const PATH_KEYS = ['stepFolder', 'specPath', 'testPlanPath', 'planPath'] as const
+
+function stepProblems(value: unknown, position: number): string[] {
+  if (!isObject(value)) return [`шаг ${position}: ожидается объект`]
+  const label = typeof value.id === 'string' && value.id ? `шаг ${value.id}` : `шаг ${position}`
+  const problems: string[] = []
+  if (typeof value.id !== 'string') problems.push(`${label}: id должен быть строкой`)
+  if (typeof value.title !== 'string') problems.push(`${label}: title должен быть строкой`)
+  if (typeof value.ticket !== 'string') problems.push(`${label}: ticket должен быть строкой`)
+  if (!STATUSES.some(item => item === value.status)) problems.push(`${label}: status ${JSON.stringify(value.status)} недопустим, допустимы: ${STATUSES.join(', ')}`)
+  if (!Array.isArray(value.dependsOn) || !value.dependsOn.every(item => typeof item === 'string')) problems.push(`${label}: dependsOn должен быть массивом строк`)
+  for (const key of PATH_KEYS) if (value[key] != null && typeof value[key] !== 'string') problems.push(`${label}: ${key} должен быть null или строкой`)
+  if (!(value.estimate == null || (isObject(value.estimate) && isRange(value.estimate.manual) && isRange(value.estimate.agent)))) problems.push(`${label}: estimate должен быть null или объектом с диапазонами manual и agent`)
+  if (value.blockedBy != null
+    && !(Array.isArray(value.blockedBy) && value.blockedBy.every(item => typeof item === 'string' && item.trim()))) {
+    problems.push(`${label}: blockedBy должен быть null или массивом непустых строк`)
+  }
+  return problems
+}
+
+function stateProblems(value: unknown): string[] {
+  if (!isObject(value)) return ['корень файла должен быть объектом']
+  const problems: string[] = []
+  for (const key of ['feature', 'roadmapPath', 'updatedAt'] as const) if (typeof value[key] !== 'string') problems.push(`${key} должен быть строкой`)
+  if (!Array.isArray(value.steps)) return [...problems, 'steps должен быть массивом']
+  return [...problems, ...value.steps.flatMap((step, index) => stepProblems(step, index + 1))]
+}
+
+// Нормализация держит in-memory шаг в типе StateStep (пути null, а не undefined)
+// и приводит оба снимка overlay.differs (строгий !== по путям) к одной форме — иначе «нет ключа» vs null дают ложный in-flight.
+function normalizeStep(value: StateStep): StateStep {
+  const step = { ...value }
+  for (const key of PATH_KEYS) step[key] ??= null
+  if (step.blockedBy === null) delete step.blockedBy // явный null равноправен отсутствию: ключ убирается, тип остается string[]
+  return step
 }
 
 export function parseStateText(text: string): ParsedState {
   try {
     const value: unknown = JSON.parse(text)
-    if (!isObject(value) || typeof value.feature !== 'string' || typeof value.roadmapPath !== 'string'
-      || typeof value.updatedAt !== 'string' || !Array.isArray(value.steps) || !value.steps.every(isStep)) {
-      return { kind: 'error', message: 'Неверная структура roadmap-state.json.' }
+    const problems = stateProblems(value)
+    if (problems.length) {
+      const shown = problems.slice(0, 5).join('; ')
+      return { kind: 'error', message: `Неверная структура roadmap-state.json: ${shown}${problems.length > 5 ? ` (и ещё ${problems.length - 5})` : ''}.` }
     }
-    return { kind: 'ok', state: { ...value, feature: value.feature, roadmapPath: value.roadmapPath, updatedAt: value.updatedAt, steps: value.steps } }
+    const state = value as RoadmapState
+    return { kind: 'ok', state: { ...state, steps: state.steps.map(normalizeStep) } }
   } catch (error) {
     return { kind: 'error', message: `Не удалось разобрать roadmap-state.json: ${errorMessage(error)}` }
   }

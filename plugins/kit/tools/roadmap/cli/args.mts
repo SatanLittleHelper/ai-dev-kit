@@ -7,10 +7,10 @@ const VALUE_FLAGS = {
   '--roadmap': 'roadmap', '--branch': 'branch', '--step-slug': 'stepSlug',
   '--days': 'days', '--gap': 'gap', '--status': 'status', '--spec': 'spec',
   '--plan': 'plan', '--test-plan': 'testPlan', '--manual': 'manual', '--agent': 'agent',
-  '--basis': 'basis', '--clear': 'clear',
+  '--basis': 'basis', '--clear': 'clear', '--blocked-by': 'blockedBy',
 } as const
 
-const BOOLEAN_FLAGS = { '--check': 'check', '--no-flow': 'noFlow', '--dry-run': 'dryRun', '--replace': 'replace' } as const
+const BOOLEAN_FLAGS = { '--check': 'check', '--no-flow': 'noFlow', '--dry-run': 'dryRun', '--replace': 'replace', '--unblock': 'unblock' } as const
 const FLAGS: Record<Command, string[]> = {
   validate: [],
   init: [],
@@ -18,7 +18,7 @@ const FLAGS: Record<Command, string[]> = {
   status: [],
   pick: ['--roadmap', '--branch', '--step-slug'],
   close: ['--roadmap', '--days', '--gap', '--no-flow', '--dry-run'],
-  mark: ['--roadmap', '--status', '--spec', '--plan', '--test-plan', '--manual', '--agent', '--basis', '--replace', '--clear'],
+  mark: ['--roadmap', '--status', '--spec', '--plan', '--test-plan', '--manual', '--agent', '--basis', '--replace', '--clear', '--blocked-by', '--unblock'],
   finish: ['--dry-run'],
 }
 
