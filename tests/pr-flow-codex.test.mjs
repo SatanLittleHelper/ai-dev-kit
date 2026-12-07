@@ -71,10 +71,20 @@ test('U15: установленная копия работает из пути 
   assert.ok(f.run({ hook_event_name: 'UserPromptSubmit', prompt: 'сделай ПР' }, copy)
     .hookSpecificOutput.additionalContext.includes(join(copy, 'skills/pr-flow/SKILL.md')))
 })
-test('U20: неполный diff блокирует PR и сообщает причину', () => {
-  for (const [fail, files] of [['names', 'M\tREADME.md'], ['migration', 'M\tdb/migrations/1.sql'], ['package', 'M\tpackage.json']]) {
+test('U17: неопределимый base не отклоняет корректный PR', () => {
+  const f = fixture({ head: '' }); writeFileSync(join(f.dir, 'body.md'), good)
+  assert.deepEqual(f.bash('gh pr create --body-file body.md'), {})
+})
+test('U18: validate.sh пропускает корректное описание, если дифф с base не получить', () => {
+  const f = fixture({ fail: 'names' }); writeFileSync(join(f.dir, 'body.md'), good)
+  const out = spawnSync('/bin/sh', [join(plugin, 'hooks/validate.sh'), 'absent', 'body.md'], { cwd: f.dir, env: f.env, encoding: 'utf8' })
+  assert.equal(out.status, 0, out.stderr)
+  assert.match(out.stderr, /Не удалось/)
+})
+test('U20: при частичном сбое диффа хук держит границу по списку файлов', () => {
+  for (const [fail, files, level] of [['migration', 'M\tdb/migrations/1.sql', /Серьёзные/], ['package', 'M\tpackage.json', /Средние/]]) {
     const f = fixture({ fail, files }); writeFileSync(join(f.dir, 'body.md'), good)
-    assert.match(reason(f.bash('gh pr create --base main --body-file body.md')), /Не удалось/)
+    assert.match(reason(f.bash('gh pr create --base main --body-file body.md')), level)
   }
 })
 test('U21: диагностика без доступного Node', () => {
@@ -114,9 +124,9 @@ test('U22: явная проверка тела без хука', () => {
   assert.equal(remoteHead.status, 0)
   assert.equal(readFileSync(log, 'utf8').trim(), 'diff --name-status -M origin/main...HEAD')
   const secret = 'fixture-forgejo-secret'
-  for (const [fail, files] of [['names', 'M\tREADME.md'], ['migration', 'M\tdb/migrations/1.sql'], ['package', 'M\tpackage.json']]) {
+  for (const [fail, files] of [['migration', 'M\tdb/migrations/1.sql'], ['package', 'M\tpackage.json']]) {
     const out = run({ ...f.env, PR_FAIL: fail, PR_FILES: files, FORGEJO_TOKEN: secret })
-    assert.equal(out.status, 2)
+    assert.equal(out.status, 1, out.stderr)
     assert.match(out.stderr, /Не удалось/)
     assert.ok(!(out.stdout + out.stderr).includes(secret))
     writeFileSync(path, 'плохо')

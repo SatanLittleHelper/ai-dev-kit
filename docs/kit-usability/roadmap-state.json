@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-07T14:29:04.430Z",
+  "updatedAt": "2026-12-07T14:37:22.778Z",
   "steps": [
     {
       "id": "A1",
@@ -153,7 +153,7 @@
     },
     {
       "id": "B5",
-      "title": "[adapter] Порт `pr-flow` в OpenCode",
+      "title": "Единый `pr-flow` с адаптерами и порт в OpenCode",
       "ticket": "TBD",
       "dependsOn": [
         "A1",
@@ -161,19 +161,19 @@
       ],
       "estimate": {
         "manual": {
-          "min": 1,
-          "max": 2
+          "min": 3,
+          "max": 5
         },
         "agent": {
-          "min": 0.5,
-          "max": 1.5
+          "min": 1.5,
+          "max": 3
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.2
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/pr-flow-opencode/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/pr-flow-opencode/2026-12-07-pr-flow-opencode-design.md",
       "testPlanPath": null,
       "planPath": null
     },

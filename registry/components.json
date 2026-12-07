@@ -37,7 +37,9 @@
         "codex": {
           "source": "./plugins/pr-flow-codex"
         },
-        "opencode": false
+        "opencode": {
+          "source": "./mods/pr-flow-opencode"
+        }
       }
     },
     {

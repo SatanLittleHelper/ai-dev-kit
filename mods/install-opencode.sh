@@ -2,8 +2,8 @@
 # Registers ai-dev-kit for OpenCode in the current project:
 #   1. generates/flattens the always-on rules into AGENTS.md (OpenCode reads AGENTS.md,
 #      not the @import chain — same reason as Codex; build-agents-md.sh is idempotent);
-#   2. adds the kit skills source, the /pr-dashboard and /roadmap commands and the
-#      TUI buttons plugin to the project's opencode.jsonc (missing keys only).
+#   2. adds the kit skills source, the /pr-dashboard and /roadmap commands, pr-flow
+#      and the optional TUI buttons plugin to the project's opencode.jsonc (missing keys only).
 #
 # Usage: bash .claude/ai-dev-kit/mods/install-opencode.sh [--no-buttons]
 # The buttons plugin is on by default; --no-buttons skips it. The TUI plugin loads at
@@ -27,7 +27,7 @@ for A in "$@"; do [ "$A" = "--no-buttons" ] && BUTTONS=0; done
 echo "-- generating AGENTS.md from the always-on rules"
 bash "$SCRIPT_DIR/../rules/build-agents-md.sh"
 
-# 2. opencode.jsonc — skills source + commands + buttons plugin (кроме --no-buttons),
+# 2. opencode.jsonc — skills source + commands + pr-flow + кнопки (кроме --no-buttons),
 # missing keys only.
 ARGS=("$PROJECT_ROOT/opencode.jsonc" "--kit-path" "$KIT_REL")
 [ "$BUTTONS" -eq 1 ] && ARGS+=("--buttons")

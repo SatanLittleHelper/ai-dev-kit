@@ -79,3 +79,39 @@ test('U13 копия в репозитории совпадает с источ�
   const result = check(REPO_ROOT)
   assert.equal(result.code, 0, result.stdout)
 })
+
+const CORE = 'plugins/kit/tools/pr-flow/src'
+const COPIES = ['mods/pr-flow/hooks/shared/a.ts', 'plugins/pr-flow-codex/hooks/shared/a.ts', 'mods/pr-flow/forgejo/src/a.mts', `${COPY}/src/a.mts`]
+
+test('I1 check видит правку, пропажу и лишний файл каждой копии', t => {
+  const root = sandbox(t)
+  write(root, `${CORE}/a.ts`, 'core')
+  assert.equal(dispatch(['generate'], root).code, 0)
+  for (const path of COPIES) {
+    assert.ok(existsSync(join(root, path)), `Не сгенерирована копия ${path}`)
+    const original = readFileSync(join(root, path), 'utf8')
+    const extra = path.replace(/a\.(m?ts)$/, 'extra.$1')
+    for (const [broken, damage] of [
+      [path, () => appendFileSync(join(root, path), 'edited')],
+      [path, () => rmSync(join(root, path))],
+      [extra, () => writeFileSync(join(root, extra), 'x')],
+    ] as const) {
+      damage()
+      const result = check(root)
+      assert.equal(result.code, 1, broken)
+      assert.ok(result.stdout.includes(broken), result.stdout)
+      rmSync(join(root, extra), { force: true })
+      writeFileSync(join(root, path), original)
+    }
+  }
+})
+
+test('I2 пустой источник ядра не удаляет и не меняет копии', t => {
+  const root = sandbox(t)
+  write(root, `${CORE}/a.ts`, 'core')
+  assert.equal(dispatch(['generate'], root).code, 0)
+  rmSync(join(root, CORE, 'a.ts'))
+  assert.notEqual(check(root).code, 0)
+  assert.notEqual(dispatch(['generate'], root).code, 0)
+  for (const path of COPIES.slice(0, 2)) assert.equal(readFileSync(join(root, path), 'utf8'), 'core', path)
+})

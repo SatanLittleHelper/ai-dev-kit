@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
-// Idempotently registers the ai-dev-kit skills source, the quick-action commands and
-// (optionally) the TUI buttons plugin in a consuming project's opencode.jsonc. Only adds
+// Idempotently registers the ai-dev-kit skills source, the quick-action commands,
+// pr-flow and optional TUI buttons in a consuming project's opencode.jsonc. Only adds
 // missing entries; never overwrites the project's own values (same contract as
 // merge-codex-config.js / defaults/install-dev-conventions.sh). Usage:
 //   merge-opencode-config.js <opencode.jsonc> [--buttons] [--kit-path <rel>]
@@ -95,14 +95,16 @@ for (const [name, def] of Object.entries(COMMANDS)) {
   if (!(name in cfg.commands)) { cfg.commands[name] = def; changed = true; }
 }
 
-// 3. TUI buttons plugin (missing only) — install-opencode.sh passes --buttons by default,
-// the flag only gates this script; headless-unverified, loads at OpenCode startup.
-if (buttons) {
-  cfg.plugins = Array.isArray(cfg.plugins) ? cfg.plugins : [];
-  const pluginPkg = `./${kitPath}/mods/quick-actions-opencode`;
+// 3. Плагины из реестра (missing only); --buttons управляет только кнопками quick-actions.
+const pluginSources = registry.components
+  .filter((c) => c.kind === 'mod' && c.delivery?.opencode !== false && (buttons || c.id !== 'quick-actions'))
+  .map((c) => c.delivery?.opencode?.source ?? c.source);
+cfg.plugins = Array.isArray(cfg.plugins) ? cfg.plugins : [];
+for (const source of pluginSources) {
+  const pluginPkg = `./${kitPath}/${source.slice(2)}`;
   if (!has(cfg.plugins, pluginPkg)) { cfg.plugins.push(pluginPkg); changed = true; }
 }
 
 if (!changed) { console.log(`-- ${file} already has the kit entries, skipping`); process.exit(0); }
 fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n');
-console.log(`-- configured OpenCode in ${file}: skills${buttons ? ' + buttons plugin' : ''}, /pr-dashboard, /roadmap`);
+console.log(`-- configured OpenCode in ${file}: skills, plugins${buttons ? ' (с кнопками)' : ''}, /pr-dashboard, /roadmap`);

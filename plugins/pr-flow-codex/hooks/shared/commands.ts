@@ -1,4 +1,4 @@
-export type PrCreate = {
+type PrCreate = {
   kind: 'gh' | 'curl'
   base?: string
   body?: string
@@ -10,7 +10,8 @@ const PR_REQUESTS = [
   /(?<![\p{L}])(сделай|создай|открой|оформи|подготовь)\s+(мне\s+|нам\s+)?(пр|pr|pull\s*request|пулл?-?реквест)(?![\p{L}])/iu,
   /(?<![\p{L}])(open|create|make)\s+(a\s+)?(pr|pull\s*request)(?![\p{L}])/iu,
 ]
-const GIT_COMMIT = /(?:^|[;&|(]\s*)git\s+(?:-[Cc]\s+\S+\s+)*commit(?![\w-])/
+const GIT_COMMIT = /(?:^|[;&|(]\s*)git\s+((?:-[Cc]\s+\S+\s+)*)commit(?![\w-])/g
+const OTHER_DIR = /(?:^|\s)-C\s+(?!\s|(?:""|'')\s)/
 const GH_PR_CREATE = /(?:^|[;&|(]\s*)gh\s+pr\s+create(?![\w-])/
 const FORGEJO_PULLS = /\/api\/v1\/repos\/[^/\s'"]+\/[^/\s'"]+\/pulls(?:[?'"\s]|$)/
 const CURL_DATA = /(?:^|\s)(?:-d|--data(?:-raw|-binary)?)\s+("[^"]*"|'[^']*'|\S+)/
@@ -33,7 +34,8 @@ function flag(command: string, names: readonly string[]): string | undefined {
 
 export const wantsPr = (text: string): boolean => PR_REQUESTS.some(pattern => pattern.test(text))
 
-export const isGitCommit = (command: string): boolean => GIT_COMMIT.test(command)
+// Проверяется каждый вызов `commit`: `git -C <путь>` коммитит в другой папке, ветка текущей к нему не относится.
+export const commitsHere = (command: string): boolean => [...command.matchAll(GIT_COMMIT)].some(([, options]) => !OTHER_DIR.test(options ?? ''))
 
 export function detectPrCreate(command: string): PrCreate | undefined {
   if (GH_PR_CREATE.test(command)) {
