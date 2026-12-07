@@ -1,6 +1,6 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test } from './expect.mts'
 
-import { detectPrCreate, extractPr, isGitCommit, wantsPr } from './commands'
+import { commitsHere, detectPrCreate, extractPr, wantsPr } from '../src/commands.ts'
 
 test('wantsPr узнаёт просьбу создать ПР', async () => {
   for (const text of [
@@ -19,13 +19,13 @@ test('wantsPr узнаёт просьбу создать ПР', async () => {
   }
 })
 
-test('isGitCommit узнаёт git commit и не путает с commit-tree', async () => {
-  for (const command of ['git commit -m "x"', 'git add . && git commit -m x', 'git -C sub commit --amend']) {
-    expect(isGitCommit(command)).toBe(true)
+test('commitsHere узнаёт коммит в текущей папке и не путает с commit-tree', async () => {
+  for (const command of ['git commit -m "x"', 'git add . && git commit -m x', 'git -c a=b commit --amend']) {
+    expect(commitsHere(command)).toBe(true)
   }
 
-  for (const command of ['git commit-tree abc', 'git status', 'echo hi']) {
-    expect(isGitCommit(command)).toBe(false)
+  for (const command of ['git commit-tree abc', 'git status', 'echo hi', 'git -C sub commit --amend']) {
+    expect(commitsHere(command)).toBe(false)
   }
 })
 

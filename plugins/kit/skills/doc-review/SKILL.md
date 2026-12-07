@@ -1,6 +1,6 @@
 ---
 name: doc-review
-description: "Automated sidecar review loop (backend agent from dev-conventions: codex | claude | opencode) for design proposals and implementation plans. Warms a single sidecar agent session across iterations, applies edits directly to the doc without touching git, and converges on `VERDICT NO_MAJOR_ISSUES`. Git is only touched if the user opts in (pre-flight warning + optional single post-loop commit). Invoke as `/doc-review <doc-path> [focus]`."
+description: "Automated sidecar review loop (backend agent from dev-conventions: codex | claude | opencode; a host subagent when none is installed) for design proposals and implementation plans. Warms a single sidecar agent session across iterations, applies edits directly to the doc without touching git, and converges on `VERDICT NO_MAJOR_ISSUES`. Git is only touched if the user opts in (pre-flight warning + optional single post-loop commit). Invoke as `/doc-review <doc-path> [focus]`."
 ---
 
 # Doc Review Loop
@@ -82,6 +82,16 @@ All state and reports land in `.doc-review/<doc-slug>/` **in the working directo
 - **На resume не спрашивать никогда.** Разрешённый профиль хранится в `state.json`, поздние итерации используют его; поменять — только через `--reset`.
 - **Прогоны, запущенные workflow-правилами (`flow submit`), `needs_choice` не переспрашивают**: там это ошибка конфигурации — встать и сообщить разработчику, лечится конфигом (или кит-дефолтами), а не вопросом.
 - Профиль `local` (и любой проксируемый бэкенд) может быть слабее в проверке плановых утверждений по коду и в точной строке `VERDICT:`. Репорт без разбираемой строки `VERDICT:` никогда не считается сошедшимся: `next` в рамках одного вызова делает до 2 авто-ретраев (follow-up «continue» и повтор при stream-ошибке; видно в поле `auto_retries`). Если вердикта всё ещё нет — `verdict: null`, это failed iteration: документ по такому репорту не править, сменить модель/профиль через `--reset` и `--profile=…`.
+
+## Ревьюер — субагент хоста
+
+Если не установлен ни один CLI или выбран `sidecar.review.agent: "subagent"` (`--profile=subagent`), `next` вместо вердикта печатает задание: `{"handoff":true,"agent":"subagent","iter":N,"prompt_path":"…","report_path":"…"}`. Пути — от рабочей директории, откуда запущен тул.
+
+1. Запусти субагента только на чтение. Задача для него — прочитать `prompt_path` и выполнить его.
+2. Дождись ответа и сохрани его в `report_path` дословно: без сокращений, правок и своего вердикта.
+3. Повтори ту же команду `next` с теми же аргументами. Дальше всё как обычно: 2b–2h. `review wait` здесь не нужен: задания с `id` нет.
+
+Новое задание на ту же итерацию означает, что в отчёте не было строки `VERDICT:` или документ изменился: запусти нового субагента и пиши в новый `report_path`. Каждый промпт самодостаточен, продолжать прошлого субагента не нужно. Сам документ вместо субагента не ревьюй; если субагентов нет, сообщи, что ревью недоступно, и остановись.
 
 ## Git discipline
 
@@ -275,4 +285,4 @@ If not a git repo, or the doc has no unstaged edits (e.g., the loop made zero ch
 - **State lives in the CWD, not the skill.** `.doc-review/<slug>/` is written relative to the working directory Claude Code was launched in. The sidecar refuses to write outside CWD.
 - Если бэкенда нет в PATH или он отвечает ошибкой авторизации, выполни hint из stderr тула и остановись.
 
-Для фонового режима выполните `review next <doc> --background --agent=<host>`. Затем выполните `review wait <doc>` и ожидайте тот же процесс с максимально доступным интервалом до 60 секунд. При `pending` повторяйте `wait` с тем же идентификатором через `--id=<id>`. Результат можно прочитать повторно. Локальная диагностика расхода дочерних запусков доступна через `review usage <doc>`.
+Для фонового режима выполните `review next <doc> --background --agent=<host>`. Если ответ — задание с `handoff: true`, действуйте по разделу «Ревьюер — субагент хоста». Если в ответе есть `id`, выполните `review wait <doc>` и ожидайте тот же процесс с максимально доступным интервалом до 60 секунд. При `pending` повторяйте `wait` с тем же идентификатором через `--id=<id>`. Результат можно прочитать повторно. Локальная диагностика расхода дочерних запусков доступна через `review usage <doc>`.

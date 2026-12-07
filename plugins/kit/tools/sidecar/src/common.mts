@@ -90,6 +90,10 @@ export function parseArgs(args: string[]): { positional: string[]; flags: Record
   return { positional, flags }
 }
 
+export function fileSha256(path: string): string {
+  return createHash('sha256').update(readFileSync(path)).digest('hex')
+}
+
 export function slugify(p: string, fallback: string): string {
   const base = basename(p).replace(/\.md$/i, '')
   const clean = base

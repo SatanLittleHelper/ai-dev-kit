@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { tmp } from './helpers.mts'
 import { LOCAL_CONFIG_FILE, PROJECT_CONFIG_FILE } from '../src/config.mts'
 import { resolveProfile, saveChoice, type Candidate, type Resolution } from '../src/profiles.mts'
@@ -121,4 +123,73 @@ test('saveChoice project: дописывает в существующий фа�
   assert.equal(saved.ticketPrefix, 'T')
   assert.equal(saved.sidecar.implement.profile, 'old')
   assert.equal(saved.sidecar.review.profile, 'claude')
+})
+
+const MISSING = '/nonexistent/sidecar-bin'
+const CODEX_MISSING = { message: /codex.*недоступен/, hint: /@openai\/codex/ }
+
+// Подменяет наличие CLI на время одного вызова; installed — какие оставить установленными.
+function withBins<T>(installed: string[], run: () => T): T {
+  const keys = ['CODEX', 'CLAUDE', 'OPENCODE']
+  const saved = keys.map((key) => process.env[`SIDECAR_BIN_${key}`])
+  for (const key of keys) process.env[`SIDECAR_BIN_${key}`] = installed.includes(key.toLowerCase()) ? process.execPath : MISSING
+  try {
+    return run()
+  } finally {
+    keys.forEach((key, index) => { process.env[`SIDECAR_BIN_${key}`] = saved[index] })
+  }
+}
+
+const review = (project: string, flags: Record<string, string | boolean> = {}) =>
+  resolveProfile({ cwd: setup(project), role: 'review', flags })
+
+test('U1: субагент выбирается конфигом и флагом при установленных CLI', () => {
+  assert.equal(resolved(review('{"sidecar":{"profile":"codex","review":{"agent":"subagent"}}}')).agent, 'subagent')
+  assert.equal(resolved(review('{"sidecar":{"review":{"profile":"subagent"}}}')).agent, 'subagent')
+  assert.equal(resolved(review('{"sidecar":{"review":{"profile":"subagent","agent":"codex"}}}')).agent, 'subagent')
+  assert.equal(resolved(review('{"sidecar":{"profile":"codex"}}', { profile: 'subagent' })).agent, 'subagent')
+  assert.equal(resolved(review('{"sidecar":{"review":{"agent":"subagent"}}}')).agent, 'subagent')
+  assert.equal(resolved(review('{"sidecar":{"review":{"agent":"codex"}}}', { profile: 'subagent' })).agent, 'subagent')
+})
+
+test('U2: настроенный codex без единого CLI заменяется субагентом', () => {
+  assert.equal(withBins([], () => resolved(review('{"sidecar":{"profile":"codex"}}'))).agent, 'subagent')
+})
+
+test('U3: без настройки и без CLI субагент вместо needs_choice', () => {
+  assert.equal(withBins([], () => resolved(review(''))).agent, 'subagent')
+})
+
+test('U4: при другом установленном CLI отсутствующий codex — ошибка с подсказкой', () => {
+  withBins(['claude'], () => assert.throws(() => review('{"sidecar":{"profile":"codex"}}'), CODEX_MISSING))
+})
+
+test('U5: CLI из флага не подменяется субагентом', () => {
+  withBins([], () => {
+    assert.throws(() => review('', { profile: 'codex' }), CODEX_MISSING)
+    assert.throws(() => review('', { backend: 'codex' }), CODEX_MISSING)
+    assert.throws(() => review('{"sidecar":{"review":{"agent":"subagent"}}}', { profile: 'codex' }), CODEX_MISSING)
+  })
+})
+
+test('U6: implement start с субагентом отклоняется без создания состояния', () => {
+  const cwd = setup('{"sidecar":{"implement":{"agent":"subagent"}}}')
+  writeFileSync(join(cwd, 'plan.md'), '# План')
+  const cli = fileURLToPath(new URL('../cli/main.mts', import.meta.url))
+  const run = spawnSync(process.execPath, [cli, 'implement', 'start', 'plan.md'], { cwd, encoding: 'utf8' })
+  assert.notEqual(run.status, 0)
+  assert.match(run.stderr, /только для review/)
+  assert.ok(!existsSync(join(cwd, '.sidecar-implement')))
+})
+
+test('U7: без CLI implement по-прежнему требует codex', () => {
+  withBins([], () => assert.throws(
+    () => resolveProfile({ cwd: setup('{"sidecar":{"profile":"codex"}}'), role: 'implement', flags: {} }),
+    CODEX_MISSING,
+  ))
+})
+
+test('--backend=codex не подменяется профилем codex с agent=subagent', () => {
+  const config = '{"sidecar":{"profiles":{"codex":{"agent":"subagent"}}}}'
+  withBins([], () => assert.throws(() => review(config, { backend: 'codex' }), CODEX_MISSING))
 })

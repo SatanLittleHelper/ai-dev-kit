@@ -146,7 +146,7 @@ export interface UsageResponse {
   main: unknown
 }
 
-export type FlowResponse = UsageResponse | GuardResponse | OkResponse | AgentPackageResponse | PackageResponse | ValidResponse | BlockedResponse | NeedsInputResponse | PendingResponse | DecisionResponse | ReviewFeedbackResponse | TimeResponse | { result: 'ok'; forgotten: string[] }
+export type FlowResponse = UsageResponse | GuardResponse | OkResponse | AgentPackageResponse | PackageResponse | ValidResponse | BlockedResponse | NeedsInputResponse | PendingResponse | DecisionResponse | ReviewFeedbackResponse | ReviewHandoffResponse | TimeResponse | { result: 'ok'; forgotten: string[] }
 
 // Ответ команды с предупреждениями, накопленными за один вызов.
 export type FlowOutput = FlowResponse & { warnings?: string[] }
@@ -199,6 +199,17 @@ export type DecisionResponse = DecisionContext & (
   | { result: 'annotated'; feedback: string; annotationCount?: number; instruction?: string }
   | { result: 'dismissed' }
 )
+
+export interface ReviewHandoffResponse {
+  result: 'review-handoff'
+  agent: 'subagent'
+  task: string
+  stage: DocumentStageName
+  iter: number
+  promptPath: string
+  reportPath: string
+  instruction: string
+}
 
 export interface ReviewFeedbackResponse {
   result: 'review-feedback'

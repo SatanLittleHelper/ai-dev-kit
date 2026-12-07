@@ -1,7 +1,7 @@
 import { readFileSync, renameSync, writeFileSync, openSync, closeSync, fchmodSync, rmSync, statSync, existsSync, mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import { forgejoCopy } from './forgejo-copy.mts'
+import { pluginCopies } from './copies.mts'
 import { renderBasePlugins, renderManifests, renderOpenCodeSkills, renderRuleImports, claudeManifest, codexManifest } from './generate.mts'
 import { checkSchema, loadRegistry } from './registry.mts'
 import type { Finding, RegistryEntry, Report } from './types.mts'
@@ -25,10 +25,10 @@ export function generate(root: string, check: boolean): Report {
       'opencode.jsonc': 'parity-opencode',
       'rules/RULES.md': 'parity-rules',
     }
-    const copy = forgejoCopy(root)
-    for (const [path, content] of copy.files) {
+    const copy = pluginCopies(root)
+    for (const [path, { content, check: name }] of copy.files) {
       artifacts.set(path, content)
-      checks[path] = 'parity-forgejo'
+      checks[path] = name
     }
     const changes = []
     for (const [path, content] of artifacts) {
@@ -41,8 +41,8 @@ export function generate(root: string, check: boolean): Report {
       }
       changes.push({ content, target, mode: exists ? statSync(target).mode : 0o644 })
     }
-    for (const path of copy.extra) {
-      if (check) drift.push({ check: 'parity-forgejo', message: `${path}: лишний файл` })
+    for (const { path, check: name } of copy.extra) {
+      if (check) drift.push({ check: name, message: `${path}: лишний файл` })
       else rmSync(join(root, path))
     }
     for (const { content, target, mode } of changes) {

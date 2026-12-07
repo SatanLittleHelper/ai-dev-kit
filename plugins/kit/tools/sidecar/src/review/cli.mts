@@ -16,7 +16,9 @@ import {
   cmdReset,
   cmdStatus,
   printUsage,
+  requireRecordedResponse,
   usageText,
+  usesSubagent,
 } from './loop.mts'
 import {
   readSessionUsage,
@@ -55,6 +57,11 @@ export async function runReview(sub: string | undefined, args: string[]): Promis
       }
       if (sub === 'next') {
         const argv = args.filter((arg) => arg !== '--background')
+        if (usesSubagent(doc, { dir }, flags)) {
+          requireRecordedResponse({ dir })
+          await cmdNext(argv)
+          return
+        }
         const releaseLock = acquireLaunchLock(dir)
         try {
           process.stdout.write(JSON.stringify(startReview({ dir, argv, doc: doc.abs, agent: flags.agent })) + '\n')

@@ -73,8 +73,8 @@ test('--agent=claude не включает codex-only provider-guard на local-
 })
 
 test('next без sidecar-конфига → needs_choice, state-директория не создана', (t) => {
-  const { cwd, doc } = repoWithDoc(t)
-  const run = call(cwd, null, ['next', doc])
+  const { cwd, doc, fake } = repoWithDoc(t)
+  const run = call(cwd, fake, ['next', doc])
   assert.equal(run.status, 0, run.stderr)
   const out = JSON.parse(run.stdout)
   assert.equal(out.needs_choice, true)

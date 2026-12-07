@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs'
-import type { ReviewOptions, ReviewOutcome, Runners, StartOptions } from '../src/runners.mts'
+import type { ReviewHandoff, ReviewOptions, ReviewOutcome, Runners, StartOptions } from '../src/runners.mts'
 
 export interface StubOptions {
   startError?: Error
   result?: object | string
-  review?: ReviewOutcome[] | Error
+  review?: (ReviewOutcome | ReviewHandoff)[] | Error
   sessionUsage?: { main?: unknown } | null
 }
 

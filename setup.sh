@@ -162,7 +162,7 @@ esac
 # must be registered explicitly here. Idempotent; safe to rerun via install-opencode.sh.
 OPENCODE_ANSWER="n"
 if [ -r /dev/tty ]; then
-  read -r -p "Add OpenCode support (AGENTS.md + kit skills source + /pr-dashboard and /roadmap commands)? [y/N] " OPENCODE_ANSWER < /dev/tty || OPENCODE_ANSWER="n"
+  read -r -p "Add OpenCode support (AGENTS.md + kit skills source + /pr-dashboard and /roadmap commands + pr-flow plugin that guards commits and PRs)? [y/N] " OPENCODE_ANSWER < /dev/tty || OPENCODE_ANSWER="n"
 else
   log "no TTY to ask about OpenCode support — skipping; run 'bash $SUBMODULE_PATH/mods/install-opencode.sh' later if you want it"
 fi

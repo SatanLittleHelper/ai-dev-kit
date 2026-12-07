@@ -25,11 +25,11 @@
 
 `delivery.<агент>` принимает форму только когда есть отклонение:
 
-- `false` — компонент **исключён** из этого агента (напр. `quick-actions` нет в Codex, `pr-flow` нет в OpenCode);
+- `false` — компонент **исключён** из этого агента (напр. `quick-actions` нет в Codex);
 - `{ … }` — остаётся в агенте, но с оверрайдом/extra (`source`, `skillsFrom`, `strict`, `skills`);
 - `true` — редкий явный «добавить сюда», на текущем составе не встречается.
 
-На сегодняшнем составе `delivery` есть лишь у 4 записей (`kit`, `quick-actions`, `pr-flow`, `nestjs-best-practices`) — всего 6 отклонений; у остальных 28 полей `delivery` нет (32 компонента всего).
+На сегодняшнем составе `delivery` есть лишь у 4 записей (`kit`, `quick-actions`, `pr-flow`, `nestjs-best-practices`) — всего 6 отклонений. Остальные 29 записей используют доставку по умолчанию (33 компонента всего).
 
 ## Классы (`kind`)
 
@@ -62,7 +62,7 @@ node plugins/kit/tools/kit/cli/main.mts generate --check
 node plugins/kit/tools/kit/cli/main.mts registry validate
 ```
 
-Команда `generate` обновляет оба marketplace-манифеста, `BASE_PLUGINS` в `setup.sh`, блок `skills` в `opencode.jsonc` и блок импортов в `rules/RULES.md`. Она же копирует `src/` и `cli/` Forgejo CLI в `plugins/pr-flow-codex/forgejo/` и удаляет там лишние файлы. Установщик OpenCode подставляет путь к сабмодулю и добавляет недостающие источники. Скрипт `rules/build-agents-md.sh` читает порядок правил из `rule:RULES.imports` и обновляет свой блок в проектном `AGENTS.md`.
+Команда `generate` обновляет оба marketplace-манифеста, `BASE_PLUGINS` в `setup.sh`, блок `skills` в `opencode.jsonc` и блок импортов в `rules/RULES.md`. Она же обновляет копии ядра `pr-flow` в `hooks/shared/` и копии `src/` и `cli/` Forgejo CLI в `forgejo/` для `mods/pr-flow` и `plugins/pr-flow-codex`. Из общего шаблона она генерирует `plugins/pr-flow-codex/skills/pr-flow/SKILL.md`. Установщик OpenCode подставляет путь к сабмодулю и добавляет недостающие источники. Скрипт `rules/build-agents-md.sh` читает порядок правил из `rule:RULES.imports` и обновляет свой блок в проектном `AGENTS.md`.
 
 `generate --check` сверяет сгенерированный вывод без записи. `registry validate` проверяет состав, поля и пути компонентов и выдаёт подробную диагностику расхождений.
 

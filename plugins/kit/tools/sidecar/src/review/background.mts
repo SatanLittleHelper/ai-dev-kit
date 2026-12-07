@@ -2,10 +2,11 @@
 // skills/doc-review/scripts/background.mjs, кроме spawn-argv: добавлен групповой
 // префикс 'review' (тул-единый вход `cli/main.mts`/`cli.mts` маршрутизирует подкоманды через группу).
 import { spawn, spawnSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { fileSha256 } from '../common.mts'
 
 function readJson(path: string): any | null {
   try {
@@ -30,6 +31,13 @@ function jobPaths(dir: string, id?: string): { request: string; result: string }
   return { request: join(dir, `job-${id}.json`), result: join(dir, `job-${id}-result.json`) }
 }
 
+// Новая итерация после замечаний начинается только с записанным решением по ним.
+export function requireNote(state: any, iter: number): void {
+  if (!state?.iter_notes?.some((note: any) => note.iter === iter)) {
+    throw new Error('record the response to the previous review before starting a new iteration')
+  }
+}
+
 export function activeReview(dir: string): any | null {
   const active = readJson(join(dir, 'active-job.json'))
   return active && !readJson(jobPaths(dir, active.id).result) && alive(active.pid) ? active : null
@@ -38,7 +46,7 @@ export function activeReview(dir: string): any | null {
 export function startReview({ dir, argv, doc, agent }: { dir: string; argv: string[]; doc: string; agent?: string | boolean }): { result: 'pending'; id: string } {
   mkdirSync(dir, { recursive: true })
   const pointer = join(dir, 'active-job.json')
-  const hash = createHash('sha256').update(readFileSync(doc)).digest('hex')
+  const hash = fileSha256(doc)
   const previous = readJson(pointer)
   const active = activeReview(dir)
   if (active) {
@@ -48,10 +56,7 @@ export function startReview({ dir, argv, doc, agent }: { dir: string; argv: stri
 
   const previousResult = previous && readJson(jobPaths(dir, previous.id).result)
   if (previousResult?.verdict === 'ISSUES_REMAIN' && !previousResult.at_cap) {
-    const state = readJson(join(dir, 'state.json'))
-    if (!state?.iter_notes?.some((note: any) => note.iter === previousResult.iter)) {
-      throw new Error('record the response to the previous review before starting a new iteration')
-    }
+    requireNote(readJson(join(dir, 'state.json')), previousResult.iter)
   }
 
   const id = randomUUID()
@@ -87,7 +92,7 @@ export function runReviewWorker(dir: string, id: string, doc: string): void {
   const paths = jobPaths(dir, id)
   const request = readJson(paths.request)
   if (!request) throw new Error('review request not found')
-  const currentHash = () => createHash('sha256').update(readFileSync(doc)).digest('hex')
+  const currentHash = () => fileSha256(doc)
   const outcome = (() => {
     try {
       if (currentHash() !== request.hash) return { error: 'draft changed before review started' }

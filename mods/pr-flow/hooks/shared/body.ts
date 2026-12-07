@@ -1,5 +1,5 @@
-import { LEVELS, LEVEL_EMOJI } from './severity'
-import type { Level, Severity } from './severity'
+import { LEVELS, LEVEL_EMOJI } from './severity.ts'
+import type { Level, Severity } from './severity.ts'
 
 const HEADLINE = /^(🟢|🟡|🟠|🔴)\s+\*\*Серьёзность:\s*(Лёгкие|Средние|Серьёзные|Критичные)\*\*\s*[—–-]\s*\S/u
 const DONE_SECTION = /^##\s+Что сделано\s*$/m

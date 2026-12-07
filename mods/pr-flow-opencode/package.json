@@ -1,0 +1,12 @@
+{
+  "name": "ai-dev-kit-pr-flow-opencode",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Поток создания ПР для OpenCode: инструкции на «сделай ПР», запрет коммита в trunk, проверка описания ПР.",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  }
+}
