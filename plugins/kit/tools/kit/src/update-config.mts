@@ -1,0 +1,104 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { AGENTS, isObject, type Agent } from './types.mts'
+
+export const SUBMODULE = '.claude/ai-dev-kit'
+export const MARKETPLACE = 'ai-dev-kit'
+
+const PROJECT_FILE = '.claude/dev-conventions.json'
+const LOCAL_FILE = '.claude/dev-conventions.local.json'
+
+export class UpdateBlocked extends Error {}
+
+export function readText(root: string, path: string): string {
+  const file = join(root, path)
+  return existsSync(file) ? readFileSync(file, 'utf8') : ''
+}
+
+function readObject(root: string, path: string): Record<string, unknown> {
+  const text = readText(root, path)
+  if (!text.trim()) return {}
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch (error) {
+    throw new UpdateBlocked(`${path} не разбирается как JSON: ${(error as Error).message}`)
+  }
+  if (!isObject(value)) throw new UpdateBlocked(`${path} должен содержать JSON-объект`)
+  return value
+}
+
+function parseAgents(value: unknown, source: string): Agent[] {
+  const list: unknown[] = Array.isArray(value) ? value : []
+  const unknown = list.filter(item => !AGENTS.includes(item as Agent))
+  if (!list.length || unknown.length) {
+    const problem = unknown.length ? `неизвестный агент ${unknown.join(', ')}` : 'пустой список агентов'
+    throw new UpdateBlocked(`${source}: ${problem}; допустимы ${AGENTS.join(', ')}`)
+  }
+  return AGENTS.filter(agent => list.includes(agent))
+}
+
+export function resolveAgents(root: string, argument?: string): Agent[] | null {
+  const project = readObject(root, PROJECT_FILE)
+  const local = readObject(root, LOCAL_FILE)
+  if (argument !== undefined) {
+    return parseAgents(argument.split(',').map(item => item.trim()).filter(Boolean), '--agents')
+  }
+  for (const [path, config] of [[LOCAL_FILE, local], [PROJECT_FILE, project]] as const) {
+    const value = isObject(config.kit) ? config.kit.agents : undefined
+    if (value !== undefined) return parseAgents(value, `${path}: kit.agents`)
+  }
+  return null
+}
+
+export function saveAgents(root: string, agents: Agent[]): void {
+  const config = readObject(root, PROJECT_FILE)
+  config.kit = { ...(isObject(config.kit) ? config.kit : {}), agents }
+  mkdirSync(join(root, '.claude'), { recursive: true })
+  writeFileSync(join(root, PROJECT_FILE), `${JSON.stringify(config, null, 2)}\n`)
+}
+
+export function marketplaceNames(root: string): string[] {
+  const plugins = readObject(root, `${SUBMODULE}/.claude-plugin/marketplace.json`).plugins
+  if (!Array.isArray(plugins)) throw new Error('в marketplace.json кита нет списка plugins')
+  return plugins.map(plugin => String((plugin as { name: unknown }).name))
+}
+
+export const STACK_PLUGINS: Record<string, string> = {
+  'angular-best-practices': '@angular/core',
+  'nestjs-best-practices': '@nestjs/core',
+}
+
+export function claudePlugins(root: string): Record<string, unknown> {
+  const enabled = readObject(root, '.claude/settings.json').enabledPlugins
+  return isObject(enabled) ? enabled : {}
+}
+
+export function codexPlugins(root: string): Record<string, boolean> {
+  const result: Record<string, boolean> = {}
+  let current: string | null = null
+  for (const line of readText(root, '.codex/config.toml').split('\n')) {
+    const header = line.match(/^\s*\[plugins\."([^"]+)"\]\s*$/)
+    if (header) {
+      current = header[1]
+      result[current] = true
+    } else if (/^\s*\[/.test(line)) current = null
+    else if (current && /^\s*enabled\s*=\s*false\b/.test(line)) result[current] = false
+  }
+  return result
+}
+
+export function selectPlugins(root: string, names: string[], states: Record<string, unknown>): string[] {
+  const manifest = readText(root, 'package.json')
+  return names.filter(name => {
+    const state = states[`${name}@${MARKETPLACE}`]
+    if (state === false) return false
+    const dependency = STACK_PLUGINS[name]
+    return !dependency || state === true || manifest.includes(`"${dependency}"`)
+  })
+}
+
+export function usesPrettier(root: string): boolean {
+  return readdirSync(root).some(name => /^(\.prettierrc|prettier\.config\.)/.test(name))
+    || readText(root, 'package.json').includes('"prettier"')
+}
