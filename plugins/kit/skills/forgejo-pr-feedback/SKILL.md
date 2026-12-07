@@ -51,7 +51,7 @@ node <base>/../../tools/forgejo/cli/main.mts pr reply <N> --file <replies.json> 
 ## 1. Pick the PR and route it
 
 1. Take the PR number from the user. No number → ask once.
-2. `pr route <N>` prints `{ number, url, isOwn, scenario, status, ci, baseRef, stackParent, action, mergeableWithoutApproval }`. Branch by `action` and do not decide by yourself:
+2. `pr route <N>` prints `{ number, url, isOwn, scenario, status, ci, baseRef, stackParent, action, mergeableWithoutApproval, offerWithoutApproval }`. Branch by `action` and do not decide by yourself:
 
 | `action` | What to do |
 |---|---|
@@ -61,7 +61,7 @@ node <base>/../../tools/forgejo/cli/main.mts pr reply <N> --file <replies.json> 
 | `triage` | Own PR with comments, CI failure or conflict: continue with step 3 below and the steps 3–7 of this skill. |
 | `overview` | Go to «Overview» below and stop there; steps 3–7 apply to `triage` only (the link of step 7 is the one thing «Overview» borrows). |
 
-**Merge without approval (administrator only).** When `action` is not `merge` and `mergeableWithoutApproval` is `true`, additionally offer the bypass: ask with AskUserQuestion «Влить #<N> в `<baseRef>` без апрува команды?», and say in the question that there is no team approval and open dialogs are ignored (and that CI is still running, when `ci` is `pending`). Yes → `pr merge <N> --no-approval --confirm`, report the result, then «After the merge», then step 7; any other answer → continue with the normal action of the table. Never offer it when `mergeableWithoutApproval` is `false` or missing (not an administrator, a conflict, failed CI, requested changes, a parent in the stack), and never use `--no-approval` without the explicit yes. Exit code 3: as for the normal merge.
+**Merge without approval (administrator only).** `mergeableWithoutApproval` says that the bypass is possible, `offerWithoutApproval` says that you may offer it yourself (only the user's own PR). When `action` is not `merge` and `offerWithoutApproval` is `true`, additionally offer the bypass. On someone else's PR never offer or mention it on your own initiative; use it there only when the user themselves asks to merge that PR and `mergeableWithoutApproval` is `true`. In both cases confirm first: ask with AskUserQuestion «Влить #<N> в `<baseRef>` без апрува команды?», and say in the question that there is no team approval and open dialogs are ignored (and that CI is still running, when `ci` is `pending`). Yes → `pr merge <N> --no-approval --confirm`, report the result, then «After the merge», then step 7; any other answer → continue with the normal action of the table. When `mergeableWithoutApproval` is `false` or missing (not an administrator, a conflict, failed CI, requested changes, a parent in the stack), the bypass is not available, even on request. Never use `--no-approval` without the explicit yes. Exit code 3: as for the normal merge.
 
 Stacked PRs: once the parent PR is merged, Forgejo itself retargets the PRs stacked on it to `main` (the base branch). Never suggest or ask the user to change the base branch of such a PR, never call it an action for the user, and do not describe a leftover old `baseRef` as a problem: the status already says what is really left (for example open dialogs).
 

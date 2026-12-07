@@ -1,6 +1,6 @@
 {
   "sidecar": {
-    "profile": "opencode",
+    "profile": "codex",
     "profiles": {
       "opencode": { "agent": "opencode", "model": "local-chat/qwen3.8-flash-next-chat" },
       "codex": { "agent": "codex", "model": "gpt-6.2-sol", "effort": "medium" }
