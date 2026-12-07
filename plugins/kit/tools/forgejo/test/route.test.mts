@@ -88,7 +88,7 @@ test('U69: routeOf собирает действие, ветку и родите
   })
   assert.deepEqual(await routeOf(provider, 2), {
     number: 2, url: 'https://git.example.org/team/app/pulls/2', isOwn: false, scenario: 'wait-author', status: 'готов к слиянию',
-    ci: 'none', baseRef: 'a', headSha: 'h2', stackParent: 1, action: 'merge-blocked', mergeableWithoutApproval: false,
+    ci: 'none', baseRef: 'a', headSha: 'h2', stackParent: 1, action: 'merge-blocked', mergeableWithoutApproval: false, offerWithoutApproval: false,
   })
 })
 
@@ -145,4 +145,12 @@ test('U114: routeOf отдаёт mergeableWithoutApproval только адми�
   assert.equal((await routeOf(fakeProvider({ me: 'me', pulls, admin: false }), 2)).mergeableWithoutApproval, false)
   const conflicted = [pull({ number: 2, conflicted: true })]
   assert.equal((await routeOf(fakeProvider({ me: 'me', pulls: conflicted, admin: true }), 2)).mergeableWithoutApproval, false)
+})
+
+test('U119: обход апрува на чужом PR администратору доступен, но не предлагается; на своём — предлагается', async () => {
+  const routeFor = (author: string) => routeOf(fakeProvider({ me: 'me', pulls: [pull({ number: 2, author })], admin: true }), 2)
+  const foreign = await routeFor('bob')
+  assert.deepEqual([foreign.mergeableWithoutApproval, foreign.offerWithoutApproval], [true, false])
+  const own = await routeFor('me')
+  assert.deepEqual([own.mergeableWithoutApproval, own.offerWithoutApproval], [true, true])
 })
