@@ -6,9 +6,11 @@
   // Строки `kit:` в инструкциях для OpenCode не работают — там ID скилла = имя папки.
   // Это сам репозиторий кита, поэтому пути локальные (./mods, ./plugins), а не через
   // сабмодуль .claude/ai-dev-kit, как было бы в проекте-потребителе.
+  // kit:skills:start
   "skills": [
     "./plugins/kit/skills"
   ],
+  // kit:skills:end
   "commands": {
     "pr-dashboard": {
       "description": "Дашборд открытых PR (скилл kit:forgejo-pr-dashboard)",

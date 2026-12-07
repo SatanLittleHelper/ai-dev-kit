@@ -14,6 +14,7 @@ SUBMODULE_PATH=".claude/ai-dev-kit"
 IMPORT_LINE="@${SUBMODULE_PATH}/rules/RULES.md"
 # Plugins from .claude-plugin/marketplace.json enabled in every project: the kit's skills (kit) and
 # the mods. Stack plugins (Angular/NestJS best-practices) are added below by package.json detection.
+# Обновляется командой kit generate из registry/components.json.
 BASE_PLUGINS=(kit quick-actions pr-flow)
 STACK_PLUGINS=()
 # Files that a submodule pinned before the plugin delivery was introduced does not have yet.
@@ -115,9 +116,11 @@ else
   log "no package.json found, skipping stack-specific best-practices plugins (add them later: bash $SUBMODULE_PATH/mods/install-mods.sh <angular|nestjs>-best-practices)"
 fi
 # The ${A[@]+...} form keeps an empty array safe under `set -u` on bash 3.2 (macOS).
-ALL_PLUGINS=("${BASE_PLUGINS[@]}" ${STACK_PLUGINS[@]+"${STACK_PLUGINS[@]}"})
-log "enabling plugins: ${ALL_PLUGINS[*]}"
-bash "$SUBMODULE_PATH/mods/install-mods.sh" "${ALL_PLUGINS[@]}"
+ALL_PLUGINS=(${BASE_PLUGINS[@]+"${BASE_PLUGINS[@]}"} ${STACK_PLUGINS[@]+"${STACK_PLUGINS[@]}"})
+if [ -n "${ALL_PLUGINS[*]-}" ]; then
+  log "enabling plugins: ${ALL_PLUGINS[*]}"
+  bash "$SUBMODULE_PATH/mods/install-mods.sh" "${ALL_PLUGINS[@]}"
+fi
 
 # 3e. Official workflow plugins and the Plannotator binary, on each developer's machine.
 log "installing Superpowers and Plannotator"
