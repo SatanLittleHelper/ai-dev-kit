@@ -1,6 +1,6 @@
 # Реестр компонентов кита
 
-Единственный источник истины о составе кита: `components.json`. Из него в перспективе выводятся списки в `.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json`, `opencode.jsonc`, `setup.sh` и `mods/install-*.sh` (на шаге A1 — ещё нет, см. «Статус»).
+Единственный источник истины о составе кита: `components.json`. Из него выводятся списки в `.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json`, `opencode.jsonc`, `setup.sh` и `rules/RULES.md`.
 
 ## Формат
 
@@ -52,9 +52,21 @@
 
 В `delivery` живёт только персональное отклонение одного компонента от дефолта «везде».
 
-## Статус на шаге A1
+## Генерация
 
-Сейчас реестр — **read-only зеркало**: ни `marketplace.json`, ни `opencode.jsonc`, ни блок `AGENTS.md`, ни установщики из него ещё **не генерируются**. Генерация и переключение источника истины — шаги A2–A4 и фаза B роадмапа `docs/kit-usability/2026-12-03-kit-usability-roadmap.md`.
+После изменения состава или доставки компонентов обнови артефакты и проверь паритет.
+
+```bash
+node plugins/kit/tools/kit/cli/main.mts generate
+node plugins/kit/tools/kit/cli/main.mts generate --check
+node plugins/kit/tools/kit/cli/main.mts registry validate
+```
+
+Команда `generate` обновляет оба marketplace-манифеста, `BASE_PLUGINS` в `setup.sh`, блок `skills` в `opencode.jsonc` и блок импортов в `rules/RULES.md`. Установщик OpenCode подставляет путь к сабмодулю и добавляет недостающие источники. Скрипт `rules/build-agents-md.sh` читает порядок правил из `rule:RULES.imports` и обновляет свой блок в проектном `AGENTS.md`.
+
+`generate --check` сверяет сгенерированный вывод без записи. `registry validate` проверяет состав, поля и пути компонентов и выдаёт подробную диагностику расхождений.
+
+При изменении доставки модов OpenCode обнови массив `plugins` в `opencode.jsonc`. Его состав проверяет `registry validate`.
 
 ## Каталог адаптеров (`adapters.json`)
 

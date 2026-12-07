@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,7 +14,7 @@ function fixture(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const cwd = join(root, 'project', '.claude', 'ai-dev-kit')
   mkdirSync(cwd, { recursive: true })
-  for (const dir of ['mods', 'rules']) cpSync(dir, join(cwd, dir), { recursive: true })
+  for (const dir of ['mods', 'rules', 'registry']) cpSync(dir, join(cwd, dir), { recursive: true })
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: join(root, 'project') }).status, 0)
   const run = (args = []) => spawnSync('bash', ['.claude/ai-dev-kit/mods/install-opencode.sh', ...args],
     { cwd: join(root, 'project'), encoding: 'utf8', timeout: 30_000 })
@@ -50,4 +50,15 @@ test('O3: --no-buttons не добавляет плагин кнопок', t => 
   const f = fixture(t)
   assert.equal(f.run(['--no-buttons']).status, 0)
   assert.ok(!('plugins' in f.config()), 'запись plugins не появляется')
+})
+
+test('O4: путь к скиллам остаётся относительным при запуске установщика через симлинк', t => {
+  const f = fixture(t)
+  const alias = join(f.project, 'alias')
+  symlinkSync(f.project, alias, 'dir')
+  const result = spawnSync('bash', [join(alias, '.claude/ai-dev-kit/mods/install-opencode.sh')],
+    { cwd: f.project, encoding: 'utf8', timeout: 30_000 })
+
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.deepEqual(f.config().skills, ['./.claude/ai-dev-kit/plugins/kit/skills'])
 })

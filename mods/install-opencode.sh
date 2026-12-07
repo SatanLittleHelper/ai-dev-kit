@@ -17,7 +17,7 @@ git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "Error: run this inside 
 PROJECT_ROOT="$(git rev-parse --show-toplevel)"
 # `node -e` puts the first user argument in process.argv[1] (no script path), like the
 # other kit installers.
-KIT_REL="$(node -e 'const p=require("path");const r=process.argv[1],k=process.argv[2];console.log(p.relative(r,k).split(p.sep).join("/"))' "$PROJECT_ROOT" "$SCRIPT_DIR/..")"
+KIT_REL="$(node -e 'const p=require("path");const {realpathSync}=require("fs");const [root,kit]=process.argv.slice(1).map(path=>realpathSync(path));console.log(p.relative(root,kit).split(p.sep).join("/"))' "$PROJECT_ROOT" "$SCRIPT_DIR/..")"
 
 BUTTONS=1
 for A in "$@"; do [ "$A" = "--no-buttons" ] && BUTTONS=0; done

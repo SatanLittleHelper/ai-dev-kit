@@ -1,8 +1,8 @@
 export type Agent = 'claude' | 'codex' | 'opencode'
-export type Check = 'registry-schema' | 'parity-claude' | 'parity-codex' | 'parity-opencode' | 'fs-paths' | 'fs-inventory' | 'parity-setup' | 'parity-dependencies'
+export type Check = 'registry-schema' | 'parity-claude' | 'parity-codex' | 'parity-opencode' | 'fs-paths' | 'fs-inventory' | 'parity-setup' | 'parity-dependencies' | 'parity-rules'
 export type Finding = { check: Check; message: string; channel?: Agent; expected?: string; actual?: string }
 export type Report = { ok: boolean; code: 0 | 1 | 2; findings: Finding[] }
-export type RegistryEntry = { id: string; kind: string; title?: string; description?: string; source?: unknown; delivery?: Record<string, unknown> }
+export type RegistryEntry = { id: string; kind: string; title?: string; description?: string; imports?: unknown; source?: unknown; delivery?: Record<string, unknown> }
 
 export const KINDS: readonly string[] = ['skill-plugin', 'skill', 'mod', 'external-plugin', 'external-tool', 'rule', 'tool']
 export const AGENTS: readonly Agent[] = ['claude', 'codex', 'opencode']

@@ -18,7 +18,7 @@
       "id": "quick-actions",
       "kind": "mod",
       "title": "Быстрые действия",
-      "description": "Кнопки над промптом: PR dashboard и Roadmap",
+      "description": "Кнопки над промптом: PR dashboard (kit:forgejo-pr-dashboard) и Roadmap (kit:roadmap)",
       "source": "./mods/quick-actions",
       "delivery": {
         "codex": false,
@@ -177,7 +177,16 @@
     {
       "id": "rule:RULES",
       "kind": "rule",
-      "source": "./rules/RULES.md"
+      "source": "./rules/RULES.md",
+      "imports": [
+        "core.md",
+        "orchestrator.md",
+        "base/naming.md",
+        "base/class-structure.md",
+        "base/file-structure.md",
+        "base/minimal-change.md",
+        "base/workflow-and-misc.md"
+      ]
     },
     {
       "id": "rule:core",

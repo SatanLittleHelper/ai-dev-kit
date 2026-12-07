@@ -1,3 +1,4 @@
+import { renderRuleImports } from './generate.mts'
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { checkInventory, checkPaths } from './checks/fs.mts'
@@ -142,6 +143,19 @@ export function validate(root: string): Report {
   const base = parseBasePlugins(setup.value)
   if ('error' in base) return stop({ check: 'parity-setup', message: base.error })
   findings.push(...checkSetup(entries, base.plugins))
+
+  if (entries.some(entry => entry.id === 'rule:RULES' && entry.imports !== undefined)) {
+    const path = 'rules/RULES.md'
+    const rules = readArtifact({ root, path, check: 'parity-rules' })
+    if ('error' in rules) return stop(rules.error)
+    try {
+      if (renderRuleImports(entries, rules.value) !== rules.value) {
+        findings.push({ check: 'parity-rules', message: `${path}: порядок импортов расходится с реестром` })
+      }
+    } catch (error) {
+      return stop({ check: 'parity-rules', message: (error as Error).message })
+    }
+  }
 
   const dependencies = readDocument({ root, path: 'dependencies/plugins.json', check: 'parity-dependencies' })
   if ('error' in dependencies) return stop(dependencies.error)

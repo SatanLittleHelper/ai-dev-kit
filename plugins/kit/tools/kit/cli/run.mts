@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { parseArgs } from './args.mts'
 import { renderJson, renderText } from '../src/render.mts'
 import { loadAdapterCatalog } from '../src/adapter-catalog.mts'
+import { generate } from '../src/write-generated.mts'
 import { validate } from '../src/validate.mts'
 
 export type DispatchResult = { code: 0 | 1 | 2; stdout: string; stderr: string }
@@ -19,6 +20,6 @@ export function dispatch(argv: string[], cwd: string): DispatchResult {
       : JSON.stringify(catalog.adapters, null, 2) + '\n'
     return { code: 0, stdout, stderr: '' }
   }
-  const report = validate(root)
+  const report = parsed.command === 'generate' ? generate(root, parsed.check) : validate(root)
   return { code: report.code, stdout: parsed.text ? renderText(report) : renderJson(report), stderr: '' }
 }
