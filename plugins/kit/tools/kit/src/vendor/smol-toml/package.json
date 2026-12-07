@@ -1,0 +1,7 @@
+{
+  "name": "smol-toml",
+  "version": "1.6.0",
+  "type": "module",
+  "license": "BSD-3-Clause",
+  "repository": "github:squirrelchat/smol-toml"
+}

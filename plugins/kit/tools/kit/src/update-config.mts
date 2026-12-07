@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parse } from './vendor/smol-toml/dist/index.js'
 import { AGENTS, isObject, type Agent } from './types.mts'
 
 export const SUBMODULE = '.claude/ai-dev-kit'
@@ -39,16 +40,21 @@ function parseAgents(value: unknown, source: string): Agent[] {
 }
 
 export function resolveAgents(root: string, argument?: string): Agent[] | null {
-  const project = readObject(root, PROJECT_FILE)
-  const local = readObject(root, LOCAL_FILE)
   if (argument !== undefined) {
     return parseAgents(argument.split(',').map(item => item.trim()).filter(Boolean), '--agents')
   }
+  const project = readObject(root, PROJECT_FILE)
+  const local = readObject(root, LOCAL_FILE)
   for (const [path, config] of [[LOCAL_FILE, local], [PROJECT_FILE, project]] as const) {
     const value = isObject(config.kit) ? config.kit.agents : undefined
     if (value !== undefined) return parseAgents(value, `${path}: kit.agents`)
   }
   return null
+}
+
+export function validateAgentConfig(root: string): void {
+  readObject(root, PROJECT_FILE)
+  readObject(root, LOCAL_FILE)
 }
 
 export function saveAgents(root: string, agents: Agent[]): void {
@@ -72,6 +78,14 @@ export const STACK_PLUGINS: Record<string, string> = {
 export function claudePlugins(root: string): Record<string, unknown> {
   const enabled = readObject(root, '.claude/settings.json').enabledPlugins
   return isObject(enabled) ? enabled : {}
+}
+
+export function parseCodexConfig(text: string): Record<string, unknown> {
+  const config = parse(text)
+  if (config.plugins !== undefined && !isObject(config.plugins)) {
+    throw new Error('plugins должен быть таблицей TOML')
+  }
+  return config
 }
 
 export function codexPlugins(root: string): Record<string, boolean> {

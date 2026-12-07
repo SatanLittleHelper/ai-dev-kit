@@ -1,15 +1,15 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { accessSync, constants, existsSync, statSync } from 'node:fs'
+import { delimiter, join, resolve, sep } from 'node:path'
 import {
   MARKETPLACE, STACK_PLUGINS, SUBMODULE, UpdateBlocked, claudePlugins, codexPlugins,
-  marketplaceNames, readText, resolveAgents, saveAgents, selectPlugins, usesPrettier,
+  marketplaceNames, readText, resolveAgents, saveAgents, selectPlugins, usesPrettier, validateAgentConfig,
 } from './update-config.mts'
 import { AGENTS, type Agent } from './types.mts'
 
 export type RunResult = { code: number; stdout: string; stderr: string }
 export type Runner = {
-  run(command: string, args: string[], cwd: string): RunResult
+  run(command: string, args: string[], cwd: string, options?: { input?: string; timeout?: number; readOnly?: boolean }): RunResult
   has(command: string): boolean
 }
 export type UpdateOptions = { cwd: string; text: boolean; agents?: string; fromSha?: string }
@@ -44,13 +44,47 @@ type Plan = {
 const CODES = { ok: 0, failed: 1, blocked: 2, 'needs-input': 2 } as const
 const QUESTION = 'Для каких агентов ставить кит? По умолчанию для всех: отметьте, кого исключить.'
 
+function executable(command: string): boolean {
+  const candidates = command.includes(sep) ? [command]
+    : (process.env.PATH ?? '/usr/bin:/bin').split(delimiter).map(dir => resolve(dir, command))
+  return candidates.some(path => {
+    try {
+      if (!statSync(path).isFile()) return false
+      accessSync(path, constants.X_OK)
+      return true
+    } catch {
+      return false
+    }
+  })
+}
+
+function readOnlyInvocation(command: string, args: string[], cwd: string): string[] | undefined {
+  // Разрешаем запись только в устройства /dev: CLI (git, node) открывают /dev/null на чтение-запись при старте,
+  // и без этого любая изолированная команда падает, не выполнившись.
+  if (process.platform === 'darwin') {
+    return ['/usr/bin/sandbox-exec', '-p', '(version 1) (allow default) (deny file-write*) (allow file-write* (subpath "/dev")) (deny network*)', command, ...args]
+  }
+  if (process.platform === 'linux') {
+    return ['bwrap', '--ro-bind', '/', '/', '--dev', '/dev', '--unshare-net', '--die-with-parent', '--chdir', cwd, '--', command, ...args]
+  }
+}
+
 export const systemRunner: Runner = {
-  run(command, args, cwd) {
+  run(command, args, cwd, options) {
     const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
-    const r = spawnSync(command, args, { cwd, env, encoding: 'utf8', input: '', maxBuffer: 16 * 1024 * 1024 })
-    return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr || r.error?.message || '' }
+    const invocation = options?.readOnly ? readOnlyInvocation(command, args, cwd) : [command, ...args]
+    if (!invocation) return { code: 1, stdout: '', stderr: 'изоляция запуска недоступна на этой ОС' }
+    const [program, ...argv] = invocation
+    const r = spawnSync(program, argv, {
+      cwd, env, encoding: 'utf8', input: options?.input ?? '', timeout: options?.timeout, maxBuffer: 16 * 1024 * 1024,
+    })
+    const reason = r.error?.message || r.stderr || ''
+    const stderr = options?.readOnly && (r.error?.code === 'ENOENT' || /^(bwrap|sandbox-exec):/m.test(reason))
+      ? `не удалось запустить изолированную команду: ${reason}`
+      : reason
+    return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr }
   },
-  has: command => !spawnSync(command, ['--version'], { stdio: 'ignore' }).error,
+  has: executable,
 }
 
 function report(result: UpdateReport['result'], extra: Partial<UpdateReport> = {}): UpdateReport {
@@ -203,6 +237,7 @@ export function update(options: UpdateOptions, runner: Runner): { code: 0 | 1 | 
     const root = top.stdout.trim()
     const kit = join(root, SUBMODULE)
     if (!existsSync(kit)) throw new UpdateBlocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`)
+    if (options.agents !== undefined) validateAgentConfig(root)
     const agents = resolveAgents(root, options.agents)
     claudePlugins(root) // невалидный settings.json останавливает команду до любых изменений
     if (!agents) {
