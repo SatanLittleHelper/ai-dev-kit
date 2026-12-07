@@ -4,12 +4,17 @@ import { renderJson, renderText } from '../src/render.mts'
 import { loadAdapterCatalog } from '../src/adapter-catalog.mts'
 import { generate } from '../src/write-generated.mts'
 import { validate } from '../src/validate.mts'
+import { systemRunner, update, type Runner } from '../src/update.mts'
 
 export type DispatchResult = { code: 0 | 1 | 2; stdout: string; stderr: string }
 
-export function dispatch(argv: string[], cwd: string): DispatchResult {
+export function dispatch(argv: string[], cwd: string, runner: Runner = systemRunner): DispatchResult {
   const parsed = parseArgs(argv)
   if (!parsed.ok) return { code: 2, stdout: '', stderr: `${parsed.message}\n` }
+  if (parsed.command === 'update') {
+    const { text, agents, fromSha } = parsed
+    return update({ cwd, text, agents, fromSha }, runner)
+  }
   const root = resolve(cwd, parsed.repoRoot ?? '.')
   if (parsed.command === 'adapters') {
     const catalog = loadAdapterCatalog(root)
