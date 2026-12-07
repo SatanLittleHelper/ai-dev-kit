@@ -10,28 +10,39 @@ const ids = (r: ReturnType<typeof update>) => r.report().steps.map((s: { id: str
 const ran = (r: ReturnType<typeof update>, part: string) => r.calls.some(line => line.includes(part))
 
 describe('kit update: состав шагов', () => {
-  test('U11 все агенты дают полный порядок шагов', () => {
+  test('U11 все агенты дают полный порядок argv машины', () => {
     const root = project({ ...chosen('claude', 'codex', 'opencode'), '.prettierrc': '{}' })
     const r = update(root, [], {
+      // build-agents-md.sh: обработчик с побочным эффектом (пишет AGENTS.md), команда успешна
       on: line => { if (line === 'bash rules/build-agents-md.sh') put(root, 'AGENTS.md', 'rules') },
     })
-    // обработчик с побочным эффектом возвращает undefined, команда считается успешной
     assert.deepEqual(ids(r), [
       'submodule', 'agents-md', 'claude-plugins', 'codex-plugins', 'opencode',
       'hooks', 'dependencies', 'dev-conventions', 'format',
     ])
-    assert.deepEqual(r.scripts(), [
-      'bash rules/build-agents-md.sh',
-      'bash mods/install-mods.sh kit pr-flow',
-      'bash mods/install-codex-plugins.sh kit',
-      'bash mods/install-opencode.sh',
+    // claude-plugins = marketplace-prepare + install недостающих + update включённых;
+    // codex-plugins = marketplace upgrade + add; hooks/dependencies/dev-conventions — правила из install-машины.
+    // Порядок независимых argv — не контракт (тест-план R10): сверка отсортированного мультимножества, порядок шагов — у ids().
+    assert.deepEqual([...r.argv()].sort(), [
+      'bash rules/build-agents-md.sh',                 // agents-md (шаг codex)
+      'claude plugin marketplace update ai-dev-kit',
+      'claude plugin install kit@ai-dev-kit --scope project',
+      'claude plugin update quick-actions@ai-dev-kit',
+      'claude plugin install pr-flow@ai-dev-kit --scope project',
+      'codex plugin marketplace upgrade ai-dev-kit',
+      'codex plugin add kit@ai-dev-kit',
+      'codex plugin add pr-flow@ai-dev-kit',
+      'bash rules/build-agents-md.sh',                 // opencode-шаг (файлы — в applyArtifacts; шаг регенерирует AGENTS.md)
       'bash rules/hooks/install-kit-sync.sh --codex',
       'bash rules/hooks/install-flow-guard.sh --codex',
       'bash rules/hooks/install-pre-push.sh',
       'bash dependencies/install.sh --update',
       'bash defaults/install-dev-conventions.sh',
-    ])
+    ].sort())
     assert.equal(ran(r, 'migrate-legacy-skills'), false)
+    assert.equal(ran(r, 'rules/hooks/install-hook.sh'), false)
+    assert.equal(ran(r, 'mods/install-mods.sh'), false)         // обёртки-делегаты больше не дёргаются
+    assert.equal(ran(r, 'mods/install-codex-plugins.sh'), false)
     assert.equal(r.step('format').status, 'ok')
   })
 
@@ -46,7 +57,7 @@ describe('kit update: состав шагов', () => {
     assert.equal(ran(r, 'install-mods'), false)
     assert.equal(ran(r, 'claude plugin'), false)
     assert.equal(ran(r, 'dependencies/install.sh'), false)
-    assert.equal(read(root, SETTINGS), settings)
+    assert.equal(read(root, SETTINGS), settings)               // канал claude выключен → файл не тронут
   })
 
   test('U13 только opencode: из хуков остаётся pre-push', () => {
@@ -62,71 +73,92 @@ describe('kit update: состав шагов', () => {
     assert.equal(ran(r, '--codex'), false)
   })
 
-  test('U15 без CLI claude файлы проекта всё равно настраиваются', () => {
-    const r = update(project(chosen('claude')), [], { missing: ['claude'] })
-    assert.ok(ran(r, 'mods/install-mods.sh'))
-    assert.equal(ran(r, 'claude plugin'), false)
-    assert.equal(r.step('dependencies').status, 'skipped')
+  test('U15 без CLI claude файлы настраиваются, плагины не зовутся', () => {
+    const root = project(chosen('claude'))
+    const r = update(root, [], { missing: ['claude'] })
+    assert.equal(ran(r, 'claude plugin'), false)              // CLI нет → канал-argv не дёргаются
+    assert.equal(r.step('claude-plugins').status, 'skipped')
     assert.match(r.step('claude-plugins').reason, /claude не найден/)
+    assert.match(r.step('dependencies').reason, /CLI claude не найден/)
+    // Файловая фаза install-машины (buildPlan/applyArtifacts) НЕ зависит от CLI: конфиг проекта настроен.
+    assert.match(read(root, SETTINGS), /kit@ai-dev-kit/, 'enabledPlugins записаны файловой фазой')
     assert.equal(r.code, 0)
   })
 
-  test('U16 без CLI codex обновление его marketplace не вызывается', () => {
+  test('U16 без CLI codex его канал не вызывается; claude-канал живёт', () => {
     const r = update(project(chosen('claude', 'codex')), [], { missing: ['codex'] })
-    assert.ok(ran(r, 'mods/install-codex-plugins.sh'))
-    assert.equal(ran(r, 'codex plugin marketplace upgrade'), false)
+    assert.equal(ran(r, 'codex plugin'), false)
     assert.match(r.step('codex-plugins').reason, /codex не найден/)
-    assert.ok(ran(r, 'claude plugin update kit@ai-dev-kit'))
+    assert.ok(ran(r, 'claude plugin install kit@ai-dev-kit'))
     assert.ok(ran(r, 'dependencies/install.sh --update'))
   })
 
   test('U17 format только при изменённом AGENTS.md и Prettier', () => {
+    // AGENTS.md меняет ФАЙЛОВАЯ фаза (buildPlan: codex/opencode адаптеры пишут AGENTS.md).
+    // claude-агент AGENTS.md не трогает → не изменён → prettier не зовётся.
     const cases = [
-      { changes: true, prettier: true, runs: true },
-      { changes: true, prettier: false, runs: false },
-      { changes: false, prettier: true, runs: false },
+      { codex: true, prettier: true, runs: true },   // AGENTS.md переписан файловой фазой + Prettier есть
+      { codex: true, prettier: false, runs: false }, // изменён, но Prettier нет
+      { codex: false, prettier: true, runs: false }, // claude-only: AGENTS.md не менялся
     ]
-    for (const { changes, prettier, runs } of cases) {
+    for (const { codex, prettier, runs } of cases) {
       const root = project({
-        ...chosen('codex'),
+        ...chosen(codex ? 'codex' : 'claude'),
         'AGENTS.md': 'old',
         'package.json': prettier ? '{"devDependencies":{"prettier":"3"}}' : '{}',
       })
-      const r = update(root, [], {
-        on: line => { if (changes && line === 'bash rules/build-agents-md.sh') put(root, 'AGENTS.md', 'new') },
-      })
-      assert.equal(ran(r, 'npx --no-install prettier --write AGENTS.md'), runs, JSON.stringify({ changes, prettier }))
+      const r = update(root, [])
+      assert.equal(ran(r, 'npx --no-install prettier --write AGENTS.md'), runs, JSON.stringify({ codex, prettier }))
     }
+  })
+
+  test('C2-U20 применение update — ФАЙЛЫ + argv машины; refresh без --scope; флаги сохранены', () => {
+    const root = project({ ...chosen('claude', 'codex', 'opencode'), '.prettierrc': '{}' })
+    const r = update(root, ['--from-sha', 'aaa'])
+    assert.equal(ran(r, 'mods/install-mods.sh'), false)          // обёртки больше не дёргаются
+    assert.equal(ran(r, 'mods/install-codex-plugins.sh'), false)
+    assert.equal(ran(r, 'mods/install-opencode.sh'), false)
+    assert.equal(ran(r, 'migrate-legacy-skills'), false)         // bootstrap:'update' не эмитит migrate
+    assert.equal(ran(r, 'rules/hooks/install-hook.sh'), false)   // и не install-hook
+    assert.ok(ran(r, 'claude plugin install kit@ai-dev-kit'))    // install-шаг для НЕДОСТАЮЩИХ id
+    assert.ok(ran(r, 'claude plugin update quick-actions@ai-dev-kit')) // refresh для УЖЕ включённых — без `--scope`
+    assert.equal(r.calls.some(l => l.includes('claude plugin update quick-actions@ai-dev-kit --scope')), false)
+    assert.ok(ran(r, 'codex plugin marketplace upgrade ai-dev-kit'))   // refresh-prepare для codex
+    assert.ok(ran(r, 'dependencies/install.sh --update'))        // update-режим deps
+    assert.ok(ran(r, 'rules/hooks/install-pre-push.sh'))         // hooks subset из bootstrapSteps('update')
+    assert.equal(r.step('claude-plugins').status, 'ok')          // шаг-id сохранён
+    assert.equal(r.report().restartRequired, true)               // план claude/codex-plugins.restart=true
+    // ФАЙЛОВАЯ фаза: applyArtifacts пишет CLAUDE.md (адаптер claude).
+    assert.match(read(root, 'CLAUDE.md'), /@\.claude\/ai-dev-kit\/rules\/RULES\.md/)
   })
 })
 
 describe('kit update: выбор плагинов', () => {
   test('U18 плагины стека берутся по package.json', () => {
     const r = update(project({ 'package.json': '{"dependencies":{"@nestjs/core":"11"}}' }), ['--agents', 'claude'])
-    assert.ok(r.calls.includes('bash mods/install-mods.sh kit pr-flow nestjs-best-practices'))
+    assert.ok(r.calls.includes('claude plugin install nestjs-best-practices@ai-dev-kit --scope project'))
   })
 
   test('U19 уже включённый плагин стека обновляется без зависимости', () => {
     const r = update(project({ [SETTINGS]: enabled({ 'angular-best-practices': true }) }), ['--agents', 'claude'])
-    assert.ok(r.calls.includes('bash mods/install-mods.sh kit pr-flow angular-best-practices'))
-    assert.ok(ran(r, 'claude plugin update angular-best-practices@ai-dev-kit'))
+    assert.ok(r.calls.includes('claude plugin update angular-best-practices@ai-dev-kit'))
   })
 
   test('U20 явно отключённый плагин не передаётся', () => {
     const settings = enabled({ 'pr-flow': false })
     const root = project({ [SETTINGS]: settings })
     const r = update(root, ['--agents', 'claude'])
-    assert.ok(r.calls.includes('bash mods/install-mods.sh kit'))
-    assert.equal(ran(r, 'pr-flow'), false)
-    assert.equal(read(root, SETTINGS), settings)
+    assert.equal(ran(r, 'claude plugin install pr-flow@ai-dev-kit'), false)  // канал claude: pr-flow=false → argv нет
+    // Файловая фаза добавляет базовые плагины, но ЯВНОЕ отключение pr-flow сохраняет false (не переустанавливает).
+    assert.match(read(root, SETTINGS), /"pr-flow@ai-dev-kit":\s*false/)
   })
 
   test('U21 отключение в Codex сохраняется', () => {
     const toml = '[plugins."nestjs-best-practices@ai-dev-kit"]\nenabled = false\n'
-    const r = update(project({
-      '.codex/config.toml': toml,
-      'package.json': '{"dependencies":{"@nestjs/core":"11"}}',
-    }), ['--agents', 'codex'])
-    assert.ok(r.calls.includes('bash mods/install-codex-plugins.sh kit'))
+    const root = project({ '.codex/config.toml': toml, 'package.json': '{"dependencies":{"@nestjs/core":"11"}}' })
+    const r = update(root, ['--agents', 'codex'])
+    assert.ok(r.calls.includes('codex plugin add kit@ai-dev-kit'))
+    assert.equal(ran(r, 'codex plugin add nestjs-best-practices@ai-dev-kit'), false) // явное отключение уважается
+    assert.match(read(root, '.codex/config.toml'), /enabled = false/)                // секция цела
   })
 })

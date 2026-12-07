@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +18,11 @@ function sandbox() {
   mkdirSync(project);
   mkdirSync(bin);
   spawnSync('git', ['init', '-q'], { cwd: project });
+  // Делегированная обёртка (C2) исполняет kit CLI из проекта: песочнице нужна копия кита.
+  cpSync(join(MODS, '..'), join(project, '.claude', 'ai-dev-kit'), {
+    recursive: true,
+    filter: (src) => !/\/(\.git|node_modules|tmp|\.doc-review|dist|cache)(\/|$)/.test(src),
+  });
   const fake = (name, body) => {
     writeFileSync(join(bin, name), `#!/usr/bin/env bash\necho "$@" >> "${root}/${name}.calls"\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
@@ -47,7 +52,7 @@ test('M1: install-mods возвращает autoUpdate после claude plugin 
 
 test('M2: явный autoUpdate: false и выключенный плагин сохраняются', () => {
   const { project, run, settings } = sandbox();
-  mkdirSync(join(project, '.claude'));
+  mkdirSync(join(project, '.claude'), { recursive: true }); // (C2) песочница уже содержит .claude/ai-dev-kit
   writeFileSync(join(project, '.claude', 'settings.json'), JSON.stringify({
     extraKnownMarketplaces: { 'ai-dev-kit': { source: { source: 'github', repo: 'SatanLittleHelper/ai-dev-kit' }, autoUpdate: false } },
     enabledPlugins: { 'quick-actions@ai-dev-kit': false },

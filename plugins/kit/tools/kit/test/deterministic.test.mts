@@ -34,6 +34,7 @@ test('U53 три входа — точная последовательност�
       ['fs-paths', null, null, './mods/pr-flow'],
       ['parity-setup', null, 'quick-actions', null],
       ['parity-setup', null, 'pr-flow', null],
+      ['parity-setup', null, null, null], // C2: в этом setup.sh нет вызова `kit install`
     ]],
   ]
   for (const [root, expected] of cases) {

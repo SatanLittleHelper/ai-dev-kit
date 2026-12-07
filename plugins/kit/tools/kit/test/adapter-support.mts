@@ -28,7 +28,7 @@ export function kitFiles(kitPath = KIT): Record<string, string> {
 export function makeProject(seed: Record<string, string> = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'kit-adapter-'))
   after(() => rmSync(root, { recursive: true, force: true }))
-  for (const dir of ['mods', 'rules', 'registry', '.claude-plugin']) {
+  for (const dir of ['mods', 'rules', 'registry', '.claude-plugin', 'dependencies', 'defaults', 'plugins/kit']) {
     cpSync(join(REPO_ROOT, dir), join(root, KIT, dir), { recursive: true })
   }
   for (const [path, content] of Object.entries(seed)) write(root, path, content)

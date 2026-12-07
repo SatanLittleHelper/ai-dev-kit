@@ -1,4 +1,5 @@
 import type { Agent, RegistryEntry } from './types.mts'
+import { MARKETPLACE, STACK_PLUGINS } from './update-config.mts'
 
 export type ClaudeRecord = { name: string; source?: unknown; strict?: boolean; skills?: string[] }
 
@@ -66,5 +67,15 @@ export function projectDependencies(entries: RegistryEntry[]): Array<{ plugin: s
   return entries.filter(e => e.kind === 'external-tool').map(e => {
     const { marketplace, repo } = e.source as { marketplace: string; repo: string }
     return { plugin: e.id, marketplace, repo }
+  })
+}
+
+// Стек-плагины: явное отключение (state===false) — короткое замыкание (как selectPlugins); включение — state===true или детект зависимости в package.json.
+export function detectStackPlugins(entries: readonly RegistryEntry[], packageJsonText: string, states: Record<string, unknown>, agent: Agent): string[] {
+  return Object.keys(STACK_PLUGINS).filter(name => {
+    const state = states[`${name}@${MARKETPLACE}`]
+    if (state === false) return false
+    return entries.some(e => e.id === name && e.kind === 'external-plugin' && overrideOf(e, agent) !== false)
+      && (state === true || packageJsonText.includes(`"${STACK_PLUGINS[name]}"`))
   })
 }

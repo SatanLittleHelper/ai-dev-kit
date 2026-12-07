@@ -4,7 +4,7 @@ import { claudeHooks, claudeImport } from '../adapters/claude.mts'
 import { KIT_PATH, MARKETPLACE, sessionHooks } from '../adapters/shared.mts'
 import { overrideOf } from '../project.mts'
 import { isObject, type Agent } from '../types.mts'
-import { script } from './fix.mts'
+import { installCmd, script } from './fix.mts'
 import { check, type DoctorCheck } from './report.mts'
 import { canInstallCodexPlugin, configuredPaths, hookCommands, type Context, type WrittenState } from './written.mts'
 
@@ -64,8 +64,8 @@ function installedChecks(agent: 'claude' | 'codex', context: Context, written: W
     if (listing.installed.has(key)) return check(agent, 'confirmed', item, 'ok', `${key} установлен`)
     const [name, marketplace] = key.split('@')
     const fix = agent === 'codex' ? canInstallCodexPlugin(codexConfig, key)
-      ? script('mods/install-codex-plugins.sh', name) : `установите плагин в Codex командой codex plugin add ${key}`
-      : marketplace === MARKETPLACE ? script('mods/install-mods.sh', name) : script('dependencies/install.sh')
+      ? installCmd('codex') : `установите плагин в Codex командой codex plugin add ${key}`
+      : marketplace === MARKETPLACE ? installCmd('claude') : script('dependencies/install.sh')
     return check(agent, 'confirmed', item, 'error', `${key} не установлен`, fix)
   })
 }

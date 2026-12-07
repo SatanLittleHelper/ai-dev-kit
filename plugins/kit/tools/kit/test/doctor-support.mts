@@ -49,17 +49,29 @@ for (const [name, body] of [
   chmodSync(join(bin, name), 0o755)
 }
 
+export const doctorEnv: NodeJS.ProcessEnv = { PATH: `${bin}:/usr/bin:/bin`, HOME: testHome }
+
 export function sh(root: string, script: string, ...args: string[]): void {
-  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: testHome, KIT_DOCTOR_TEST_STATE: join(root, '.git/doctor-state') }
+  const env = { ...doctorEnv, KIT_DOCTOR_TEST_STATE: join(root, '.git/doctor-state') }
   const r = spawnSync('bash', [join(KIT, script), ...args], { cwd: root, env, encoding: 'utf8', input: '', detached: true })
   if (r.status !== 0) throw new Error(`${script}: ${r.error?.message ?? r.stderr}`)
+}
+
+// Применитель fix из doctor-отчёта: понимает обе формы — bash-скрипт (bootstrap/сборка) и node-вызов kit CLI (C2).
+export function applyFix(root: string, fix: string): void {
+  const env = { ...doctorEnv, KIT_DOCTOR_TEST_STATE: join(root, '.git/doctor-state') }
+  const [head, path, ...rest] = fix.split(' ')
+  const r = head === 'node'
+    ? spawnSync(process.execPath, [join(root, path), ...rest], { cwd: root, env, encoding: 'utf8', input: '' })
+    : spawnSync('bash', [join(root, path), ...rest], { cwd: root, env, encoding: 'utf8', input: '' })
+  if (r.status !== 0) throw new Error(`${head} fix «${fix}»: ${r.error?.message ?? r.stderr}`)
 }
 
 let template: string | undefined
 
 function buildInstalledFixture(): string {
   const root = temp()
-  for (const path of ['setup.sh', 'mods', 'rules', 'registry', '.claude-plugin', 'dependencies', 'defaults', 'plugins/kit/skills']) {
+  for (const path of ['setup.sh', 'mods', 'rules', 'registry', '.claude-plugin', 'dependencies', 'defaults', 'plugins/kit']) {
     cpSync(join(REPO_ROOT, path), join(root, KIT, path), { recursive: true })
   }
   mkdirSync(join(root, '.git'))

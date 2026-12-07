@@ -45,7 +45,7 @@ const counts = (names: string[]): Map<string, number> => {
   return m
 }
 
-export function checkSetup(entries: RegistryEntry[], basePlugins: string[]): Finding[] {
+export function checkSetup(entries: RegistryEntry[], basePlugins: string[], setupText: string): Finding[] {
   const expected = projectBasePlugins(entries)
   const byName = counts(basePlugins)
   const out: Finding[] = []
@@ -56,6 +56,8 @@ export function checkSetup(entries: RegistryEntry[], basePlugins: string[]): Fin
   }
   const expSet = new Set(expected)
   for (const name of [...new Set(basePlugins)]) if (!expSet.has(name)) out.push({ check: 'parity-setup', message: `BASE_PLUGINS содержит «${name}», который не выводится из реестра как базовый`, actual: name })
+  // C2: установка после подключения submodule делегируется kit CLI — гейт требует вызова.
+  if (!/\bmain\.mts\b[^\n]*\binstall\b/.test(setupText)) out.push({ check: 'parity-setup', message: 'setup.sh: не найден вызов `kit install` (`main.mts … install`)' })
   return out
 }
 

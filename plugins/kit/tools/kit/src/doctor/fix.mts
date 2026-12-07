@@ -3,20 +3,14 @@ import type { Agent } from '../types.mts'
 
 export const script = (path: string, ...args: string[]): string => ['bash', `${SUBMODULE}/${path}`, ...args].join(' ')
 
-const HOOK_INSTALLERS: Record<string, string> = {
-  'enforce-commit-rules.js': 'rules/hooks/install-hook.sh',
-  'kit-sync.js': 'rules/hooks/install-kit-sync.sh',
-  'flow-guard.js': 'rules/hooks/install-flow-guard.sh',
-}
+export const installCmd = (agent: Agent): string => ['node', `${SUBMODULE}/plugins/kit/tools/kit/cli/main.mts`, 'install', '--agents', agent].join(' ')
 
 export function writtenFix(agent: Agent, item: string): string {
-  if (agent === 'opencode') return script('mods/install-opencode.sh')
+  // C2: чинимые установкой проверки (плагины/маркетплейс/хуки/opencode-wiring) → целевой путь kit install
+  // (хуки возвращаются артефактами адаптеров claude/codex); import CLAUDE.md и неизвестные item — на setup.sh.
+  if (agent === 'opencode') return installCmd('opencode')
   if (item === 'import') return script('setup.sh')
-  if (item === 'marketplace') return script('mods/install-mods.sh', 'kit')
-  if (item.startsWith('hook:')) {
-    // Все маркеры приходят из claudeHooks/sessionHooks (те же ключи таблицы); фолбэк — на случай будущего хука.
-    return script(HOOK_INSTALLERS[item.split(':')[2]] ?? 'setup.sh', ...(agent === 'codex' ? ['--codex'] : []))
-  }
-  const name = item.slice(item.indexOf(':') + 1).split('@')[0]
-  return script(agent === 'codex' ? 'mods/install-codex-plugins.sh' : 'mods/install-mods.sh', name)
+  if (item === 'marketplace' || item.startsWith('hook:') || item.startsWith('plugin:')) return installCmd(agent)
+  if (item.startsWith('dependency:')) return script('dependencies/install.sh') // точное предписание, как раньше
+  return script('setup.sh')
 }

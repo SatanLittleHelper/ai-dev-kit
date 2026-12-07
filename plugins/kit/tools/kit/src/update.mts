@@ -2,10 +2,14 @@ import { spawnSync } from 'node:child_process'
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { delimiter, join, resolve, sep } from 'node:path'
 import {
-  MARKETPLACE, STACK_PLUGINS, SUBMODULE, UpdateBlocked, claudePlugins, codexPlugins,
-  marketplaceNames, readText, resolveAgents, saveAgents, selectPlugins, usesPrettier, validateAgentConfig,
+  SUBMODULE, UpdateBlocked, claudePlugins, codexPlugins,
+  readText, resolveAgents, saveAgents, usesPrettier, validateAgentConfig,
 } from './update-config.mts'
-import { AGENTS, type Agent } from './types.mts'
+import { AGENTS, type Agent, type RegistryEntry } from './types.mts'
+import { loadRegistry } from './registry.mts'
+import { bootstrapSteps, buildPlan, channelSteps, stackFor } from './install/plan.mts'
+import { applyArtifacts } from './install/apply.mts'
+import { readExisting } from './install/io.mts'
 
 export type RunResult = { code: number; stdout: string; stderr: string }
 export type Runner = {
@@ -119,51 +123,63 @@ function execute(plan: Plan, runner: Runner, root: string): Step {
   return failures.length ? done('failed', failures.join('; ')) : done('ok', plan.note)
 }
 
-function stepPlans(root: string, agents: Agent[], runner: Runner): Plan[] {
+// `existing` — СНИМОК конфига проекта ДО записи файлов (чтобы install/update различались по фактическому состоянию).
+// Файловая фаза (applyArtifacts) пишется ДО шагов, но `states` берём из снимка: newly-required id (не было в
+// enabledPlugins/config) → `plugin install`; уже включённый → `plugin update` (без `--scope`, update.mts:142).
+function stepPlans(root: string, agents: Agent[], runner: Runner, entries: RegistryEntry[], existing: Record<string, string>): Plan[] {
   const on = (agent: Agent) => agents.includes(agent)
   const unless = (agent: Agent) => on(agent) ? undefined : `агент ${agent} не выбран`
   const sh = (script: string, ...args: string[]) => ['bash', join(root, SUBMODULE, script), ...args]
   const claude = on('claude') && runner.has('claude')
   const codex = on('codex') && runner.has('codex')
   const flags = on('codex') ? ['--codex'] : []
+  // argv канала из install-машины: filter по наличию CLI (как install.mts). Marketplace-шаг — optional prepare
+  // (сбой = warning); plugin install/update — required commands. `list` пуст → execute даст `skipped` (все отключены).
+  const chan = (agent: 'claude' | 'codex', cli: boolean): { prepare?: string[]; list: string[][] } => {
+    if (!cli) return { list: [] }
+    const steps = channelSteps(entries, agent, existing, 'update', stackFor(agent, entries, entries, [], existing))
+      .filter(s => s.argv[0] === 'bash' || runner.has(s.argv[0]))
+    return { prepare: steps[0]?.argv, list: steps.slice(1).map(s => s.argv) }
+  }
+  const claudePlan = chan('claude', claude)
+  const codexPlan = chan('codex', codex)
 
   return [
     { id: 'agents-md', skip: unless('codex'), commands: () => [sh('rules/build-agents-md.sh')] },
     {
       id: 'claude-plugins',
       restart: true,
-      skip: unless('claude'),
-      note: claude ? undefined : 'CLI claude не найден: обновление marketplace и плагинов пропущено',
-      // до установки: по устаревшей копии marketplace новый плагин не найдётся
-      prepare: claude ? ['claude', 'plugin', 'marketplace', 'update', MARKETPLACE] : undefined,
-      commands: () => {
-        const names = selectPlugins(root, marketplaceNames(root), claudePlugins(root))
-        if (!names.length) return []
-        const refresh = claude ? names.map(name => ['claude', 'plugin', 'update', `${name}@${MARKETPLACE}`]) : []
-        return [sh('mods/install-mods.sh', ...names), ...refresh]
-      },
+      // выбор агента → нет шага; агент выбран, но CLI нет → skip с причиной (merge уже сделан файловой фазой).
+      skip: unless('claude') ?? (claude ? undefined : 'CLI claude не найден: обновление marketplace и плагинов пропущено'),
+      prepare: claudePlan.prepare,
+      commands: () => claudePlan.list,
     },
     {
       id: 'codex-plugins',
       restart: true,
-      skip: unless('codex'),
-      note: codex ? undefined : 'CLI codex не найден: обновление marketplace пропущено',
-      commands: () => {
-        const names = selectPlugins(root, ['kit', ...Object.keys(STACK_PLUGINS)], codexPlugins(root))
-        if (!names.length) return []
-        const refresh = codex ? [['codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE]] : []
-        return [sh('mods/install-codex-plugins.sh', ...names), ...refresh]
-      },
+      skip: unless('codex') ?? (codex ? undefined : 'CLI codex не найден: обновление marketplace пропущено'),
+      prepare: codexPlan.prepare,
+      commands: () => codexPlan.list,
     },
-    { id: 'opencode', skip: unless('opencode'), commands: () => [sh('mods/install-opencode.sh')] },
+    {
+      id: 'opencode',
+      skip: unless('opencode'),
+      // НЕ []: иначе execute() даст `skipped 'все плагины отключены'`; конфигурация opencode.jsonc/AGENTS.md
+      // уже сделана файловой фазой, шаг лишь перегенерирует AGENTS.md (совместимо с build-agents-md.sh).
+      commands: () => [sh('rules/build-agents-md.sh')],
+    },
     {
       id: 'hooks',
-      commands: () => [
-        ...(on('claude') || on('codex')
-          ? [sh('rules/hooks/install-kit-sync.sh', ...flags), sh('rules/hooks/install-flow-guard.sh', ...flags)]
-          : []),
-        sh('rules/hooks/install-pre-push.sh'),
-      ],
+      // только `rules/hooks/*` из bootstrap-набора 'update' (без install-hook/migrate).
+      // Сохраняем прежний гейт: `kit-sync`/`flow-guard` ставятся только при выбранном claude|codex
+      // (opencode-только прогоны не трогают git-хуки репозитория); `pre-push` — всегда. Ре-корним путь к root,
+      // чтобы записанные команды совпали с прежним `sh()` (`bash rules/hooks/...`).
+      commands: () => {
+        const guard = on('claude') || on('codex')
+        return bootstrapSteps('update', agents).filter(s => s.argv[1]?.includes('rules/hooks/'))
+          .filter(s => guard || s.argv[1].includes('install-pre-push.sh'))
+          .map(s => ['bash', join(root, s.argv[1]), ...s.argv.slice(2)])
+      },
     },
     {
       id: 'dependencies',
@@ -193,12 +209,22 @@ function apply(root: string, agents: Agent[], before: string, after: string, run
   const agentsMd = readText(root, 'AGENTS.md')
   const steps: Step[] = [{ id: 'submodule', status: 'ok' }]
   let restartRequired = false
-  for (const plan of stepPlans(root, agents, runner)) {
+  // файловая фаза install-машины: та же запись конфигурации, что делали обёртки (merge-скрипты).
+  const registry = loadRegistry(join(root, SUBMODULE))
+  if (!registry.ok) throw new UpdateBlocked(`update: ${registry.message}`)
+  const entries = registry.entries as RegistryEntry[]
+  const existing = readExisting(root) // снимок ДО записи — для install/update-различия в channelSteps
+  try { applyArtifacts(root, buildPlan(entries, agents, existing).artifacts) }
+  catch (error) { steps.push({ id: 'apply', status: 'failed', reason: (error as Error).message }) }
+  for (const plan of stepPlans(root, agents, runner, entries, existing)) {
     const step = execute(plan, runner, root)
     steps.push(step)
     restartRequired ||= Boolean(plan.restart) && step.status === 'ok'
   }
   steps.push(execute(formatPlan(root, agentsMd), runner, root))
+  // RE-apply по ПЕРЕЧИТАННЫМ артефактам: exec (`marketplace add`) мог стереть autoUpdate — идемпотентная
+  // повторная запись возвращает его (паттерн install.mts:49 / install-mods.sh:64-66).
+  try { applyArtifacts(root, buildPlan(entries, agents, readExisting(root)).artifacts) } catch { /* re-apply best-effort */ }
   const status = runner.run('git', ['status', '--short'], root).stdout
   return report(steps.some(step => step.status === 'failed') ? 'failed' : 'ok', {
     submodule: { before, after },

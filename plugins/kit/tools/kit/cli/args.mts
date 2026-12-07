@@ -1,42 +1,45 @@
-export type Command = 'registry-validate' | 'adapters' | 'generate' | 'update' | 'doctor'
-export type ParsedArgs =
-  | { ok: true; command: Command; text: boolean; check: boolean; repoRoot?: string; agents?: string; fromSha?: string }
-  | { ok: false; message: string }
-
-const USAGE = 'usage: kit registry validate [--text] [--repo-root <path>] | kit adapters [--text] [--repo-root <path>] | kit generate [--check] [--text] [--repo-root <path>] | kit update [--agents <claude,codex,opencode>] [--text] | kit doctor [--agents <claude,codex,opencode>] [--text] (коды: 0 ошибок нет, 1 есть ошибки, 2 диагностика невозможна)'
-
+export type Command = 'install' | 'status' | 'doctor' | 'update' | 'adapters' | 'registry-validate' | 'generate'
+type Def = { label: string; flags: string[]; valueFlags: string[]; synopsis: string }
+// Единая таблица оболочки: разбор, allow-list флагов и справка (общая и командная) печатаются из неё.
+const DEFS: Record<Command, Def> = {
+  install: { label: 'install', valueFlags: ['--agents'],
+    flags: ['--agents', '--bootstrap', '--no-buttons', '--dry-run', '--text'],
+    synopsis: 'kit install [компоненты…] [--agents <a,b,c>] [--bootstrap] [--no-buttons] [--dry-run] [--text] — применить адаптеры и исполнить шаги (--bootstrap: хуки/зависимости/defaults/legacy)' },
+  status: { label: 'status', valueFlags: ['--agents'], flags: ['--agents', '--text'],
+    synopsis: 'kit status [--agents <a,b,c>] [--text] — объяснить состояние доставки (read-only)' },
+  doctor: { label: 'doctor', valueFlags: ['--agents'], flags: ['--agents', '--text'],
+    synopsis: 'kit doctor [--agents <a,b,c>] [--text] — диагностика' },
+  update: { label: 'update', valueFlags: ['--agents', '--from-sha'], flags: ['--agents', '--text', '--from-sha'],
+    synopsis: 'kit update [--agents <a,b,c>] [--from-sha <sha>] [--text] — обновление submodule и переприменение' },
+  adapters: { label: 'adapters', valueFlags: ['--repo-root'], flags: ['--text', '--repo-root'],
+    synopsis: 'kit adapters [--text] [--repo-root <path>] — каталог потребителей' },
+  'registry-validate': { label: 'registry validate', valueFlags: ['--repo-root'], flags: ['--text', '--repo-root'],
+    synopsis: 'kit registry validate [--text] [--repo-root <path>] — паритет-гейт' },
+  generate: { label: 'generate', valueFlags: ['--repo-root'], flags: ['--check', '--text', '--repo-root'],
+    synopsis: 'kit generate [--check] [--text] [--repo-root <path>] — генерация артефактов из реестра' },
+}
+const COMMANDS = Object.keys(DEFS) as Command[]
+const HELP = 'Справка: kit --help | kit <command> --help'
+const CODES = 'коды: 0 — успех; 1 — часть работы не выполнена; 2 — не выполнилась (вызов/окружение/реестр)'
+export function generalHelp(): string { return ['kit — единая точка входа набора конвенций', '', ...COMMANDS.map(c => '  ' + DEFS[c].synopsis), '', CODES, '', HELP, ''].join('\n') }
+export function commandHelp(command: Command): string { return [DEFS[command].synopsis, '', `флаги: ${DEFS[command].flags.join(', ')}`, ''].join('\n') }
+export type ParsedArgs = { ok: true; command: Command; flags: Record<string, string | boolean>; positionals: string[] } | { ok: false; message: string }
 export function parseArgs(argv: string[]): ParsedArgs {
-  let command: Command
-  let from: number
-  if (argv[0] === 'registry' && argv[1] === 'validate') {
-    command = 'registry-validate'
-    from = 2
-  } else if (argv[0] === 'adapters' || argv[0] === 'generate' || argv[0] === 'update' || argv[0] === 'doctor') {
-    command = argv[0]
-    from = 1
-  } else {
-    return { ok: false, message: USAGE }
+  let command: Command; let from = 1
+  if (argv[0] === 'registry' && argv[1] === 'validate') { command = 'registry-validate'; from = 2 }
+  else {
+    command = COMMANDS.find(c => c === argv[0]) as Command | undefined
+    if (!command) return { ok: false, message: `неизвестная команда «${argv[0] ?? ''}»; ${HELP}` }
   }
-
-  let text = false
-  let check = false
-  let repoRoot: string | undefined
-  let agents: string | undefined
-  let fromSha: string | undefined
+  const def = DEFS[command]
+  const flags: Record<string, string | boolean> = {}; const positionals: string[] = []
   for (let i = from; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--text') text = true
-    else if (command === 'generate' && a === '--check') check = true
-    else if (((command === 'update' || command === 'doctor') && a === '--agents') || (command === 'update' && a === '--from-sha')) {
-      const v = argv[++i]
-      if (v === undefined || v.startsWith('-')) return { ok: false, message: `${a} требует значение; ${USAGE}` }
-      if (a === '--agents') agents = v
-      else fromSha = v
-    } else if (command !== 'update' && command !== 'doctor' && a === '--repo-root') {
-      const v = argv[++i]
-      if (!v || v.startsWith('-')) return { ok: false, message: `--repo-root требует путь; ${USAGE}` }
-      repoRoot = v
-    } else return { ok: false, message: `неизвестный флаг ${a}; ${USAGE}` }
+    if (a === '--help') return { ok: true, command, flags: { ...flags, help: true }, positionals }
+    if (a.startsWith('-')) {
+      if (!def.flags.includes(a)) return { ok: false, message: `флаг ${a} недопустим для ${def.label}; ${HELP}` }
+      if (def.valueFlags.includes(a)) { const v = argv[++i]; if (v === undefined || v.startsWith('-')) return { ok: false, message: `${a} требует значение; ${HELP}` }; flags[a] = v } else flags[a] = true
+    } else positionals.push(a)
   }
-  return { ok: true, command, text, check, repoRoot, agents, fromSha }
+  return { ok: true, command, flags, positionals }
 }

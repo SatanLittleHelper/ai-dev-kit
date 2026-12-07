@@ -67,7 +67,7 @@ export function baseArtifacts(root: string): void {
   "commands": ["./extra/command"],
 }
 `)
-  write(root, SETUP, '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions pr-flow)\n')
+  write(root, SETUP, '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions pr-flow)\nnode "$SUBMODULE_PATH/plugins/kit/tools/kit/cli/main.mts" install --bootstrap --agents claude\n')
   write(root, DEPS, `${JSON.stringify([
     { plugin: 'superpowers', marketplace: 'superpowers-marketplace', repo: 'obra/superpowers-marketplace' },
     { plugin: 'plannotator', marketplace: 'plannotator', repo: 'backnotprop/plannotator' },

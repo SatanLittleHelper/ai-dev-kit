@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { chosen, project, put, update } from './update-support.mts'
+import { chosen, project, update } from './update-support.mts'
 
-const fail = (script: string) => (line: string) =>
-  line.startsWith(`bash ${script}`) ? { code: 1, stderr: 'boom' } : undefined
+// Ре-ключ хендлеров с прежних `bash mods/install-*.sh` на машинные argv `claude/codex plugin …`.
+const failClaude = (line: string) => line.startsWith('claude plugin install') ? { code: 1, stderr: 'boom' } : undefined
+const failCodex = (line: string) => line.startsWith('codex plugin add') ? { code: 1, stderr: 'boom' } : undefined
 
 describe('kit update: ошибки и отчёт', () => {
   test('U22 сбой шага не останавливает следующие', () => {
-    const r = update(project(chosen('claude')), [], { on: fail('mods/install-mods.sh') })
+    const r = update(project(chosen('claude')), [], { on: failClaude })
     assert.equal(r.code, 1)
     assert.equal(r.step('claude-plugins').status, 'failed')
     assert.match(r.step('claude-plugins').output, /boom/)
@@ -16,7 +17,7 @@ describe('kit update: ошибки и отчёт', () => {
 
   test('U23 stderr при успехе становится предупреждением', () => {
     const r = update(project(chosen('claude')), [], {
-      on: line => line.startsWith('bash mods/install-mods.sh') ? { stderr: 'could not install kit\n' } : undefined,
+      on: line => line === 'claude plugin install kit@ai-dev-kit --scope project' ? { stderr: 'could not install kit\n' } : undefined,
     })
     assert.equal(r.code, 0)
     assert.equal(r.step('claude-plugins').status, 'ok')
@@ -34,12 +35,10 @@ describe('kit update: ошибки и отчёт', () => {
     const settings = (...names: string[]) => JSON.stringify({
       enabledPlugins: Object.fromEntries(names.map(name => [`${name}@ai-dev-kit`, true])),
     })
-    const root = project({ ...chosen('claude'), '.claude/settings.json': settings('kit') })
+    // стартовый enabled: kit + quick-actions (quick-actions уже был) → добавляются из реестра: pr-flow.
+    const root = project({ ...chosen('claude'), '.claude/settings.json': settings('kit', 'quick-actions') })
     const r = update(root, [], {
-      on: line => {
-        if (line.startsWith('bash mods/install-mods.sh')) put(root, '.claude/settings.json', settings('kit', 'pr-flow'))
-        if (line === 'git status --short') return { stdout: ' M .claude/settings.json\n?? x\n' }
-      },
+      on: line => line === 'git status --short' ? { stdout: ' M .claude/settings.json\n?? x\n' } : undefined,
     })
     assert.deepEqual(r.report().submodule, { before: 'aaa', after: 'bbb' })
     assert.deepEqual(r.report().addedPlugins, ['pr-flow@ai-dev-kit'])
@@ -52,7 +51,7 @@ describe('kit update: ошибки и отчёт', () => {
   })
 
   test('U27 JSON по умолчанию, текст по --text', () => {
-    const options = { missing: ['claude'], on: fail('mods/install-codex-plugins.sh') }
+    const options = { missing: ['claude'], on: failCodex }
     const json = update(project(chosen('claude', 'codex')), [], options)
     const text = update(project(chosen('claude', 'codex')), ['--text'], options)
     assert.equal(json.code, 1)
@@ -71,13 +70,15 @@ describe('kit update: найденное ревью', () => {
       on: line => line.startsWith('claude plugin marketplace update') ? { code: 1, stderr: 'unknown marketplace' } : undefined,
     })
     const refreshed = r.calls.findIndex(line => line.startsWith('claude plugin marketplace update'))
-    assert.ok(refreshed < r.calls.findIndex(line => line.startsWith('bash mods/install-mods.sh')))
+    assert.ok(refreshed >= 0 && refreshed < r.calls.findIndex(line => line.startsWith('claude plugin install')))
     assert.equal(r.step('claude-plugins').status, 'ok')
     assert.deepEqual(r.step('claude-plugins').warnings, ['unknown marketplace'])
   })
 
   test('сбой одной команды не пропускает остальные в том же шаге', () => {
-    const r = update(project(chosen('claude')), [], { on: fail('rules/hooks/install-kit-sync.sh') })
+    const r = update(project(chosen('claude')), [], {
+      on: line => line === 'bash rules/hooks/install-kit-sync.sh' ? { code: 1, stderr: 'boom' } : undefined,
+    })
     assert.equal(r.step('hooks').status, 'failed')
     assert.ok(r.calls.includes('bash rules/hooks/install-pre-push.sh'))
   })
@@ -90,7 +91,8 @@ describe('kit update: найденное ревью', () => {
   })
 
   test('когда все плагины отключены, шаг пропущен и перезапуск не нужен', () => {
-    const toml = '[plugins."kit@ai-dev-kit"]\nenabled = false\n'
+    // отключены ВСЕ каналенесущие codex-записи (kit + pr-flow) → prepare остаётся, команды пусты → skipped
+    const toml = '[plugins."kit@ai-dev-kit"]\nenabled = false\n[plugins."pr-flow@ai-dev-kit"]\nenabled = false\n'
     const r = update(project({ ...chosen('codex'), '.codex/config.toml': toml }))
     assert.equal(r.step('codex-plugins').status, 'skipped')
     assert.equal(r.report().restartRequired, false)

@@ -6,6 +6,9 @@ import { describe, mock, test } from 'node:test'
 import { doctorRun, editJson, editText, KIT, project, removeHook, temp, write } from './doctor-support.mts'
 
 const IMPORT = '@.claude/ai-dev-kit/rules/RULES.md'
+// C2 Task 9: чинимые-установкой проверки (plugins/marketplace/hooks/opencode-wiring/dependency) → `kit install`;
+// import/agents-md/сборочные шаги остаются в bash-форме. Тест сверяет фактический fix-текст машины.
+const installCmd = (agent: string) => `node ${KIT}/plugins/kit/tools/kit/cli/main.mts install --agents ${agent}`
 
 function files(root: string): Record<string, string> {
   return Object.fromEntries(readdirSync(root, { recursive: true, encoding: 'utf8' })
@@ -25,20 +28,19 @@ function mixed(): string {
 describe('doctor: действия и чтение', () => {
   test('U24: действие соответствует поломке', () => {
     const absent = doctorRun(project(), { codex: [] })
-    assert.equal(absent.find('codex:confirmed:installed:kit@ai-dev-kit').fix,
-      `bash ${KIT}/mods/install-codex-plugins.sh kit`)
+    assert.equal(absent.find('codex:confirmed:installed:kit@ai-dev-kit').fix, installCmd('codex'))
     const missingFile = project()
     rmSync(join(missingFile, KIT, 'rules/base/naming.md'))
     assert.match(doctorRun(missingFile).find('claude:confirmed:file:rules/base/naming.md').fix, /rules\/base\/naming\.md/)
     for (const [breakIt, id, fix] of [
       [(root: string) => editText(root, 'CLAUDE.md', IMPORT), 'claude:written:import', `bash ${KIT}/setup.sh`],
       [(root: string) => removeHook(root, '.claude/settings.json', 'PreToolUse', 'enforce-commit-rules.js'),
-        'claude:written:hook:PreToolUse:enforce-commit-rules.js', `bash ${KIT}/rules/hooks/install-hook.sh`],
+        'claude:written:hook:PreToolUse:enforce-commit-rules.js', installCmd('claude')],
       [(root: string) => removeHook(root, '.codex/hooks.json', 'Stop', 'flow-guard.js'),
-        'codex:written:hook:Stop:flow-guard.js', `bash ${KIT}/rules/hooks/install-flow-guard.sh --codex`],
+        'codex:written:hook:Stop:flow-guard.js', installCmd('codex')],
       [(root: string) => write(root, 'AGENTS.md', '# x\n'), 'codex:written:agents-md', `bash ${KIT}/rules/build-agents-md.sh`],
       [(root: string) => editJson(root, 'opencode.jsonc', d => { d.skills = [] }),
-        `opencode:written:skills:./${KIT}/plugins/kit/skills`, `bash ${KIT}/mods/install-opencode.sh`],
+        `opencode:written:skills:./${KIT}/plugins/kit/skills`, installCmd('opencode')],
     ] as const) {
       const root = project()
       breakIt(root)
@@ -76,7 +78,7 @@ describe('doctor: действия и чтение', () => {
       .map((row: { status: string; id: string; message: string }) => `[${row.status}] ${row.id}: ${row.message}`))
     assert.deepEqual(text.split('\n').filter(line => /^\[/.test(line)), lines)
     assert.match(text, /агенты: claude, codex, opencode/)
-    const fix = `bash ${KIT}/mods/install-opencode.sh`
+    const fix = installCmd('opencode')
     assert.equal(text.split(fix).length - 1, 1)
     const group = text.split(`  ${fix}\n`)[1].split(/\n(?=  [^  ])/)[0]
     for (const id of ['roadmap', 'pr-dashboard']) assert.ok(group.includes(`    - opencode:written:command:${id}`))

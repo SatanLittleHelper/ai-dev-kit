@@ -15,6 +15,7 @@ function fixture(t) {
   const cwd = join(root, 'project', '.claude', 'ai-dev-kit')
   mkdirSync(cwd, { recursive: true })
   for (const dir of ['mods', 'rules', 'registry']) cpSync(dir, join(cwd, dir), { recursive: true })
+  cpSync('plugins/kit', join(cwd, 'plugins/kit'), { recursive: true, filter: (src) => !src.includes('node_modules') }) // делегат исполняет main.mts из копии кита (C2)
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: join(root, 'project') }).status, 0)
   const run = (args = []) => spawnSync('bash', ['.claude/ai-dev-kit/mods/install-opencode.sh', ...args],
     { cwd: join(root, 'project'), encoding: 'utf8', timeout: 30_000 })

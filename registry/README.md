@@ -141,3 +141,35 @@ node plugins/kit/tools/kit/cli/main.mts registry validate --text
 | `0` | Ошибок нет. Возможны `warning` и `unchecked` |
 | `1` | Есть хотя бы одна проверка со статусом `error` |
 | `2` | Диагностика невозможна, например, вне Git-репозитория, при отсутствующем или неинициализированном ките, неверных аргументах или значении `kit.agents` |
+
+## Команда `kit install`
+
+Применяет адаптеры к проекту (артефакты конфигов) и исполняет внешние шаги. Единственная точка установки; `setup.sh` и `mods/install-*.sh` делегируют ей.
+
+    node .claude/ai-dev-kit/plugins/kit/tools/kit/cli/main.mts install [компоненты…] [--agents <claude,codex,opencode>] [--bootstrap] [--no-buttons] [--dry-run] [--text]
+
+- Позиционные имена ограничивают установку названными записями реестра (так работают обёртки `mods/install-*.sh`); без имён — весь набор канала: базовые (`skill-plugin`/`mod` с непустым `delivery`) ∪ детектированные стековые (`external-plugin` по `package.json`, состояние в конфиге канала).
+- `--bootstrap` — шаги прогона `setup.sh`: хуки (`rules/hooks/install-*`), `dependencies/install.sh`, `defaults/install-dev-conventions.sh`, миграция legacy-копий. Обёртки его НЕ передают: их эффект не расширяется.
+- `--no-buttons` — фильтр применения opencode-канала (не запускает `mods/quick-actions-opencode`); адаптер не меняется.
+- `--dry-run` — план (компоненты + внешние шаги со статусом `planned`) без единой записи и вызова.
+- Три фазы: применение артефактов → исполнение шагов → повторное применение (возвращает `autoUpdate`, стёртый `claude plugin marketplace add`; идемпотентно).
+- codex-шаги воспроизводят поведение прежней обёртки: guard по `codex plugin marketplace list` перед `marketplace add` и `marketplace upgrade`-retry для `plugin add pr-flow@ai-dev-kit`.
+- Отчёт: JSON `envelope` `{result, dryRun?, components:[{id,channel,status}], steps:[{command,status,reason?,warnings?}]}`; статусы компоненты — `installed`/`disabled`/`no-artifacts`; `--text` — то же для человека.
+
+## Команда `kit status`
+
+Объясняет состояние доставки (read-only, без вердиктов и исправлений): версия submodule, активные агенты и источник выбора, written-слой по каждому компоненту — тот же общий источник, что у `doctor`.
+
+    node .claude/ai-dev-kit/plugins/kit/tools/kit/cli/main.mts status [--agents <claude,codex,opencode>] [--text]
+
+## Коды выхода оболочки
+
+Единая конвенция всех команд `kit` (закреплена справкой `kit --help`):
+
+| Код | Значение |
+|---|---|
+| `0` | успех |
+| `1` | часть работы не выполнена (провалившийся шаг/находки) |
+| `2` | команда не смогла выполниться: неверный вызов, окружение (не git, нет кита) или недееспособный реестр/конфиг |
+
+`kit install` без определённых агентов (ни `--agents`, ни `kit.agents`, ни файлов) — `needs-input` с вопросом и вариантами, ничего не меняя (вне TTY — код `2`).

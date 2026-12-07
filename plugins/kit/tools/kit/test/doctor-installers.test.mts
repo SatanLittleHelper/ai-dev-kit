@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { doctorRun, editJson, editText, installedProject, KIT, read, removeHook, sh, write } from './doctor-support.mts'
+import { applyFix, doctorRun, editJson, editText, installedProject, KIT, read, removeHook, sh, write } from './doctor-support.mts'
 
 const SETTINGS = '.claude/settings.json'
 
@@ -32,10 +32,7 @@ describe('doctor: паритет с установщиками', () => {
     const installedId = `codex:confirmed:installed:${key}`
     const brokenMachine = runInstalled(machine)
     assert.equal(brokenMachine.status(installedId), 'error')
-    const missing = brokenMachine.find(installedId)
-    const [command, path, ...args] = missing.fix.split(' ')
-    assert.equal(command, 'bash')
-    sh(machine, path.slice(KIT.length + 1), ...args)
+    applyFix(machine, brokenMachine.find(installedId).fix)
     const fixedMachine = runInstalled(machine)
     assert.equal(fixedMachine.status(installedId), 'ok')
     assert.deepEqual(fixedMachine.problems(), [])
@@ -61,14 +58,21 @@ describe('doctor: паритет с установщиками', () => {
       breakIt(root)
       const diagnosis = runInstalled(root)
       assert.equal(diagnosis.status(id), 'error', id)
-      const broken = diagnosis.find(id)
-      const [bash, path, ...args] = broken.fix.split(' ')
-      assert.equal(bash, 'bash', id)
-      sh(root, path.slice(KIT.length + 1), ...args)
+      applyFix(root, diagnosis.find(id).fix)
       const fixed = runInstalled(root)
       assert.equal(fixed.status(id), 'ok', id)
       assert.deepEqual(fixed.problems(), [], id)
       assert.equal(existsSync(join(root, '.git/doctor-state.git-update')), false)
     }
   })
+})
+
+test('C2-U19 fix недостающих проверок ссылается на kit install', () => {
+  const root = installedProject()
+  removeHook(root, SETTINGS, 'PreToolUse', 'enforce-commit-rules.js')
+  const id = 'claude:written:hook:PreToolUse:enforce-commit-rules.js'
+  const d = doctorRun(root)
+  assert.match(d.find(id).fix, /main\.mts install --agents claude/)
+  applyFix(root, d.find(id).fix)
+  assert.equal(doctorRun(root).status(id), 'ok')
 })

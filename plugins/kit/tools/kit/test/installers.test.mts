@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEPS, REG, baseEntries, makeRepo, readJson, write, writeRegistry } from './fixtures.mts'
+import { DEPS, REPO_ROOT, REG, baseEntries, makeRepo, readJson, write, writeRegistry } from './fixtures.mts'
 import { validate } from '../src/validate.mts'
 import { expectDrift, expectParity } from './support.mts'
 
-const BASE_OK = '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions pr-flow)\n'
+const BASE_OK = '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions pr-flow)\nnode "$SUBMODULE_PATH/plugins/kit/tools/kit/cli/main.mts" install --bootstrap --agents claude\n'
 const DEPS_OK = [
   { plugin: 'superpowers', marketplace: 'superpowers-marketplace', repo: 'obra/superpowers-marketplace' },
   { plugin: 'plannotator', marketplace: 'plannotator', repo: 'backnotprop/plannotator' },
@@ -76,5 +76,18 @@ test('U50 отличающийся repo в паре', () => {
   assert.equal(f.expected, 'obra/superpowers-marketplace', `нет точного expected: ${JSON.stringify(f)}`)
   assert.equal(f.actual, 'someone-else/superpowers', `нет точного actual: ${JSON.stringify(f)}`)
   write(root, DEPS, JSON.stringify(DEPS_OK))
+  expectParity(validate(root))
+})
+
+const INSTALL_LINE = 'node "$SUBMODULE_PATH/plugins/kit/tools/kit/cli/main.mts" install --bootstrap --agents claude\n'
+
+const NO_INSTALL = '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions pr-flow)\n'
+
+test('C2-U16 актуальный setup.sh проходит гейт; без install — находка parity-setup (код 1)', () => {
+  expectParity(validate(REPO_ROOT)) // real repo → 0 (setup.sh даёт install-вызов)
+  const root = makeRepo(r => write(r, 'setup.sh', NO_INSTALL))
+  assert.equal(validate(root).code, 1)
+  expectDrift(validate(root), 'parity-setup', undefined, /kit install|main\.mts/)
+  write(root, 'setup.sh', NO_INSTALL + INSTALL_LINE)
   expectParity(validate(root))
 })

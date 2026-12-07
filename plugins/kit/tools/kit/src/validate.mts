@@ -142,7 +142,7 @@ export function validate(root: string): Report {
   if ('error' in setup) return stop(setup.error)
   const base = parseBasePlugins(setup.value)
   if ('error' in base) return stop({ check: 'parity-setup', message: base.error })
-  findings.push(...checkSetup(entries, base.plugins))
+  findings.push(...checkSetup(entries, base.plugins, setup.value))
 
   if (entries.some(entry => entry.id === 'rule:RULES' && entry.imports !== undefined)) {
     const path = 'rules/RULES.md'

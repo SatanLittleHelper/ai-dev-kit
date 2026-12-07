@@ -36,6 +36,7 @@ function fixture(t, config = 'model = "gpt-x"\n') {
   const kit = join(cwd, '.claude/ai-dev-kit')
   mkdirSync(kit, { recursive: true })
   for (const dir of ['mods', 'rules', 'registry']) cpSync(dir, join(kit, dir), { recursive: true })
+  cpSync('plugins/kit', join(kit, 'plugins/kit'), { recursive: true, filter: (src) => !src.includes('node_modules') }) // делегат исполняет main.mts из копии кита (C2)
   for (const file of ['mods/install-mods.sh', 'mods/migrate-legacy-skills.sh', 'mods/install-opencode.sh',
     'dependencies/install.sh', 'defaults/install-dev-conventions.sh']) {
     const path = join(kit, file)
@@ -49,7 +50,7 @@ function fixture(t, config = 'model = "gpt-x"\n') {
     PR_AVAILABLE: join(root, 'available'), PR_CACHE: cache }
   return {
     cache,
-    setup: () => spawnSync('bash', ['setup.sh'], { cwd, env, encoding: 'utf8', timeout: 10_000 }),
+    setup: () => spawnSync('bash', ['setup.sh'], { cwd, env, encoding: 'utf8', timeout: 20_000 }),
     read: () => readFileSync(file, 'utf8'),
     run: () => spawnSync('bash', [resolve('mods/install-codex-plugins.sh'), 'kit'],
       { cwd, env, encoding: 'utf8' }),
