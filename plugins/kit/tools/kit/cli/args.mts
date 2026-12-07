@@ -1,7 +1,9 @@
-export type Command = 'install' | 'status' | 'doctor' | 'update' | 'adapters' | 'registry-validate' | 'generate'
+export type Command = 'setup' | 'install' | 'status' | 'doctor' | 'update' | 'adapters' | 'registry-validate' | 'generate'
 type Def = { label: string; flags: string[]; valueFlags: string[]; synopsis: string }
 // Единая таблица оболочки: разбор, allow-list флагов и справка (общая и командная) печатаются из неё.
 const DEFS: Record<Command, Def> = {
+  setup: { label: 'setup', valueFlags: [], flags: ['--text'],
+    synopsis: 'kit setup [--text] — подготовка машины уже подключённого (клонированного) проекта; первичное подключение кита к проекту — setup.sh' },
   install: { label: 'install', valueFlags: ['--agents'],
     flags: ['--agents', '--bootstrap', '--no-buttons', '--dry-run', '--text'],
     synopsis: 'kit install [компоненты…] [--agents <a,b,c>] [--bootstrap] [--no-buttons] [--dry-run] [--text] — применить адаптеры и исполнить шаги (--bootstrap: хуки/зависимости/defaults/legacy)' },

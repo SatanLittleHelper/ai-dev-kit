@@ -6,6 +6,7 @@ import type { Agent, RegistryEntry } from '../types.mts'
 import { checkSchema, loadRegistry } from '../registry.mts'
 import { agentsMdCheck } from './agents-md.mts'
 import { detectAgents } from './agents.mts'
+import { submoduleState } from './preconditions.mts'
 import { confirmedChecks } from './installed.mts'
 import { writtenChecks, type Context } from './written.mts'
 import { check, renderDoctorText, summarize, type DoctorCheck, type DoctorReport } from './report.mts'
@@ -19,7 +20,7 @@ function blocked(reason: string, fix?: string): DoctorReport {
   return { result: 'blocked', reason, fix, agents: [], checks: [], summary: summarize([]) }
 }
 
-function nodeCheck(version: string): DoctorCheck {
+export function nodeCheck(version: string): DoctorCheck {
   return Number(version.split('.')[0]) >= NODE_MAJOR
     ? check(null, 'confirmed', 'node', 'ok', `Node.js ${version}`)
     : check(null, 'confirmed', 'node', 'error', `Node.js ${version}: нужна версия ${NODE_MAJOR} или новее`,
@@ -36,15 +37,12 @@ function diagnose(options: DoctorOptions, runner: Runner, nodeVersion: string): 
   } catch (error) {
     return blocked(`не удалось открыть корень репозитория: ${(error as Error).message}`)
   }
+  const state = submoduleState(runner, root)
+  if (state.kind === 'index-error') return blocked(`не удалось проверить индекс git: ${state.stderr}`)
+  if (state.kind === 'not-initialized') return blocked(`submodule ${SUBMODULE} не инициализирован`, `git submodule update --init ${SUBMODULE}`)
+  if (state.kind === 'stale-pointer' || state.kind === 'no-registry') return blocked(`нет ${SUBMODULE}/registry/components.json`)
+  if (state.kind === 'absent') return blocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`)
   const kit = join(root, SUBMODULE)
-  if (!existsSync(join(kit, 'registry/components.json'))) {
-    const index = runner.run('git', ['ls-files', '--stage', '--', SUBMODULE], root, { timeout: 5_000 })
-    if (index.code !== 0) return blocked(`не удалось проверить индекс git: ${index.stderr.trim()}`)
-    if (index.stdout.startsWith('160000 ') && !existsSync(join(kit, '.git'))) {
-      return blocked(`submodule ${SUBMODULE} не инициализирован`, `git submodule update --init ${SUBMODULE}`)
-    }
-    return blocked(existsSync(kit) ? `нет ${SUBMODULE}/registry/components.json` : `проект не использует ai-dev-kit: нет ${SUBMODULE}`)
-  }
   const chosen = resolveAgents(root, options.agents)
   const agents = chosen ?? detectAgents(root)
   const registry = loadRegistry(kit)

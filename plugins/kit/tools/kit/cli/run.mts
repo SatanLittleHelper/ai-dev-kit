@@ -7,6 +7,7 @@ import { validate } from '../src/validate.mts'
 import { doctor } from '../src/doctor/doctor.mts'
 import { systemRunner, update, type Runner } from '../src/update.mts'
 import { install } from '../src/install/install.mts'
+import { setup } from '../src/setup.mts'
 import { status } from '../src/status.mts'
 
 export type DispatchResult = { code: 0 | 1 | 2; stdout: string; stderr: string }
@@ -21,6 +22,7 @@ export function dispatch(argv: string[], cwd: string, runner: Runner = systemRun
   const agents = parsed.flags['--agents'] as string | undefined
   if (parsed.command === 'update') return update({ cwd, text, agents, fromSha: parsed.flags['--from-sha'] as string | undefined }, runner)
   if (parsed.command === 'doctor') return doctor({ cwd, text, agents }, runner)
+  if (parsed.command === 'setup') return setup({ cwd, text }, runner)
   if (parsed.command === 'install') return install({ cwd, dryRun: Boolean(parsed.flags['--dry-run']), noButtons: Boolean(parsed.flags['--no-buttons']), bootstrap: Boolean(parsed.flags['--bootstrap']), agents, text, components: parsed.positionals }, runner)
   if (parsed.command === 'status') return status({ cwd, agents, text }, runner)
   const root = resolve(cwd, (parsed.flags['--repo-root'] as string | undefined) ?? '.')

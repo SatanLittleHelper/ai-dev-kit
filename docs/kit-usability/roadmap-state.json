@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-07T21:54:41.321Z",
+  "updatedAt": "2026-12-07T23:12:33.606Z",
   "steps": [
     {
       "id": "A1",
@@ -334,7 +334,8 @@
       "title": "[cli] Подготовка машины коллеги после клонирования",
       "ticket": "TBD",
       "dependsOn": [
-        "C1"
+        "C2",
+        "C3"
       ],
       "estimate": {
         "manual": {
@@ -345,12 +346,12 @@
           "min": 0.5,
           "max": 1
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.7
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/machine-bootstrap/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/machine-bootstrap/2026-12-08-machine-bootstrap-design.md",
       "testPlanPath": null,
       "planPath": null
     },

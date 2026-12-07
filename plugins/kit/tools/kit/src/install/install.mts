@@ -12,7 +12,7 @@ import type { Runner } from '../update.mts'
 import type { Agent } from '../types.mts'
 
 export type InstallOptions = { cwd: string; agents?: string; dryRun?: boolean; noButtons?: boolean; bootstrap?: boolean | 'full' | 'update'; text?: boolean; components: string[] }
-export type InstallReport = { result: 'ok' | 'failed' | 'blocked' | 'needs-input'; dryRun?: boolean; reason?: string; question?: string; agents?: { id: Agent; selected: boolean }[]; components: unknown[]; steps: unknown[]; issues?: Issue[]; summary?: Summary; restartAgents?: Agent[] }
+export type InstallReport = { result: 'ok' | 'failed' | 'blocked' | 'needs-input'; dryRun?: boolean; reason?: string; question?: string; agents?: { id: Agent; selected: boolean }[]; components: unknown[]; steps: unknown[]; issues?: Issue[]; summary?: Summary; restartAgents?: Agent[]; applied?: string[] }
 const CODES = { ok: 0, failed: 1, blocked: 2, 'needs-input': 2 } as const
 export function renderReport(r: InstallReport): string {
   const lines = [`результат: ${r.result}`]
@@ -52,8 +52,9 @@ export function install(o: InstallOptions, runner: Runner): { code: 0 | 1 | 2; s
     const plan = buildPlan(registry.entries as never, agents, readExisting(root), { noButtons: Boolean(o.noButtons), components: o.components })
     // dry-run: НИ записей, НИ вызовов; показываем ПЛАН — компоненты + внешние шаги, которые были бы выполнены (U8).
     if (o.dryRun) return finish({ result: 'ok', dryRun: true, components: plan.components, steps: [...(o.bootstrap ? bootstrapSteps('full', agents) : []), ...plan.steps].map(s => ({ command: s.argv.join(' '), status: 'planned' as const })) })
-    try { applyArtifacts(root, plan.artifacts) } // запись может бросить generic Error (KIT_INSTALL_FAIL_APPLY) → failed, НЕ наружу
-    catch (error) { return finish({ result: 'failed', reason: (error as Error).message, components: stampUnchecked(plan.components, 'exec не запускался'), steps: [] }) }
+    let applied: string[] | undefined
+    try { applied = applyArtifacts(root, plan.artifacts).written } // запись может бросить generic Error (KIT_INSTALL_FAIL_APPLY) → failed, НЕ наружу
+    catch (error) { return finish({ result: 'failed', reason: (error as Error).message, components: stampUnchecked(plan.components, 'exec не запускался'), steps: [] }) } // applied не выставляем: часть артефактов могла быть записана (отсутствие = неизвестно)
     // exec = bootstrap (по флагу прогона) + каналы; внешние CLI-шаги — только когда бинарь есть (bash-скрипты исполняются всегда)
     const exec = [...(o.bootstrap ? bootstrapSteps('full', agents) : []), ...plan.steps].filter(s => s.argv[0] === 'bash' || runner.has(s.argv[0]))
     const results = runSteps(exec, root, runner)
@@ -64,7 +65,7 @@ export function install(o: InstallOptions, runner: Runner): { code: 0 | 1 | 2; s
     try { applyArtifacts(root, buildPlan(registry.entries as never, agents, post, { noButtons: Boolean(o.noButtons), components: o.components }).artifacts) } catch { /* re-apply best-effort */ }
     const report = buildConfirmed(plan.components, results, agents, root, post, runner, registry.entries as never)
     const result = results.some(r => r.status === 'failed') || report.components.some(c => c.confirmed === 'failed') ? 'failed' : 'ok'
-    return finish({ result, components: report.components, steps: results, issues: report.issues, summary: report.summary, restartAgents: report.restartAgents })
+    return finish({ result, components: report.components, steps: results, issues: report.issues, summary: report.summary, restartAgents: report.restartAgents, applied })
   } catch (error) {
     if (!(error instanceof UpdateBlocked)) throw error // превентивные проверки дают UpdateBlocked; apply-throw перехвачен выше
     return finish({ result: 'blocked', reason: error.message, components: [], steps: [] })
