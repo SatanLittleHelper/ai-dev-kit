@@ -1,6 +1,6 @@
 import type { AgentPackageResponse, FlowOutput, FlowResponse, PackageResponse, Stage } from './types.mts'
 
-const EXIT_CODES = { guard: 0, ok: 0, pending: 0, approved: 0, blocked: 1, dismissed: 1, 'needs-input': 2, annotated: 2, 'review-feedback': 2 } as const
+const EXIT_CODES = { guard: 0, ok: 0, pending: 0, approved: 0, blocked: 1, dismissed: 1, 'needs-input': 2, annotated: 2, 'review-feedback': 2, 'review-handoff': 2 } as const
 
 const MARKS = { pending: '[ ]', done: '[x]', skipped: '[-]' } as const
 
@@ -28,6 +28,7 @@ function renderResponse(response: FlowResponse): string {
   if (response.result === 'annotated') return `Замечания${response.annotationCount === undefined ? '' : ` (${response.annotationCount})`}: ${response.feedback}${response.instruction ? `\n${response.instruction}` : ''}`
   if (response.result === 'dismissed') return 'Согласование отклонено.'
   if (response.result === 'review-feedback') return `Ревью, итерация ${response.iter} из ${response.max}: ${response.verdict}, отчёт ${response.reportPath}. ${response.instruction}`
+  if (response.result === 'review-handoff') return `Ревью субагентом, итерация ${response.iter}: промпт ${response.promptPath}, отчёт ${response.reportPath}. ${response.instruction}`
 
   if ('usage' in response) return JSON.stringify({ stages: response.usage, main: response.main }, null, 2)
   if ('hours' in response) {

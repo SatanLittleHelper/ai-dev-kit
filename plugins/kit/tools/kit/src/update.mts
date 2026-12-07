@@ -1,0 +1,239 @@
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  MARKETPLACE, STACK_PLUGINS, SUBMODULE, UpdateBlocked, claudePlugins, codexPlugins,
+  marketplaceNames, readText, resolveAgents, saveAgents, selectPlugins, usesPrettier,
+} from './update-config.mts'
+import { AGENTS, type Agent } from './types.mts'
+
+export type RunResult = { code: number; stdout: string; stderr: string }
+export type Runner = {
+  run(command: string, args: string[], cwd: string): RunResult
+  has(command: string): boolean
+}
+export type UpdateOptions = { cwd: string; text: boolean; agents?: string; fromSha?: string }
+export type Step = {
+  id: string
+  status: 'ok' | 'skipped' | 'failed'
+  reason?: string
+  output?: string
+  warnings?: string[]
+}
+export type UpdateReport = {
+  result: 'ok' | 'failed' | 'blocked' | 'needs-input'
+  reason?: string
+  question?: string
+  agents?: { id: Agent; selected: boolean }[]
+  submodule?: { before: string; after: string }
+  steps: Step[]
+  addedPlugins: string[]
+  changedFiles: string[]
+  restartRequired: boolean
+}
+type Plan = {
+  id: string
+  skip?: string
+  note?: string
+  restart?: boolean
+  // выполняется перед командами; сбой даёт только предупреждение
+  prepare?: string[]
+  commands: () => string[][]
+}
+
+const CODES = { ok: 0, failed: 1, blocked: 2, 'needs-input': 2 } as const
+const QUESTION = 'Для каких агентов ставить кит? По умолчанию для всех: отметьте, кого исключить.'
+
+export const systemRunner: Runner = {
+  run(command, args, cwd) {
+    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+    const r = spawnSync(command, args, { cwd, env, encoding: 'utf8', input: '', maxBuffer: 16 * 1024 * 1024 })
+    return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr || r.error?.message || '' }
+  },
+  has: command => !spawnSync(command, ['--version'], { stdio: 'ignore' }).error,
+}
+
+function report(result: UpdateReport['result'], extra: Partial<UpdateReport> = {}): UpdateReport {
+  return { result, steps: [], addedPlugins: [], changedFiles: [], restartRequired: false, ...extra }
+}
+
+function execute(plan: Plan, runner: Runner, root: string): Step {
+  const { id } = plan
+  if (plan.skip) return { id, status: 'skipped', reason: plan.skip }
+  const output: string[] = []
+  const warnings: string[] = []
+  const done = (status: 'ok' | 'failed', reason?: string): Step =>
+    ({ id, status, reason, output: output.filter(Boolean).join('\n'), warnings })
+  const failures: string[] = []
+  const run = ([command, ...args]: string[], required: boolean) => {
+    const r = runner.run(command, args, root)
+    output.push(r.stdout.trim())
+    if (r.code !== 0 && required) {
+      output.push(r.stderr.trim())
+      failures.push(`${[command, ...args].join(' ')}: код ${r.code}`)
+    } else warnings.push(...r.stderr.split('\n').filter(line => line.trim()))
+  }
+  try {
+    const commands = plan.commands()
+    if (!commands.length) return { id, status: 'skipped', reason: 'все плагины отключены' }
+    if (plan.prepare) run(plan.prepare, false)
+    // сбой одной команды не отменяет остальные: они не зависят друг от друга
+    for (const command of commands) run(command, true)
+  } catch (error) {
+    return done('failed', (error as Error).message)
+  }
+  return failures.length ? done('failed', failures.join('; ')) : done('ok', plan.note)
+}
+
+function stepPlans(root: string, agents: Agent[], runner: Runner): Plan[] {
+  const on = (agent: Agent) => agents.includes(agent)
+  const unless = (agent: Agent) => on(agent) ? undefined : `агент ${agent} не выбран`
+  const sh = (script: string, ...args: string[]) => ['bash', join(root, SUBMODULE, script), ...args]
+  const claude = on('claude') && runner.has('claude')
+  const codex = on('codex') && runner.has('codex')
+  const flags = on('codex') ? ['--codex'] : []
+
+  return [
+    { id: 'agents-md', skip: unless('codex'), commands: () => [sh('rules/build-agents-md.sh')] },
+    {
+      id: 'claude-plugins',
+      restart: true,
+      skip: unless('claude'),
+      note: claude ? undefined : 'CLI claude не найден: обновление marketplace и плагинов пропущено',
+      // до установки: по устаревшей копии marketplace новый плагин не найдётся
+      prepare: claude ? ['claude', 'plugin', 'marketplace', 'update', MARKETPLACE] : undefined,
+      commands: () => {
+        const names = selectPlugins(root, marketplaceNames(root), claudePlugins(root))
+        if (!names.length) return []
+        const refresh = claude ? names.map(name => ['claude', 'plugin', 'update', `${name}@${MARKETPLACE}`]) : []
+        return [sh('mods/install-mods.sh', ...names), ...refresh]
+      },
+    },
+    {
+      id: 'codex-plugins',
+      restart: true,
+      skip: unless('codex'),
+      note: codex ? undefined : 'CLI codex не найден: обновление marketplace пропущено',
+      commands: () => {
+        const names = selectPlugins(root, ['kit', ...Object.keys(STACK_PLUGINS)], codexPlugins(root))
+        if (!names.length) return []
+        const refresh = codex ? [['codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE]] : []
+        return [sh('mods/install-codex-plugins.sh', ...names), ...refresh]
+      },
+    },
+    { id: 'opencode', skip: unless('opencode'), commands: () => [sh('mods/install-opencode.sh')] },
+    {
+      id: 'hooks',
+      commands: () => [
+        ...(on('claude') || on('codex')
+          ? [sh('rules/hooks/install-kit-sync.sh', ...flags), sh('rules/hooks/install-flow-guard.sh', ...flags)]
+          : []),
+        sh('rules/hooks/install-pre-push.sh'),
+      ],
+    },
+    {
+      id: 'dependencies',
+      skip: unless('claude') ?? (claude ? undefined : 'CLI claude не найден'),
+      commands: () => [sh('dependencies/install.sh', '--update')],
+    },
+    { id: 'dev-conventions', commands: () => [sh('defaults/install-dev-conventions.sh')] },
+  ]
+}
+
+// строится после остальных шагов: сравнивает AGENTS.md с тем, что было до них
+function formatPlan(root: string, agentsMdBefore: string): Plan {
+  return {
+    id: 'format',
+    skip: readText(root, 'AGENTS.md') === agentsMdBefore ? 'AGENTS.md не изменён'
+      : usesPrettier(root) ? undefined : 'проект не использует Prettier',
+    commands: () => [['npx', '--no-install', 'prettier', '--write', 'AGENTS.md']],
+  }
+}
+
+function pluginIds(root: string): string[] {
+  return [...new Set([...Object.keys(claudePlugins(root)), ...Object.keys(codexPlugins(root))])]
+}
+
+function apply(root: string, agents: Agent[], before: string, after: string, runner: Runner): UpdateReport {
+  const known = pluginIds(root)
+  const agentsMd = readText(root, 'AGENTS.md')
+  const steps: Step[] = [{ id: 'submodule', status: 'ok' }]
+  let restartRequired = false
+  for (const plan of stepPlans(root, agents, runner)) {
+    const step = execute(plan, runner, root)
+    steps.push(step)
+    restartRequired ||= Boolean(plan.restart) && step.status === 'ok'
+  }
+  steps.push(execute(formatPlan(root, agentsMd), runner, root))
+  const status = runner.run('git', ['status', '--short'], root).stdout
+  return report(steps.some(step => step.status === 'failed') ? 'failed' : 'ok', {
+    submodule: { before, after },
+    steps,
+    addedPlugins: pluginIds(root).filter(id => !known.includes(id)),
+    changedFiles: status.split('\n').filter(Boolean),
+    restartRequired,
+  })
+}
+
+export function renderUpdateText(r: UpdateReport): string {
+  const lines = [`результат: ${r.result}`]
+  if (r.reason) lines.push(r.reason)
+  if (r.question) lines.push(r.question, ...(r.agents ?? []).map(agent => `[x] ${agent.id}`))
+  if (r.submodule) lines.push(`submodule: ${r.submodule.before || 'нет'} → ${r.submodule.after}`)
+  for (const step of r.steps) {
+    lines.push(`${step.id}: ${step.status}${step.reason ? ` (${step.reason})` : ''}`)
+    for (const warning of step.warnings ?? []) lines.push(`  ! ${warning}`)
+    if (step.status === 'failed' && step.output) lines.push(step.output)
+  }
+  if (r.addedPlugins.length) lines.push(`добавлены плагины: ${r.addedPlugins.join(', ')}`)
+  if (r.changedFiles.length) lines.push('изменённые файлы:', ...r.changedFiles)
+  if (r.restartRequired) lines.push('перезапустите агента, чтобы загрузить плагины')
+  return `${lines.join('\n')}\n`
+}
+
+export function update(options: UpdateOptions, runner: Runner): { code: 0 | 1 | 2; stdout: string; stderr: string } {
+  const finish = (r: UpdateReport) => ({
+    code: CODES[r.result],
+    stdout: options.text ? renderUpdateText(r) : `${JSON.stringify(r, null, 2)}\n`,
+    stderr: '',
+  })
+  try {
+    const top = runner.run('git', ['rev-parse', '--show-toplevel'], options.cwd)
+    if (top.code !== 0) throw new UpdateBlocked('это не git-репозиторий')
+    const root = top.stdout.trim()
+    const kit = join(root, SUBMODULE)
+    if (!existsSync(kit)) throw new UpdateBlocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`)
+    const agents = resolveAgents(root, options.agents)
+    claudePlugins(root) // невалидный settings.json останавливает команду до любых изменений
+    if (!agents) {
+      return finish(report('needs-input', { question: QUESTION, agents: AGENTS.map(id => ({ id, selected: true })) }))
+    }
+    // без .git внутри submodule `git -C` вернул бы HEAD самого проекта
+    const head = () => existsSync(join(kit, '.git'))
+      ? runner.run('git', ['-C', kit, 'rev-parse', 'HEAD'], root).stdout.trim()
+      : ''
+
+    if (options.fromSha === undefined) {
+      const before = head()
+      const pull = execute({
+        id: 'submodule',
+        commands: () => [['git', 'submodule', 'update', '--init', '--remote', SUBMODULE]],
+      }, runner, root)
+      if (pull.status === 'failed') return finish(report('failed', { steps: [pull] }))
+      // Контракт между версиями: старая копия из кэша плагина вызывает новую из submodule,
+      // поэтому флаги `--from-sha`, `--agents`, `--text` нельзя переименовывать и удалять.
+      const r = runner.run(process.execPath, [
+        join(kit, 'plugins/kit/tools/kit/cli/main.mts'), 'update', '--from-sha', before,
+        ...(options.agents === undefined ? [] : ['--agents', options.agents]),
+        ...(options.text ? ['--text'] : []),
+      ], root)
+      return { code: r.code === 0 ? 0 : r.code === 2 ? 2 : 1, stdout: r.stdout, stderr: r.stderr }
+    }
+
+    if (options.agents !== undefined) saveAgents(root, agents)
+    return finish(apply(root, agents, options.fromSha, head(), runner))
+  } catch (error) {
+    if (!(error instanceof UpdateBlocked)) throw error
+    return finish(report('blocked', { reason: error.message }))
+  }
+}

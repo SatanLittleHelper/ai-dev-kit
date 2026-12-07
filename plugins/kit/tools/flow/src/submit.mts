@@ -70,12 +70,18 @@ function submit({ root, cwd, id, draft, runners, now, agent, reviewJobId }: Subm
   }
   if (repoRelative(root, root, target) === null) return blocked(`Целевой путь вне репозитория: ${target}.`)
 
-  const reviewedHash = stage === 'plan' ? fileHash(root, draftFile) : null
+  const reviewedHash = stage === 'plan' || stage === 'test-plan' ? fileHash(root, draftFile) : null
   let review: ReviewSummary | undefined
   if (stage === 'test-plan' || stage === 'plan') {
     const reviewed = reviewDraft(root, state, stage, draftFile, runners.review)
     if ('response' in reviewed) return reviewed.response
     review = reviewed.summary
+  }
+  // План сверяется ниже по копии для согласования.
+  if (review && stage === 'test-plan' && fileHash(root, draftFile) !== reviewedHash) {
+    delete state.reviews?.[stage]
+    writeState(root, state)
+    return blocked('Черновик изменён во время автоматического ревью. Повторите flow submit.')
   }
 
   const resultFile = join(root, 'tmp', 'flow-results', `${state.id}.${stage}.${randomUUID()}.json`)

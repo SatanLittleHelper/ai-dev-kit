@@ -10,6 +10,7 @@ import {
   acquireLock,
   ensureGitignore,
   fail,
+  fileSha256,
   loadState,
   parseArgs,
   requireIntFlag,
@@ -20,9 +21,10 @@ import {
 } from '../common.mts'
 import type { BackendId, Backend } from '../adapters/index.mts'
 import { getBackend } from '../adapters/index.mts'
-import { resolveOrAsk, saveChoiceFlag, type Resolution } from '../profiles.mts'
+import { resolveOrAsk, resolveProfile, saveChoiceFlag, SUBAGENT, type Resolution, type ReviewerId } from '../profiles.mts'
 import { runBackend } from '../runner.mts'
-import { activeReview } from './background.mts'
+import { activeReview, requireNote } from './background.mts'
+import { handoffIteration } from './handoff.mts'
 import { buildFollowupPrompt, buildInitialPrompt } from './prompts.mts'
 
 // ---------- constants ----------
@@ -103,7 +105,7 @@ function initState({ docInfo, slug, max, effort, model, focus, type, profile, ag
   focus: string | null
   type: string
   profile: string
-  agent: BackendId
+  agent: ReviewerId
   adapterExtra: Record<string, unknown>
   timeoutMin: number | null
 }): any {
@@ -164,6 +166,91 @@ export async function cmdStatus(args: string[]): Promise<void> {
   process.stdout.write(JSON.stringify({ exists: true, state_dir: stateDir.dir, state }, null, 2) + '\n')
 }
 
+// Invoke the backend. A transient stream error or a turn that ends without a verdict is retried in the same
+// session (up to MAX_AUTO_RETRIES in total) before the failure/empty verdict is surfaced.
+async function runCliIteration({ docInfo, stateDir, state, iter, timeoutMs }: {
+  docInfo: { rel: string; cwd: string }
+  stateDir: { dir: string }
+  state: any
+  iter: number
+  timeoutMs: number
+}): Promise<{ reportPath: string; retries: number }> {
+  const agent = state.agent as BackendId
+  const backend = getBackend(agent)
+  let currentPrompt = iter === 1
+    ? buildInitialPrompt(docInfo.rel, state.focus, state.doc_type)
+    : buildFollowupPrompt(docInfo.rel, state.iter_notes ?? [], state.doc_type)
+  let attempt = 0
+  for (;;) {
+    let result
+    try {
+      result = await runBackend({
+        backendId: agent,
+        cwd: docInfo.cwd,
+        timeoutMs,
+        // Reuse session_id whenever it's set — covers N>=2 (warm context)
+        // and iter-1 retries after a crash (preserve reasoning).
+        session: state.session_id ?? null,
+        prompt: currentPrompt,
+        mode: 'read',
+        model: state.model,
+        effort: state.effort,
+        extra: state.adapter_extra ?? {},
+        paths: {
+          prompt: join(stateDir.dir, `iter-${iter}-prompt.md`),
+          report: join(stateDir.dir, `iter-${iter}-report.md`),
+          stdout: join(stateDir.dir, `iter-${iter}-stdout.jsonl`),
+          settings: join(stateDir.dir, `iter-${iter}-claude-settings.json`),
+        },
+        jobId: process.env.DEV_KIT_DOC_REVIEW_JOB,
+        usageFile: join(stateDir.dir, 'token-usage.jsonl'),
+        iteration: iter,
+      })
+    } catch (err: any) {
+      // Persist any captured session id so a resume is still possible.
+      if (err.capturedSessionId && !state.session_id) {
+        state.session_id = err.capturedSessionId
+        saveState(stateDir, state)
+      }
+      if (attempt < MAX_AUTO_RETRIES && isTransient(backend, err)) {
+        attempt++
+        process.stderr.write(`transient stream error from the model backend, retrying (${attempt}/${MAX_AUTO_RETRIES})\n`)
+        continue
+      }
+      // hint не пишем здесь: финальный throw закрывает диспетчер cli/main.mts — он печатает
+      // «sidecar: …» и «hint: …» ровно один раз. Иначе в stderr был бы двойной hint.
+      throw err
+    }
+
+    if (result.session && !state.session_id) state.session_id = result.session
+    const hasVerdict = parseVerdict(readFileSync(result.reportPath, 'utf8')) !== null
+    if (hasVerdict || !state.session_id || attempt >= MAX_AUTO_RETRIES) return { reportPath: result.reportPath, retries: attempt }
+    attempt++
+    process.stderr.write(`report has no VERDICT line (turn ended early), asking the model to continue (${attempt}/${MAX_AUTO_RETRIES})\n`)
+    saveState(stateDir, state)
+    currentPrompt = NO_VERDICT_NUDGE
+  }
+}
+
+// Нужно диспетчеру: у субагента нет фоновой задачи. Ошибку разрешения профиля покажет обычный путь.
+export function usesSubagent(docInfo: { cwd: string }, stateDir: { dir: string }, flags: Record<string, string | boolean>): boolean {
+  const state = loadState(stateDir)
+  if (state) return state.agent === SUBAGENT
+  try {
+    const resolution = resolveProfile({ cwd: docInfo.cwd, role: 'review', flags })
+    return !resolution.needsChoice && resolution.profile.agent === SUBAGENT
+  } catch {
+    return false
+  }
+}
+
+// У субагента нет фоновой задачи, поэтому проверка startReview читает вердикт из state.
+export function requireRecordedResponse(stateDir: { dir: string }): void {
+  const state = loadState(stateDir)
+  if (state?.last_verdict?.verdict !== 'ISSUES_REMAIN' || state.iter >= state.max) return
+  requireNote(state, state.iter)
+}
+
 export async function cmdNext(args: string[]): Promise<void> {
   const { positional, flags } = parseArgs(args)
   const docPathArg = requireDocPath(positional)
@@ -192,7 +279,8 @@ export async function cmdNext(args: string[]): Promise<void> {
 
     // Профиль зафиксирован на первом `next` и лежит в state; возобновления его переиспользуют.
     const profileTimeoutMin = state ? (state.timeout_min ?? null) : resolution!.profile.timeoutMin
-    const timeoutMs = resolveTimeoutMs({ flags, profileTimeoutMin, defaultMin: DEFAULT_TIMEOUT_MIN, hardMin: HARD_TIMEOUT_MIN })
+    const agent = state?.agent ?? resolution?.profile.agent
+    const timeoutMs = agent === SUBAGENT ? 0 : resolveTimeoutMs({ flags, profileTimeoutMin, defaultMin: DEFAULT_TIMEOUT_MIN, hardMin: HARD_TIMEOUT_MIN })
 
     const explicitType = typeof flags.type === 'string' ? flags.type : null
 
@@ -226,13 +314,15 @@ export async function cmdNext(args: string[]): Promise<void> {
       if (explicitType) state.doc_type = resolveDocType(explicitType, docInfo.rel)
       // Back-fill doc_type on older state files that predate this flag.
       if (!state.doc_type) state.doc_type = resolveDocType(null, docInfo.rel)
+      // У субагента нет файла результата фоновой задачи: если flow прервался, вердикт читается отсюда.
+      if (state.status === 'converged-pending' && state.handoff_result?.doc_hash === fileSha256(docInfo.abs)) {
+        process.stdout.write(JSON.stringify(state.handoff_result.output) + '\n')
+        return
+      }
       if (state.status && state.status !== 'active') {
         fail(`review already finished with status=${state.status}; run 'reset' to start fresh`)
       }
     }
-
-    const agent = (state.agent ?? resolution!.profile.agent) as BackendId
-    const backend = getBackend(agent)
 
     // Determine iteration to run.
     const candidateIter = state.pending_iter ?? state.iter + 1
@@ -244,74 +334,30 @@ export async function cmdNext(args: string[]): Promise<void> {
     state.pending_iter = candidateIter
     saveState(stateDir, state)
 
-    // Build prompt for this iteration.
-    let prompt
-    if (candidateIter === 1) {
-      prompt = buildInitialPrompt(docInfo.rel, state.focus, state.doc_type)
-    } else {
-      prompt = buildFollowupPrompt(docInfo.rel, state.iter_notes ?? [], state.doc_type)
-    }
-
-    // Invoke the backend. A transient stream error or a turn that ends without a verdict is retried in the same
-    // session (up to MAX_AUTO_RETRIES in total) before the failure/empty verdict is surfaced.
-    let result
-    let attempt = 0
-    let currentPrompt = prompt
-    for (;;) {
-      try {
-        result = await runBackend({
-          backendId: agent,
-          cwd: docInfo.cwd,
-          timeoutMs,
-          // Reuse session_id whenever it's set — covers N>=2 (warm context)
-          // and iter-1 retries after a crash (preserve reasoning).
-          session: state.session_id ?? null,
-          prompt: currentPrompt,
-          mode: 'read',
-          model: state.model,
-          effort: state.effort,
-          extra: state.adapter_extra ?? {},
-          paths: {
-            prompt: join(stateDir.dir, `iter-${candidateIter}-prompt.md`),
-            report: join(stateDir.dir, `iter-${candidateIter}-report.md`),
-            stdout: join(stateDir.dir, `iter-${candidateIter}-stdout.jsonl`),
-            settings: join(stateDir.dir, `iter-${candidateIter}-claude-settings.json`),
-          },
-          jobId: process.env.DEV_KIT_DOC_REVIEW_JOB,
-          usageFile: join(stateDir.dir, 'token-usage.jsonl'),
-          iteration: candidateIter,
-        })
-      } catch (err: any) {
-        // Persist any captured session id so a resume is still possible.
-        if (err.capturedSessionId && !state.session_id) {
-          state.session_id = err.capturedSessionId
-          saveState(stateDir, state)
-        }
-        if (attempt < MAX_AUTO_RETRIES && isTransient(backend, err)) {
-          attempt++
-          process.stderr.write(`transient stream error from the model backend, retrying (${attempt}/${MAX_AUTO_RETRIES})\n`)
-          continue
-        }
-        // hint не пишем здесь: финальный throw закрывает диспетчер cli/main.mts — он печатает
-        // «sidecar: …» и «hint: …» ровно один раз. Иначе в stderr был бы двойной hint.
-        throw err
-      }
-
-      if (result.session && !state.session_id) state.session_id = result.session
-      const hasVerdict = parseVerdict(readFileSync(result.reportPath, 'utf8')) !== null
-      if (hasVerdict || !state.session_id || attempt >= MAX_AUTO_RETRIES) break
-      attempt++
-      process.stderr.write(`report has no VERDICT line (turn ended early), asking the model to continue (${attempt}/${MAX_AUTO_RETRIES})\n`)
+    let iteration: { reportPath: string; retries: number }
+    if (agent === SUBAGENT) {
+      const step = handoffIteration({
+        doc: docInfo, dir: stateDir.dir, state, iter: candidateIter,
+        maxRetries: MAX_AUTO_RETRIES, hasVerdict: (text) => parseVerdict(text) !== null,
+      })
       saveState(stateDir, state)
-      currentPrompt = NO_VERDICT_NUDGE
+      if (!step.done) {
+        process.stdout.write(JSON.stringify({ ...step.task, ...(saved_path !== undefined ? { saved_path } : {}) }) + '\n')
+        return
+      }
+      iteration = step
+    } else {
+      iteration = await runCliIteration({ docInfo, stateDir, state, iter: candidateIter, timeoutMs })
     }
+    const { reportPath, retries } = iteration
 
-    const parsed = parseReport(result.reportPath)
+    const parsed = parseReport(reportPath)
     const converged = parsed.verdict === 'NO_MAJOR_ISSUES'
 
     // Finalize state for this iteration.
     state.iter = candidateIter
     state.pending_iter = null
+    delete state.handoff
     state.last_iter_at = new Date().toISOString()
     state.last_verdict = {
       blocking: parsed.blocking,
@@ -321,11 +367,10 @@ export async function cmdNext(args: string[]): Promise<void> {
       severities: parsed.severities,
     }
     if (converged) state.status = 'converged-pending' // becomes "converged" on `finish`
-    saveState(stateDir, state)
 
     const out: Record<string, unknown> = {
       iter: candidateIter,
-      report_path: relative(docInfo.cwd, result.reportPath),
+      report_path: relative(docInfo.cwd, reportPath),
       status_path: relative(docInfo.cwd, join(stateDir.dir, 'state.json')),
       state_dir: relative(docInfo.cwd, stateDir.dir),
       session_id: state.session_id,
@@ -335,9 +380,11 @@ export async function cmdNext(args: string[]): Promise<void> {
       total_count: parsed.total,
       max: state.max,
       at_cap: candidateIter >= state.max,
-      auto_retries: attempt,
+      auto_retries: retries,
       agent,
     }
+    if (agent === SUBAGENT) state.handoff_result = { doc_hash: fileSha256(docInfo.abs), output: out }
+    saveState(stateDir, state)
     if (saved_path !== undefined) out.saved_path = saved_path
     process.stdout.write(JSON.stringify(out) + '\n')
   } finally {

@@ -242,7 +242,7 @@ export async function cmdStart(args: string[]): Promise<void> {
       effort: resolution.profile.effort,
       model: resolution.profile.model,
       profile: resolution.profile.profile,
-      agent: resolution.profile.agent,
+      agent: resolution.profile.agent as BackendId, // для implement резолвер не возвращает subagent
       adapterExtra: resolution.profile.extra,
       timeoutMin: resolution.profile.timeoutMin,
       baseSha,

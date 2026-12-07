@@ -8,18 +8,20 @@ import { fail } from './common.mts'
 import { BACKEND_IDS, backendAvailable, getBackend, type BackendId } from './adapters/index.mts'
 
 export type Role = 'review' | 'implement'
+export const SUBAGENT = 'subagent'
+export type ReviewerId = BackendId | typeof SUBAGENT
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
 const PLACEHOLDER_RE = /YOUR-/
 
-const BUILTIN: Record<BackendId, Record<string, unknown>> = { codex: { agent: 'codex' }, claude: { agent: 'claude' }, opencode: { agent: 'opencode' } }
+const BUILTIN: Record<ReviewerId, Record<string, unknown>> = { codex: { agent: 'codex' }, claude: { agent: 'claude' }, opencode: { agent: 'opencode' }, [SUBAGENT]: { agent: SUBAGENT } }
 const ROLE_DEFAULTS: Record<Role, { model: string | null; effort: string }> = {
   review: { model: 'gpt-5.6-luna', effort: 'medium' },
   implement: { model: 'gpt-6.1-sol', effort: 'medium' },
 }
 
 export interface Candidate { profile: string; agent: BackendId; model: string | null; note: string }
-export interface ResolvedProfile { profile: string; agent: BackendId; model: string | null; effort: string; timeoutMin: number | null; maxCheckpoints: number | null; extra: Record<string, unknown> }
+export interface ResolvedProfile { profile: string; agent: ReviewerId; model: string | null; effort: string; timeoutMin: number | null; maxCheckpoints: number | null; extra: Record<string, unknown> }
 export type Resolution = ({ needsChoice: true; candidates: Candidate[]; hint?: string } | { needsChoice: false; profile: ResolvedProfile })
 
 const hasPlaceholder = (fields: Record<string, unknown>) =>
@@ -39,28 +41,55 @@ export function listCandidates(cwd: string, profiles: Record<string, unknown>): 
   return out
 }
 
+const noCli = () => !BACKEND_IDS.some(backendAvailable)
+
+function subagentResolution(role: Role): Resolution {
+  if (role !== 'review') fail(`агент «${SUBAGENT}» поддержан только для review`)
+  return { needsChoice: false, profile: {
+    profile: SUBAGENT, agent: SUBAGENT, model: null, effort: ROLE_DEFAULTS.review.effort,
+    timeoutMin: null, maxCheckpoints: null, extra: {},
+  } }
+}
+
 export function resolveProfile({ cwd, role, flags }: { cwd: string; role: Role; flags: Record<string, string | boolean> }): Resolution {
   const conv = loadDevConventions(cwd)
   const side = section(conv, 'sidecar')
   const profiles = isObj(side.profiles) ? side.profiles : {}
   const roleCfg = isObj(side[role]) ? (side[role] as Record<string, unknown>) : {}
-  const name = str(flags.profile) ?? str(roleCfg.profile) ?? str(side.profile) ?? null
-  const backendFlag = str(flags.backend) ?? str(roleCfg.agent) ?? null
+  const flagProfile = str(flags.profile)
+  const flagBackend = str(flags.backend)
+  if (flagBackend === SUBAGENT) fail(`--backend принимает ${BACKEND_IDS.join('|')}; субагент выбирается --profile=${SUBAGENT}`)
+  // Профиль subagent из флага или конфига роли выше review.agent; общий sidecar.profile — ниже.
+  const explicit = flagProfile ?? str(roleCfg.profile)
+  const configured = explicit ?? str(side.profile)
+  const requested = explicit ?? (str(roleCfg.agent) ? null : configured)
+  if (flagBackend === null && requested === SUBAGENT) return subagentResolution(role)
+  const name = configured === SUBAGENT ? null : configured // CLI выбран флагом или агентом роли
+  const roleAgent = flagProfile && str(roleCfg.agent) === SUBAGENT ? null : str(roleCfg.agent)
+  const backendFlag = flagBackend ?? roleAgent
   if (name === null && backendFlag === null) {
+    if (role === 'review' && noCli()) return subagentResolution(role)
     const legacy = isObj(conv.config.codex) ? (conv.config.codex as Record<string, unknown>) : {}
     const hint = Object.keys(legacy).length
       ? 'найден legacy-блок "codex": перенесите codex.profile → sidecar.profile, codex.profiles.* → sidecar.profiles.* (добавив agent:"codex"), codex.review/implement → sidecar.review/implement'
       : undefined
     return { needsChoice: true, candidates: listCandidates(cwd, profiles), ...(hint ? { hint } : {}) }
   }
-  const effectiveName = name ?? (BACKEND_IDS.includes(backendFlag as BackendId) ? backendFlag : null) ?? ''
+  const effectiveName = name ?? (backendFlag !== null && Object.hasOwn(BUILTIN, backendFlag) ? backendFlag : '')
   const builtin = (BUILTIN as Record<string, Record<string, unknown> | undefined>)[effectiveName] ?? null
   const custom = isObj(profiles[effectiveName]) ? (profiles[effectiveName] as Record<string, unknown>) : null
   if (!builtin && !custom) fail(`unknown profile "${effectiveName}" (known: ${[...new Set([...BACKEND_IDS, ...Object.keys(profiles)])].join(', ')})`)
   const merged = { ...(builtin ?? {}), ...(custom ?? {}) }
-  const agent = ((backendFlag && backendFlag !== effectiveName ? backendFlag : null) ?? str(merged.agent) ?? effectiveName) as BackendId
+  // CLI из --backend не превращается в субагента одноимённым профилем.
+  const overridden = flagBackend && str(merged.agent) === SUBAGENT ? flagBackend : null
+  const agent = (overridden ?? (backendFlag && backendFlag !== effectiveName ? backendFlag : null) ?? str(merged.agent) ?? effectiveName) as ReviewerId
+  if (agent === SUBAGENT) return subagentResolution(role)
   if (!BACKEND_IDS.includes(agent)) fail(`profile "${effectiveName}": unknown agent "${agent}" (known: ${BACKEND_IDS.join(', ')})`)
-  if (!backendAvailable(agent)) fail(`sidecar agent «${agent}» недоступен`, { hint: getBackend(agent).installHint })
+  if (!backendAvailable(agent)) {
+    // Fallback только когда выбор пришёл из конфига и на машине нет ни одного CLI.
+    if (role === 'review' && !flagProfile && !flagBackend && noCli()) return subagentResolution(role)
+    fail(`sidecar agent «${agent}» недоступен`, { hint: getBackend(agent).installHint })
+  }
 
   const roleApplies = effectiveName === (str(roleCfg.profile) ?? str(side.profile) ?? str(roleCfg.agent) ?? null)
   const pick = (key: string): unknown => {
