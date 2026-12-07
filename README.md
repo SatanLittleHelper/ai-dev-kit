@@ -2,6 +2,44 @@
 
 Личный репозиторий dev-конвенций для работы с ИИ-агентом (Claude Code): часть контента — скиллы (в `plugins/kit/skills/`, поставляются плагином `kit` для Claude Code и Codex), часть — плоские файлы правил (`rules/`), не скиллы, подключаемые через `@import` в CLAUDE.md проекта.
 
+## Быстрый старт
+
+Нужны **Node.js 24+** и **git**.
+
+**1. Подключить кит к проекту** (один раз на проект; из корня проекта):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/SatanLittleHelper/ai-dev-kit/main/setup.sh | bash
+```
+
+Скрипт добавит submodule `.claude/ai-dev-kit`, запишет импорт правил в `CLAUDE.md`, включит плагины и спросит про Codex/OpenCode. Коллеги, клонировавшие уже настроенный проект, готовят свою машину двумя командами (первая материализует submodule, если клонировали без `--recursive`):
+
+```bash
+git submodule update --init .claude/ai-dev-kit
+node .claude/ai-dev-kit/plugins/kit/tools/kit/cli/main.mts setup
+```
+
+Перезапустите агента (Claude Code), чтобы плагины загрузились.
+
+**2. Проверить установку:**
+
+```bash
+kit() { node .claude/ai-dev-kit/plugins/kit/tools/kit/cli/main.mts "$@"; }   # необязательная функция-алиас
+kit doctor    # что не так и чем починить (коды: 0 ок, 1 есть ошибки, 2 команда не выполнилась)
+kit status    # что и куда доставлено (записанное состояние)
+```
+
+**3. Дать первую задачу.** Напишите агенту обычным языком — он сам вызовет нужный скилл/мод кита или настроенный workflow-плагин:
+
+| Запрос | Что произойдёт |
+|---|---|
+| «возьми задачу <ключ Jira>» | полный цикл по стадиям `flow` (тикет → спека → план → реализация → ПР) |
+| «давай подумаем над …» | `brainstorming`: согласованная спека через Plannotator |
+| «построй роадмап для …» | `roadmap`: декомпозиция с чекпоинтами и оценками |
+| «сделай ПР» | PR-flow: коммит, push, описание ПР по конвенциям |
+
+Подробнее — [Памятка повседневных запросов](docs/daily-requests.md).
+
 ## Состав репозитория
 
 ### Скиллы (`plugins/kit/skills/`)
@@ -37,7 +75,7 @@
 /plugin install quick-actions --marketplace SatanLittleHelper/ai-dev-kit
 ```
 
-**Правило проекта:** новый мод нужно дописать и в `.claude-plugin/marketplace.json`, и в массив `BASE_PLUGINS` в `setup.sh` — оба списка захардкожены. Проверки: `claude plugin validate mods/<name>`, `claude plugin validate .`, `claude plugin test mods/<name>`.
+**Правило проекта:** единственный источник состава — реестр `registry/components.json`; `.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json`, `opencode.jsonc` и строка `BASE_PLUGINS` в `setup.sh` генерируются (`kit generate`) и сторожатся паритет-гейтом (`kit registry validate`). Новую запись добавляйте в реестр, а не в манифесты. Проверки: `claude plugin validate mods/<name>`, `claude plugin validate .`, `claude plugin test mods/<name>`.
 
 ### Внешние зависимости workflow
 

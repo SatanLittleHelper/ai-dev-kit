@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-07T23:12:33.606Z",
+  "updatedAt": "2026-12-07T23:35:21.092Z",
   "steps": [
     {
       "id": "A1",
@@ -568,11 +568,11 @@
           "min": 0.75,
           "max": 1.5
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.5
       },
-      "stepFolder": null,
-      "status": "not-started",
+      "stepFolder": "docs/kit-usability/steps/kit-docs/",
+      "status": "closed",
       "specPath": null,
       "testPlanPath": null,
       "planPath": null,
