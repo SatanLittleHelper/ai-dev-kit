@@ -1,7 +1,7 @@
 export type Command =
   | 'help' | 'setup' | 'install' | 'status' | 'registry-validate' | 'adapters' | 'generate' | 'update' | 'doctor'
 export type ParsedArgs =
-  | { ok: true; command: Command; text: boolean; check: boolean; repoRoot?: string; agents?: string; fromSha?: string }
+  | { ok: true; command: Command; text: boolean; check: boolean; repoRoot?: string; agents?: string; fromSha?: string; preview?: boolean }
   | { ok: false; message: string }
 
 export function helpTree(): string {
@@ -20,8 +20,8 @@ export function helpTree(): string {
     '  doctor [--agents <claude,codex,opencode>] [--text]',
     '      диагностика установки: ошибки и как их исправить',
     '      (коды: 0 — ошибок нет, 1 — есть ошибки, 2 — диагностика невозможна)',
-    '  update [--agents <claude,codex,opencode>] [--text]',
-    '      обновление кита в проекте; вопрос об агентах не задаёт',
+    '  update [--agents <claude,codex,opencode>] [--preview] [--text]',
+    '      обновление кита в проекте; вопрос об агентах не задаёт; --preview показывает изменения без применения',
     '      (коды: 0 — обновлено, 1 — шаг упал, 2 — обновление невозможно или нужен выбор агентов)',
     '  adapters [--text] [--repo-root <path>]',
     '      каталог адаптеров реестра',
@@ -56,10 +56,12 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let repoRoot: string | undefined
   let agents: string | undefined
   let fromSha: string | undefined
+  let preview = false
   for (let i = from; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--text') text = true
     else if (command === 'generate' && a === '--check') check = true
+    else if (command === 'update' && a === '--preview') preview = true
     else if (((command === 'install' || command === 'status' || command === 'update' || command === 'doctor') && a === '--agents')
       || (command === 'update' && a === '--from-sha')) {
       const v = argv[++i]
@@ -74,5 +76,5 @@ export function parseArgs(argv: string[]): ParsedArgs {
       repoRoot = v
     } else return { ok: false, message: `неизвестный флаг ${a}\n\n${helpTree()}` }
   }
-  return { ok: true, command, text, check, repoRoot, agents, fromSha }
+  return { ok: true, command, text, check, repoRoot, agents, fromSha, preview }
 }
