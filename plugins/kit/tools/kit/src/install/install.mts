@@ -9,6 +9,7 @@ import {
 } from '../update-config.mts'
 import { QUESTION, type Runner } from '../update.mts'
 import { applyArtifacts, type ApplyResult } from './apply.mts'
+import { KIT_CLI, confirmInstall, type InstallComponent } from './confirm.mts'
 import { renderInstallText } from './render.mts'
 
 export type InstallOptions = { cwd: string; text: boolean; agents?: string }
@@ -22,6 +23,10 @@ export type InstallReport = {
   steps: InstallStep[]
   files?: ApplyResult
   restartRequired?: boolean
+  components?: InstallComponent[]
+  componentsNote?: string
+  issues?: { step: string; reason?: string; fix: string }[]
+  restartAgents?: Agent[]
 }
 
 const CODES = { ok: 0, failed: 1, blocked: 2, 'needs-input': 2 } as const
@@ -162,12 +167,31 @@ export function install(
         steps.push({ id: 'apply', status: 'failed', reason: (error as Error).message })
       }
     }
+    let components: InstallComponent[] = []
+    let componentsNote: string | undefined
+    if (aborted) componentsNote = 'подтверждение не выполнялось: установка прервана'
+    else {
+      try {
+        components = confirmInstall(root, selected, entries, runner)
+      } catch (error) {
+        componentsNote = `подтверждение не выполнено: ${(error as Error).message}`
+      }
+    }
+    const ran = (id: string) => steps.some(step => step.id === id && step.status === 'ok')
+    // без CLI установщик только пишет конфиг: перезапускать нечего
+    const restartAgents = selected.filter(agent => ran(`${agent}-plugins`) && runner.has(agent))
+    const fix = `${KIT_CLI} install --agents ${selected.join(',')}`
+    const issues = steps.filter(step => step.status === 'failed').map(step => ({ step: step.id, reason: step.reason, fix }))
     return finish({
-      result: steps.some(step => step.status === 'failed') ? 'failed' : 'ok',
+      result: issues.length || components.some(row => row.confirmed === 'failed') ? 'failed' : 'ok',
       agents: selected,
       steps,
       files,
-      restartRequired: steps.some(step => (step.id === 'claude-plugins' || step.id === 'codex-plugins') && step.status === 'ok'),
+      restartRequired: restartAgents.length > 0,
+      components,
+      ...(componentsNote ? { componentsNote } : {}),
+      issues,
+      restartAgents,
     })
   } catch (error) {
     // Контракт: установка не началась — код 2 с читаемой причиной, а не стек-трейс.
