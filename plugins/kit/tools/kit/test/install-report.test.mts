@@ -47,6 +47,8 @@ test('C3-U1: плагин в списке машины → confirmed ok, код 
   assert.equal(kitOf(out).confirmed, 'ok')
   assert.equal(env.summary.failed, 0)
   assert.ok(env.summary.installed >= 1)
+  // C5-контракт:Transport-наблюдения (stdout/stderr) НЕ протекают в install JSON — набор ключей ok-шага прежний.
+  assert.deepEqual(Object.keys(env.steps.find((x: { status: string }) => x.status === 'ok')), ['command', 'status', 'warnings'])
 })
 
 test('C3-U3: нет CLI → unchecked с причиной, код не меняется, list не дёргается', () => {

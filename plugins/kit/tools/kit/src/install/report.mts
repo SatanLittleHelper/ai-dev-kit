@@ -18,7 +18,7 @@ const isChannel = (a: Agent): a is 'claude' | 'codex' => a === 'claude' || a ===
 
 // Токен плагина в команде install/add/update (marketplace add URL и `--marketplace ai-dev-kit` не матчатся).
 const PLUGIN_TOKEN = new RegExp(`^[^\\s/@]+@${MARKETPLACE}$`)
-const ownedId = (command: string): string | null => {
+export const ownedId = (command: string): string | null => {
   const tok = command.split(' ').find(t => PLUGIN_TOKEN.test(t))
   if (!tok) return null
   if (!/\bplugin (install|add|update)\b/.test(command)) return null

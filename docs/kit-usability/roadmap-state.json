@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-08T00:43:42.974Z",
+  "updatedAt": "2026-12-08T02:25:49.450Z",
   "steps": [
     {
       "id": "A1",
@@ -295,12 +295,12 @@
           "min": 0.25,
           "max": 0.75
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "spec-validated",
+        "actualDays": 0.8
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/update-report/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/update-report/2026-12-08-update-report-design.md",
       "testPlanPath": null,
       "planPath": null
     },

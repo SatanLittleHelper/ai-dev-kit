@@ -7,10 +7,13 @@ import {
 } from './update-config.mts'
 import { AGENTS, type Agent, type RegistryEntry } from './types.mts'
 import { loadRegistry } from './registry.mts'
-import { bootstrapSteps, buildPlan, channelSteps, stackFor } from './install/plan.mts'
+import { bootstrapSteps, buildPlan, channelArtifactPaths, channelSteps, stackFor } from './install/plan.mts'
+import { ownedId } from './install/report.mts'
+import { runSteps, type ExecResult } from './install/execute.mts'
 import { applyArtifacts } from './install/apply.mts'
+import type { Step as CmdStep } from './install/plan.mts'
 import { readExisting } from './install/io.mts'
-import { previewUpdate, renderPreviewText, type PreviewReport } from './update-preview.mts'
+import { previewUpdate, renderPreviewText, workflowOf, type PreviewReport } from './update-preview.mts'
 
 export type RunResult = { code: number; stdout: string; stderr: string }
 export type Runner = {
@@ -25,6 +28,7 @@ export type Step = {
   output?: string
   warnings?: string[]
 }
+export type ReportComponent = { id: string; channel: Agent; status: 'updated' | 'skipped' | 'failed'; reason?: string; fix?: string }
 export type UpdateReport = {
   result: 'ok' | 'failed' | 'blocked' | 'needs-input'
   reason?: string
@@ -35,6 +39,12 @@ export type UpdateReport = {
   addedPlugins: string[]
   changedFiles: string[]
   restartRequired: boolean
+  // C5: обогащение отчёта (аддитивно; старые поля — контракт)
+  components?: ReportComponent[]
+  componentsNote?: string
+  workflow?: { significant: string[]; rewritten?: boolean; note?: string }
+  remaining?: string[]
+  restartAgents?: Agent[]
 }
 type Plan = {
   id: string
@@ -44,6 +54,9 @@ type Plan = {
   // выполняется перед командами; сбой даёт только предупреждение
   prepare?: string[]
   commands: () => string[][]
+  // C5: канал-планы исполняются install-машиной (per-command ExecResult[] c атрибуцией);
+  // при заданном транспорте prepare/commands не используются (`execute` для такого плана не зовётся).
+  transport?: () => CmdStep[]
 }
 
 const CODES = { ok: 0, failed: 1, blocked: 2, 'needs-input': 2 } as const
@@ -130,6 +143,60 @@ function execute(plan: Plan, runner: Runner, root: string): Step {
   return failures.length ? done('failed', failures.join('; ')) : done('ok', plan.note)
 }
 
+// C5: агрегатный Step канала выводится из per-command результатов (лексика `execute` байтово:
+// reason — `${argv}: код ${N}` через '; ', output — интерливинг stdout всех + stderr упавших, ключ всегда,
+// warnings — stderr успешных + warned-prepare). Marketplace-шаг — аналог prepare: вне классификации статуса.
+function aggregateStep(id: string, results: ExecResult[]): Step {
+  const isMarketplace = (c: string): boolean => /\bplugin marketplace (update|upgrade)\b/.test(c)
+  const plugins = results.filter(x => !isMarketplace(x.command))
+  const failed = plugins.filter(x => x.status === 'failed')
+  const status: Step['status'] = failed.length ? 'failed'
+    : plugins.length === 0 || plugins.every(x => x.status === 'skipped') ? 'skipped' : 'ok'
+  const reason = failed.length ? failed.map(x => `${x.command}: ${x.reason ?? ''}`.trim()).join('; ') : undefined
+  const output = results
+    .flatMap(x => [x.stdout?.trim() ?? '', x.status === 'failed' ? x.stderr?.trim() ?? '' : ''])
+    .filter(Boolean).join('\n')
+  const warnings = results.filter(x => x.status === 'ok' || x.status === 'warned').flatMap(x => x.warnings ?? [])
+  return { id, status, reason, output, warnings }
+}
+
+// C5: строки компонентов выбранных каналов. Область — buildPlan.components (installed/disabled); статусы:
+// failed/updated — из per-command атрибуции (ownedId C3), иначе файл-фаза на канал-уровне (проекции адаптеров
+// канала ∩ written); disabled → skipped. Компоненты невыбранных каналов строк не получают вовсе.
+function componentRows(
+  components: { id: string; channel: Agent; status: string }[],
+  results: ExecResult[], written: Set<string>, channelFiles: Map<Agent, Set<string>>,
+): ReportComponent[] {
+  const okKeys = new Set<string>(); const failedMap = new Map<string, ExecResult>()
+  for (const x of results) {
+    const channel = x.command.split(' ')[0] as Agent
+    const id = ownedId(x.command)
+    if (!id || (channel !== 'claude' && channel !== 'codex')) continue
+    const key = `${channel}:${id}`
+    if (x.status === 'failed') failedMap.set(key, x)
+    else if (x.status === 'ok') okKeys.add(key)
+  }
+  const rows: ReportComponent[] = []
+  for (const c of components) {
+    if (c.status === 'disabled') { rows.push({ id: c.id, channel: c.channel, status: 'skipped' }); continue }
+    if (c.status !== 'installed') continue // no-artifacts — вне области отчёта
+    const failed = failedMap.get(`${c.channel}:${c.id}`)
+    if (failed) { rows.push({ id: c.id, channel: c.channel, status: 'failed', reason: failed.reason, fix: `kit install ${c.id} --agents ${c.channel}` }); continue }
+    if (okKeys.has(`${c.channel}:${c.id}`)) { rows.push({ id: c.id, channel: c.channel, status: 'updated' }); continue }
+    // файловая фаза — fallback, ровно для строк без CLI-атрибуции (дублей каналов:компонентов не эмитим)
+    const files = channelFiles.get(c.channel)
+    rows.push({ id: c.id, channel: c.channel, status: files && [...files].some(p => written.has(p)) ? 'updated' : 'skipped' })
+  }
+  return rows
+}
+
+// skip-канал (агент не выбран / CLI нет / все отключены) — прежняя форма скачка `execute` без git/CLI-вызовов.
+function runChannel(plan: Plan, runner: Runner, root: string): { step: Step; results: ExecResult[] } {
+  if (plan.skip) return { step: { id: plan.id, status: 'skipped', reason: plan.skip }, results: [] }
+  const results = runSteps(plan.transport!(), root, runner)
+  return { step: aggregateStep(plan.id, results), results }
+}
+
 // `existing` — СНИМОК конфига проекта ДО записи файлов (чтобы install/update различались по фактическому состоянию).
 // Файловая фаза (applyArtifacts) пишется ДО шагов, но `states` берём из снимка: newly-required id (не было в
 // enabledPlugins/config) → `plugin install`; уже включённый → `plugin update` (без `--scope`, update.mts:142).
@@ -140,16 +207,14 @@ function stepPlans(root: string, agents: Agent[], runner: Runner, entries: Regis
   const claude = on('claude') && runner.has('claude')
   const codex = on('codex') && runner.has('codex')
   const flags = on('codex') ? ['--codex'] : []
-  // argv канала из install-машины: filter по наличию CLI (как install.mts). Marketplace-шаг — optional prepare
-  // (сбой = warning); plugin install/update — required commands. `list` пуст → execute даст `skipped` (все отключены).
-  const chan = (agent: 'claude' | 'codex', cli: boolean): { prepare?: string[]; list: string[][] } => {
-    if (!cli) return { list: [] }
-    const steps = channelSteps(entries, agent, existing, 'update', stackFor(agent, entries, entries, [], existing))
+  // C5: argv канала целиком (marketplace-шаг первым) — транспорт install-машины. Пустой список плагин-команд
+  // (после marketplace) → skip 'все плагины отключены' ДО любого argv (прежний порядок `execute`: проверка
+  // пустоты была перед prepare — marketplace на disabled-канале не запускается).
+  const chan = (agent: 'claude' | 'codex', cli: boolean): CmdStep[] => !cli ? []
+    : channelSteps(entries, agent, existing, 'update', stackFor(agent, entries, entries, [], existing))
       .filter(s => s.argv[0] === 'bash' || runner.has(s.argv[0]))
-    return { prepare: steps[0]?.argv, list: steps.slice(1).map(s => s.argv) }
-  }
-  const claudePlan = chan('claude', claude)
-  const codexPlan = chan('codex', codex)
+  const claudeSteps = chan('claude', claude)
+  const codexSteps = chan('codex', codex)
 
   return [
     { id: 'agents-md', skip: unless('codex'), commands: () => [sh('rules/build-agents-md.sh')] },
@@ -157,16 +222,16 @@ function stepPlans(root: string, agents: Agent[], runner: Runner, entries: Regis
       id: 'claude-plugins',
       restart: true,
       // выбор агента → нет шага; агент выбран, но CLI нет → skip с причиной (merge уже сделан файловой фазой).
-      skip: unless('claude') ?? (claude ? undefined : 'CLI claude не найден: обновление marketplace и плагинов пропущено'),
-      prepare: claudePlan.prepare,
-      commands: () => claudePlan.list,
+      skip: unless('claude') ?? (claude ? (claudeSteps.length > 1 ? undefined : 'все плагины отключены') : 'CLI claude не найден: обновление marketplace и плагинов пропущено'),
+      transport: () => claudeSteps,
+      commands: () => [],
     },
     {
       id: 'codex-plugins',
       restart: true,
-      skip: unless('codex') ?? (codex ? undefined : 'CLI codex не найден: обновление marketplace пропущено'),
-      prepare: codexPlan.prepare,
-      commands: () => codexPlan.list,
+      skip: unless('codex') ?? (codex ? (codexSteps.length > 1 ? undefined : 'все плагины отключены') : 'CLI codex не найден: обновление marketplace пропущено'),
+      transport: () => codexSteps,
+      commands: () => [],
     },
     {
       id: 'opencode',
@@ -211,27 +276,52 @@ function pluginIds(root: string): string[] {
   return [...new Set([...Object.keys(claudePlugins(root)), ...Object.keys(codexPlugins(root))])]
 }
 
+// C5: разбор применённого диапазона. old-объект читается ПОСЛЕ применения (в отчёте он нужен только для
+// контекста истории); недоступен (shallow/128) — note, остальной отчёт живой (семантика C4 U9).
+function updateWorkflow(root: string, kit: string, before: string, after: string, runner: Runner): NonNullable<UpdateReport['workflow']> {
+  if (!before) return { significant: [], note: 'история недоступна (old-объект не читается)' } // argv `show :path` резолвится по индексу — не пустой base
+  const probe = runner.run('git', ['-C', kit, 'show', `${before}:registry/components.json`], root)
+  if (probe.code !== 0) return { significant: [], note: 'история недоступна (old-объект не читается)' }
+  return workflowOf(before, after, (...args) => runner.run('git', ['-C', kit, ...args], root))
+}
+
 function apply(root: string, agents: Agent[], before: string, after: string, runner: Runner): UpdateReport {
   const known = pluginIds(root)
   const agentsMd = readText(root, 'AGENTS.md')
   const steps: Step[] = [{ id: 'submodule', status: 'ok' }]
   let restartRequired = false
+  const restartAgents: Agent[] = // C5: каналы restart-планов с успехом (AGENTS-порядок). Новая производная отчёта.
+    []
   // файловая фаза install-машины: та же запись конфигурации, что делали обёртки (merge-скрипты).
   const registry = loadRegistry(join(root, SUBMODULE))
   if (!registry.ok) throw new UpdateBlocked(`update: ${registry.message}`)
   const entries = registry.entries as RegistryEntry[]
   const existing = readExisting(root) // снимок ДО записи — для install/update-различия в channelSteps
-  try { applyArtifacts(root, buildPlan(entries, agents, existing).artifacts) }
+  const planFile = buildPlan(entries, agents, existing) // ОДИН пересчёт: артефакты + components (риск-реестр 6)
+  // Файловая атрибуция по каналам — проекции install-машины (те же, что у buildPlan; без subset — для цепочки правил не обогащаем).
+  const channelFiles = channelArtifactPaths(entries, agents, existing)
+  const written = new Set<string>()
+  try { for (const p of applyArtifacts(root, planFile.artifacts).written) written.add(p) }
   catch (error) { steps.push({ id: 'apply', status: 'failed', reason: (error as Error).message }) }
+  const allResults: ExecResult[] = [] // C5: per-command атрибуция каналов для `components` (Task 2)
   for (const plan of stepPlans(root, agents, runner, entries, existing)) {
-    const step = execute(plan, runner, root)
+    const { step, results } = plan.transport ? runChannel(plan, runner, root) : { step: execute(plan, runner, root), results: [] as ExecResult[] }
     steps.push(step)
-    restartRequired ||= Boolean(plan.restart) && step.status === 'ok'
+    allResults.push(...results)
+    if (plan.restart && step.status === 'ok') {
+      restartRequired = true
+      const agent: 'claude' | 'codex' | undefined = plan.id === 'claude-plugins' ? 'claude' : plan.id === 'codex-plugins' ? 'codex' : undefined
+      if (agent && !restartAgents.includes(agent)) restartAgents.push(agent)
+    }
   }
   steps.push(execute(formatPlan(root, agentsMd), runner, root))
   // RE-apply по ПЕРЕЧИТАННЫМ артефактам: exec (`marketplace add`) мог стереть autoUpdate — идемпотентная
   // повторная запись возвращает его (паттерн install.mts:49 / install-mods.sh:64-66).
-  try { applyArtifacts(root, buildPlan(entries, agents, readExisting(root)).artifacts) } catch { /* re-apply best-effort */ }
+  try { for (const p of applyArtifacts(root, buildPlan(entries, agents, readExisting(root)).artifacts).written) written.add(p) } catch { /* re-apply best-effort */ }
+  const components = componentRows(planFile.components, allResults, written, channelFiles)
+  // componentsNote — защитное: канал-планы не исполнялись И файловых записей нет → строк физически не из чего.
+  const componentsNote = components.length === 0 && allResults.length === 0 && written.size === 0
+    ? 'Ни один канал-план не выполнялся; компоненты не формировались' : undefined
   const status = runner.run('git', ['status', '--short'], root).stdout
   return report(steps.some(step => step.status === 'failed') ? 'failed' : 'ok', {
     submodule: { before, after },
@@ -239,6 +329,11 @@ function apply(root: string, agents: Agent[], before: string, after: string, run
     addedPlugins: pluginIds(root).filter(id => !known.includes(id)),
     changedFiles: status.split('\n').filter(Boolean),
     restartRequired,
+    components,
+    ...(componentsNote ? { componentsNote } : {}),
+    restartAgents,
+    workflow: updateWorkflow(root, join(root, SUBMODULE), before, after, runner),
+    remaining: components.filter(c => c.status === 'failed').map(c => c.fix!),
   })
 }
 
@@ -252,9 +347,37 @@ export function renderUpdateText(r: UpdateReport): string {
     for (const warning of step.warnings ?? []) lines.push(`  ! ${warning}`)
     if (step.status === 'failed' && step.output) lines.push(step.output)
   }
+  if (r.components) {
+    if (r.components.length === 0 && r.componentsNote) lines.push('обновлений не было')
+    else {
+      const row = (c: ReportComponent) => `${c.id} (${c.channel})`
+      lines.push('компоненты:')
+      const upd = r.components.filter(c => c.status === 'updated')
+      const ski = r.components.filter(c => c.status === 'skipped')
+      const fai = r.components.filter(c => c.status === 'failed')
+      if (upd.length) lines.push(`  обновлено: ${upd.map(row).join(', ')}`)
+      if (ski.length) lines.push(`  пропущено: ${ski.map(row).join(', ')}`)
+      if (fai.length) for (const c of fai) lines.push(`  не удалось: ${row(c)}${c.fix ? ` — ${c.fix}` : ''}`)
+    }
+  }
+  if (r.workflow && (r.workflow.significant.length || r.workflow.note || r.workflow.rewritten)) {
+    lines.push('правила и workflow:')
+    const cap = 5
+    for (const subject of r.workflow.significant.slice(0, cap)) lines.push(`  - ${subject}`)
+    if (r.workflow.significant.length > cap) lines.push(`  - …и ещё ${r.workflow.significant.length - cap}`)
+    if (r.workflow.rewritten) lines.push('  (история переписана)')
+    if (r.workflow.note) lines.push(`  ${r.workflow.note}`)
+  }
   if (r.addedPlugins.length) lines.push(`добавлены плагины: ${r.addedPlugins.join(', ')}`)
   if (r.changedFiles.length) lines.push('изменённые файлы:', ...r.changedFiles)
-  if (r.restartRequired) lines.push('перезапустите агента, чтобы загрузить плагины')
+  // дедуп (U8): починка уже напечатана в failed-строке компонентов — повторно не выводим; секция — только для nondup.
+  if (r.remaining?.length) {
+    const printed = new Set((r.components ?? []).map(c => c.fix).filter(Boolean) as string[])
+    const extra = r.remaining.filter(x => !printed.has(x))
+    if (extra.length) lines.push('осталось сделать:', ...extra.map(x => `  - ${x}`))
+  }
+  if (r.restartAgents?.length) lines.push(`Перезапустите: ${r.restartAgents.join(', ')}`)
+  else if (r.restartRequired) lines.push('перезапустите агента, чтобы загрузить плагины')
   return `${lines.join('\n')}\n`
 }
 

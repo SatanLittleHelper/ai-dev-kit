@@ -67,7 +67,8 @@ export function channelSteps(scoped: RegistryEntry[], agent: Agent, existing: Re
     return steps
   }
   if (agent === 'codex') {
-    const steps: Step[] = mode === 'update' ? [{ argv: ['codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE] }]
+    // C5: в update-режиме upgrade — аналог prepare (сбой = warning, не фатален); в fresh — как был.
+    const steps: Step[] = mode === 'update' ? [{ argv: ['codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE], onFail: { warn: true } }]
       : [{ argv: ['codex', 'plugin', 'marketplace', 'add', CODEX_SRC()], guard: { argv: ['codex', 'plugin', 'marketplace', 'list', '--json'], match: MARKETPLACE }, onFail: { warn: true } }]
     for (const id of ids) steps.push({ argv: ['codex', 'plugin', 'add', `${id}@${MARKETPLACE}`], onFail: { retry: [['codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE], ['codex', 'plugin', 'add', `${id}@${MARKETPLACE}`]] } })
     return steps
@@ -76,6 +77,18 @@ export function channelSteps(scoped: RegistryEntry[], agent: Agent, existing: Re
 }
 
 // стек на канал: bare (subset пуст) → авто-детект; названный external-plugin из subset → включаем
+// C5: пути артефактов по каналам — те же проекции, что закладывает buildPlan (контент не нужен).
+// Нужны отчёту update для файловой атрибуции `updated` (opencode без CLI-шагов и fallback-файлы каналов).
+export function channelArtifactPaths(entries: RegistryEntry[], agents: Agent[], existing: Record<string, string>): Map<Agent, Set<string>> {
+  const out = new Map<Agent, Set<string>>()
+  for (const agent of agents) {
+    const stack = stackFor(agent, entries, entries, [], existing)
+    try { out.set(agent, new Set(projectArtifacts(adapters(stack)[agent](), entries, existing).map(a => a.path))) }
+    catch { out.set(agent, new Set()) } // адаптер бросает (например, неполная цепочка правил) → пустое множество: атрибуция деградирует к CLI, отчёт не падает
+  }
+  return out
+}
+
 export function stackFor(agent: Agent, entries: RegistryEntry[], scoped: RegistryEntry[], subset: string[], existing: Record<string, string>): string[] {
   const auto = subset.length === 0 ? detectStackPlugins(entries, existing['package.json'] ?? '', channelStates(agent, existing), agent) : []
   const named = subset.length > 0 ? scoped.filter(e => e.kind === 'external-plugin' && subset.includes(e.id) && overrideOf(e, agent) !== false).map(e => e.id) : []

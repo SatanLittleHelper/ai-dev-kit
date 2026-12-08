@@ -63,9 +63,12 @@ export function install(o: InstallOptions, runner: Runner): { code: 0 | 1 | 2; s
     // повторная запись идемпотентна и возвращает стёртое (паттерн install-mods.sh:64-66)
     const post = readExisting(root) // одно чтение после exec: источник и для RE-apply, и для codex-manual ветки
     try { applyArtifacts(root, buildPlan(registry.entries as never, agents, post, { noButtons: Boolean(o.noButtons), components: o.components }).artifacts) } catch { /* re-apply best-effort */ }
+    // C5: в `ExecResult` появились наблюдательные `stdout`/`stderr` для update-агрегации — контракт install JSON
+    // остаётся байтово прежним: наружу отдаём только прежние ключи.
+    const wireSteps = results.map(({ stdout, stderr, ...rest }) => rest) // контекстная типизация от ExecResult[]
     const report = buildConfirmed(plan.components, results, agents, root, post, runner, registry.entries as never)
     const result = results.some(r => r.status === 'failed') || report.components.some(c => c.confirmed === 'failed') ? 'failed' : 'ok'
-    return finish({ result, components: report.components, steps: results, issues: report.issues, summary: report.summary, restartAgents: report.restartAgents, applied })
+    return finish({ result, components: report.components, steps: wireSteps, issues: report.issues, summary: report.summary, restartAgents: report.restartAgents, applied })
   } catch (error) {
     if (!(error instanceof UpdateBlocked)) throw error // превентивные проверки дают UpdateBlocked; apply-throw перехвачен выше
     return finish({ result: 'blocked', reason: error.message, components: [], steps: [] })
