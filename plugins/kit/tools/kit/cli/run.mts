@@ -7,6 +7,7 @@ import { generate } from '../src/write-generated.mts'
 import { validate } from '../src/validate.mts'
 import { doctor } from '../src/doctor/doctor.mts'
 import { install, type InstallContext } from '../src/install/install.mts'
+import { setup } from '../src/setup.mts'
 import { status } from '../src/status/status.mts'
 import { parseAgentList, UpdateBlocked } from '../src/update-config.mts'
 import type { Agent } from '../src/types.mts'
@@ -54,6 +55,7 @@ export function dispatch(argv: string[], cwd: string, runner: Runner = systemRun
   if (parsed.command === 'install') {
     return install({ cwd, text: parsed.text, agents: parsed.agents }, runner, ctx)
   }
+  if (parsed.command === 'setup') return setup({ cwd, text: parsed.text }, runner)
   if (parsed.command === 'status') return status({ cwd, text: parsed.text, agents: parsed.agents }, runner)
   if (parsed.command === 'update') {
     const { text, agents, fromSha } = parsed
