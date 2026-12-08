@@ -102,6 +102,8 @@ export interface ProviderDeps {
 }
 
 export class PublishUnknownError extends Error {}
+// Сервер отказал в слиянии только из-за того, что ветка отстаёт от базовой.
+export class OutdatedBranchError extends Error {}
 
 export interface ForgeProvider {
   currentUser(): Promise<string>
@@ -115,6 +117,7 @@ export interface ForgeProvider {
   listThreads(number: number): Promise<{ threads: Thread[]; general: Comment[] }>
   publishReview(number: number, draft: ReviewDraft): Promise<{ url: string }>
   publishReplies(number: number, replies: Reply[]): Promise<void>
+  hasProtectedFiles(): Promise<boolean>
   mergePull(number: number, method: MergeMethod, headSha: string, force?: boolean): Promise<void>
   isRepoAdmin(): Promise<boolean>
   pullRef(number: number): string
