@@ -113,6 +113,7 @@ export interface ForgeProvider {
   getPull(number: number): Promise<PullRequest>
   listPullFiles(number: number): Promise<string[]>
   getCiStatus(sha: string): Promise<CiStatus>
+  listCommitDates(number: number): Promise<string>
   listReviews(number: number): Promise<Review[]>
   listThreads(number: number): Promise<{ threads: Thread[]; general: Comment[] }>
   publishReview(number: number, draft: ReviewDraft): Promise<{ url: string }>

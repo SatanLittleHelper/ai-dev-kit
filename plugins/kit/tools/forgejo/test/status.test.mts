@@ -22,6 +22,39 @@ test('U32: моё ревью на старом коммите — «перепр
   assert.deepEqual(verdict({ reviews: [review({ state: 'changes', commitSha: 'h1' })] }), ['recheck', 'перепроверка'])
 })
 
+const moved: Parameters<typeof data>[0] = { reviews: [review({ state: 'changes', commitSha: 'h1' })] }
+
+test('U130: уехавшая голова, моё слово в треде новее последнего коммита — «ждём автора»', () => {
+  const pending = thread({ comments: [mine({ createdAt: '2026-10-01T12:00:00Z' })] })
+  assert.deepEqual(verdict({ ...moved, threads: [pending], latestCommitAt: '2026-10-01T11:00:00Z' }), ['wait-author', 'ждём автора'])
+})
+
+test('U131: уехавшая голова, моё слово старше последнего коммита — «перепроверка»', () => {
+  const pending = thread({ comments: [mine({ createdAt: '2026-10-01T10:30:00Z' })] })
+  assert.deepEqual(verdict({ ...moved, threads: [pending], latestCommitAt: '2026-10-01T11:00:00Z' }), ['recheck', 'перепроверка'])
+})
+
+test('U132: уехавшая голова, автор ответил в треде последним — «перепроверка»', () => {
+  const answered = thread({ comments: [mine({ createdAt: '2026-10-01T09:00:00Z' }), comment({ id: 'c2', author: 'bob', createdAt: '2026-10-01T12:00:00Z' })] })
+  assert.deepEqual(verdict({ ...moved, threads: [answered], latestCommitAt: '2026-10-01T11:00:00Z' }), ['recheck', 'перепроверка'])
+})
+
+test('U133: уехавшая голова, мой тред закрыт — «перепроверка»', () => {
+  const resolved = thread({ comments: [mine({ createdAt: '2026-10-01T12:00:00Z' })], resolved: true })
+  assert.deepEqual(verdict({ ...moved, threads: [resolved], latestCommitAt: '2026-10-01T11:00:00Z' }), ['recheck', 'перепроверка'])
+})
+
+test('U134: dismissed-ревью и моё свежее слово — «перепроверка» (dismissed раньше тредов)', () => {
+  const pending = thread({ comments: [mine({ createdAt: '2026-10-01T12:00:00Z' })] })
+  const dismissed = { reviews: [review({ state: 'changes', dismissed: true })] }
+  assert.deepEqual(verdict({ ...dismissed, threads: [pending], latestCommitAt: '2026-10-01T11:00:00Z' })[0], 'recheck')
+})
+
+test('U135: даты коммитов не загрузились — fail-safe на «перепроверку»', () => {
+  const pending = thread({ comments: [mine({ createdAt: '2026-10-01T12:00:00Z' })] })
+  assert.deepEqual(verdict({ ...moved, threads: [pending], latestCommitAt: '' })[0], 'recheck')
+})
+
 test('U33: на текущем коммите различает «автор ответил» и «молчит»', () => {
   const reviews = [review({ state: 'changes', commitSha: 'h2' })]
   const authorLast = thread({ comments: [mine(), comment({ id: 'c2', author: 'bob', createdAt: '2026-10-01T11:00:00Z' })] })

@@ -15,6 +15,7 @@ export interface PrData {
   threads: Thread[]
   general: Comment[]
   ci: CiStatus
+  latestCommitAt: string
 }
 
 export interface IntakeItem {
@@ -83,10 +84,20 @@ export function live(data: PrData): { reviews: Review[]; threads: Thread[] } {
   }
 }
 
+// Незакрытый тред, где последнее моё слово свежее последнего коммита: автор ещё не отреагировал — пересматривать рано.
+function myLastWordPending(data: PrData): boolean {
+  const head = Date.parse(data.latestCommitAt)
+  if (Number.isNaN(head)) return false
+  return live(data).threads.some(thread => !thread.resolved && Date.parse(lastOf(thread).createdAt) > head && same(lastOf(thread).author, data.me))
+}
+
 export async function loadPr(provider: ForgeProvider, number: number, pull?: PullRequest): Promise<PrData> {
   const [loaded, me, reviews, discussion] = await Promise.all([pull ?? provider.getPull(number), provider.currentUser(), provider.listReviews(number), provider.listThreads(number)])
-  const ci = loaded.state === 'open' ? await provider.getCiStatus(loaded.headSha) : { state: 'none' as const, failed: [] }
-  return { pull: loaded, me, reviews, threads: discussion.threads, general: discussion.general, ci }
+  // Даты коммитов нужны только живым PR; закрытые не грузим, а сбой запроса деградируем в '' (fail-safe в myLastWordPending).
+  const [ci, latestCommitAt] = loaded.state === 'open'
+    ? await Promise.all([provider.getCiStatus(loaded.headSha), provider.listCommitDates(number).catch(() => '')])
+    : [{ state: 'none' as const, failed: [] }, '']
+  return { pull: loaded, me, reviews, threads: discussion.threads, general: discussion.general, ci, latestCommitAt }
 }
 
 export function intakeItems(data: PrData): IntakeItem[] {
@@ -138,7 +149,8 @@ export function scenarioOf(data: PrData): Scenario {
   const last = latestMine(reviews, data.me)
   if (!last) return 'review'
   if (last.state === 'approved' && !last.dismissed) return 'wait-author'
-  if (last.dismissed || last.commitSha !== data.pull.headSha) return 'recheck'
+  if (last.dismissed) return 'recheck'
+  if (last.commitSha !== data.pull.headSha) return myLastWordPending(data) ? 'wait-author' : 'recheck'
   const reviewedAt = Date.parse(last.submittedAt)
   const answered = threads.some(thread => thread.comments.some(comment => same(comment.author, data.me)) && same(lastOf(thread).author, data.pull.author) && Date.parse(lastOf(thread).createdAt) > reviewedAt)
   return answered ? 'recheck' : 'wait-author'

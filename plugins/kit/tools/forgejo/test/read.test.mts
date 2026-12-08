@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { API, READ_ROUTES, USER_KEY, failure, fixture, list, ok, provider, REVIEWS_KEY } from './helpers.mts'
+import { API, READ_ROUTES, USER_KEY, failure, fixture, list, ok, provider, pull, REVIEWS_KEY } from './helpers.mts'
+import { loadPr } from '../src/status.mts'
 
 test('U13: getPull отдаёт PR в доменной модели', async () => {
   const { instance } = provider({ [`GET ${API}/pulls/42`]: ok(fixture('pull.json')) })
@@ -107,4 +108,22 @@ test('U112: isRepoAdmin — false без прав администратора, 
   assert.equal(await provider({ [`GET ${API}`]: ok('{}') }).instance.isRepoAdmin(), false)
   assert.equal(await provider({ [`GET ${API}`]: failure(500) }).instance.isRepoAdmin(), false)
   assert.equal(await provider({ [`GET ${API}`]: new Error('boom') }).instance.isRepoAdmin(), false)
+})
+
+test('U137: listCommitDates отдаёт максимальную дату коммиттера, листая страницы', async () => {
+  const { instance } = provider({
+    [`GET ${API}/pulls/42/commits?page=1&limit=50`]: list(fixture('commits-page1.json'), 3),
+    [`GET ${API}/pulls/42/commits?page=2&limit=50`]: list(fixture('commits-page2.json'), 3),
+  })
+  assert.equal(await instance.listCommitDates(42), '2026-10-03T10:00:00Z')
+})
+
+test('U138: сбой загрузки коммитов деградирует loadPr в пустую дату, не роняя строку дашборда', async () => {
+  const { instance } = provider({
+    ...READ_ROUTES,
+    [USER_KEY]: ok('{"login":"me"}'),
+    [`GET ${API}/commits/h2/status`]: ok('{"state":"success","total_count":0,"statuses":[]}'),
+    [`GET ${API}/pulls/42/commits?page=1&limit=50`]: failure(500),
+  })
+  assert.equal((await loadPr(instance, 42, pull({ number: 42 }))).latestCommitAt, '')
 })
