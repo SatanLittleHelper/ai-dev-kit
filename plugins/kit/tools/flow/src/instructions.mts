@@ -13,6 +13,9 @@ const COMMON = [
   'Если по ходу выяснилось, что документ не соответствует задаче в целом (задача другая), остановитесь, сообщите пользователю и по его решению выполните flow restart <стадия> --reason "<причина>": латать документ не нужно.',
 ]
 
+// Стадия diagnosis согласуется без автоматического ревью — строка касается только spec/test-plan/plan.
+const REVIEW_CYCLE = 'Перед первым показом flow submit сам прогоняет документ через ревью агентом; после замечаний человека и до approved ревью не перезапускается и не предлагается — правки идут сразу на новый показ. Если в ответе approved есть предложение повторного ревью — передайте его пользователю: без его согласия не запускайте, найденные существенные замечания покажите, правки решает пользователь.'
+
 const READ_TICKET = 'Прочитайте тикет (если в этой сессии ещё не читали): jira get <ключ> --with-description --with-attachments. Откройте каждую скачанную картинку (attachments[].path); про вложения без path скажите пользователю, если они нужны для задачи.'
 
 const BY_STAGE: Record<DocumentStageName, string[]> = {
@@ -67,5 +70,5 @@ export function instructionsFor(stage: DocumentStageName, stacks: Stack[], { tes
   const forPlan = stage !== 'plan' ? [] : [...stackLines(stacks), ...(bug ? BUG_PLAN : testPlan ? [testPlanLine(testPlan)] : [])]
   // Диагноз читает тикет своим первым шагом.
   const ticket = jira && stage === 'spec' ? [READ_TICKET] : []
-  return [...ticket, ...BY_STAGE[stage], ...forPlan, ...COMMON, ...(BY_AGENT[agent] ?? [])]
+  return [...ticket, ...BY_STAGE[stage], ...forPlan, ...(stage === 'diagnosis' ? [] : [REVIEW_CYCLE]), ...COMMON, ...(BY_AGENT[agent] ?? [])]
 }

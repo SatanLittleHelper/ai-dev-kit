@@ -55,14 +55,14 @@ test('U2: замечания дизайн-ревью предшествуют п
   assert.equal(calls.plannotator.length, 0)
 })
 
-test('U3: изменённый черновик проходит ревью заново до нового показа', () => {
+test('U3: после замечаний человека изменённый черновик идёт на новый показ без повторного ревью', () => {
   const root = tempRoot()
   begin(root, 'A2')
   seedRules(root)
   const draft = join(root, 'tmp', 'drafts', 'a2-design.md')
   mkdirSync(dirname(draft), { recursive: true })
   writeFileSync(draft, spec)
-  const { runners, calls } = stubRunners({ review: [converged, { ...converged, iter: 2 }] })
+  const { runners, calls } = stubRunners({ review: [converged] })
   const submit = () => submitDraft({ root, cwd: root, id: 'A2', runners, now })
 
   assert.equal(submit().result, 'pending')
@@ -72,8 +72,8 @@ test('U3: изменённый черновик проходит ревью за
 
   writeFileSync(draft, `${spec}\n\nУточнение границ.`)
   assert.equal(submit().result, 'pending')
-  assert.equal(calls.review.length, 2, 'ревью новой версии вызывается до нового показа')
-  assert.equal(calls.plannotator.length, 2)
+  assert.equal(calls.review.length, 1, 'повторное ревью до approved не запускается')
+  assert.equal(calls.plannotator.length, 2, 'новый показ исправленной версии открывается')
 })
 
 test('U4: сохранённая спека имеет хеш, а Plannotator не запускается', () => {
@@ -274,4 +274,67 @@ test('U14: блок «Не сошлись» принимается только 
   assert.equal(unchanged.calls.review.length, 3, 'новое ревью не запускается')
   const state = readState(unchanged.root, 'A2')
   assert.equal(state?.stages.find(stage => stage.name === 'spec')?.status, 'done')
+})
+
+// Цикл с человеком: показ, замечания, правки — ревью не перезапускается; предложение повторного ревью — только после approved.
+function humanLoopFixture(documents: object = {}) {
+  const root = tempRoot()
+  begin(root, 'A2')
+  seedRules(root)
+  const draft = join(root, 'tmp', 'drafts', 'a2-design.md')
+  mkdirSync(dirname(draft), { recursive: true })
+  writeFileSync(draft, spec)
+  if (Object.keys(documents).length > 0) config(root, documents)
+  const { runners, calls } = stubRunners({ review: [converged], result: { decision: 'annotated', feedback: 'Уточнить поведение' } })
+  const submit = () => submitDraft({ root, cwd: root, id: 'A2', runners, now })
+  const wait = () => waitForDecision({ root, id: 'A2', timeoutMs: 0, runners, now })
+  return { root, draft, runners, calls, submit, wait }
+}
+
+test('U15: approved после замечаний человека содержит предложение повторного ревью', () => {
+  const { draft, calls, submit, wait } = humanLoopFixture()
+  assert.equal(submit().result, 'pending')
+  assert.equal(wait().result, 'annotated')
+  writeFileSync(draft, `${spec}\n\nУточнение границ.`)
+  assert.equal(submit().result, 'pending')
+  assert.equal(calls.review.length, 1, 'ревью в цикле с человеком не идёт')
+  writeFileSync(calls.plannotator[1].resultFile, JSON.stringify({ decision: 'approved' }))
+
+  const response = wait()
+  assert.equal(response.result, 'approved')
+  if (response.result !== 'approved') return
+  assert.match(response.instruction ?? '', /на повторное ревью агентом/, 'текст менялся в цикле с человеком — предложение уместно')
+  assert.equal(response.docReviewSkipped, undefined)
+})
+
+test('U16: пропуск ревью настройкой не порождает предложение повторного ревью', () => {
+  const { draft, calls, submit, wait } = humanLoopFixture({ skipDocReview: { spec: true } })
+  assert.equal(submit().result, 'pending')
+  assert.equal(calls.review.length, 0)
+  assert.equal(wait().result, 'annotated')
+  writeFileSync(draft, `${spec}\n\nУточнение границ.`)
+  assert.equal(submit().result, 'pending')
+  writeFileSync(calls.plannotator[1].resultFile, JSON.stringify({ decision: 'approved' }))
+
+  const response = wait()
+  assert.equal(response.result, 'approved')
+  if (response.result !== 'approved') return
+  assert.equal(response.docReviewSkipped, true)
+  assert.doesNotMatch(response.instruction ?? '', /на повторное ревью агентом/, 'агентское ревью не было — предложение по настройке не генерируют')
+})
+
+test('U17: approved без замечаний человека не содержит предложения', () => {
+  const root = tempRoot()
+  begin(root, 'A2')
+  seedRules(root)
+  const draft = join(root, 'tmp', 'drafts', 'a2-design.md')
+  mkdirSync(dirname(draft), { recursive: true })
+  writeFileSync(draft, spec)
+  const { runners } = stubRunners({ review: [converged], result: { decision: 'approved' } })
+
+  assert.equal(submitDraft({ root, cwd: root, id: 'A2', runners, now }).result, 'pending')
+  const response = waitForDecision({ root, id: 'A2', timeoutMs: 0, runners, now })
+  assert.equal(response.result, 'approved')
+  if (response.result !== 'approved') return
+  assert.equal(response.instruction, undefined, 'согласован тот же текст, что проверен ревью')
 })

@@ -38,9 +38,13 @@ export function approved(
   state: TaskState,
   doc: Pick<Session, 'stage' | 'target' | 'feedback' | 'docReviewSkipped'>,
   plannotatorSkipped = false,
+  suggestReReview = false,
 ): FlowResponse {
   const due = dueDrift(state)
-  const instruction = due.length === 0 ? undefined : `Документ согласован с замечаниями. Перепишите ${due.map(entry => `${entry.stage} (${entry.path})`).join(', ')} под принятые изменения (правьте только противоречия; пользователь эти правки не проверяет, в Plannotator их не показывайте) и выполните flow sync.`
+  const instruction = [
+    due.length === 0 ? undefined : `Документ согласован с замечаниями. Перепишите ${due.map(entry => `${entry.stage} (${entry.path})`).join(', ')} под принятые изменения (правьте только противоречия; пользователь эти правки не проверяет, в Plannotator их не показывайте) и выполните flow sync.`,
+    suggestReReview ? 'Документ прошёл замечания человека после агентского ревью: предложите пользователю отправить согласованную версию на повторное ревью агентом (явный вызов kit:doc-review); без его согласия не запускайте. Существенные замечания повторного ревью покажите пользователю — правки решает он.' : undefined,
+  ].filter(Boolean).join(' ') || undefined
 
   return {
     result: 'approved', task: state.id, stage: doc.stage, target: doc.target,
@@ -132,6 +136,10 @@ export function finalizeDocument(
       if (feedback) manualSession.feedback = feedback
     }
     if (state.superseded) state.superseded = state.superseded.filter(entry => entry.path !== doc.target)
+    // Повторное ревью предлагаем только когда агентское ревью действительно было (не пропущено настройкой)
+    // и текст менялся уже в цикле с человеком (его замечания): иначе согласован == проверено.
+    const suggestReReview = doc.stage !== 'diagnosis' && !doc.docReviewSkipped &&
+      state.reviews?.[doc.stage]?.status === 'done' && (state.annotated?.includes(doc.stage) ?? false)
     requireActualization(state, stage.name as DocumentStageName)
     if (stage.name === 'diagnosis') {
       state.decision = decisionOf(bytes.toString('utf8'))
@@ -147,7 +155,7 @@ export function finalizeDocument(
     removeApprovedDraft(root, doc)
 
     return manualSession
-      ? approved(state, manualSession)
+      ? approved(state, manualSession, false, suggestReReview)
       : approved(state, { stage: doc.stage, target: doc.target, docReviewSkipped: doc.docReviewSkipped }, true)
   } catch (error) {
     return blocked(`Не удалось сохранить согласование стадии ${stage.name}: ${(error as Error).message}`)
