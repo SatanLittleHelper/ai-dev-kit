@@ -1,5 +1,5 @@
 export type Command =
-  | 'help' | 'install' | 'status' | 'registry-validate' | 'adapters' | 'generate' | 'update' | 'doctor'
+  | 'help' | 'setup' | 'install' | 'status' | 'registry-validate' | 'adapters' | 'generate' | 'update' | 'doctor'
 export type ParsedArgs =
   | { ok: true; command: Command; text: boolean; check: boolean; repoRoot?: string; agents?: string; fromSha?: string }
   | { ok: false; message: string }
@@ -12,6 +12,9 @@ export function helpTree(): string {
     '  install [--agents <claude,codex,opencode>] [--text]',
     '      установка кита в текущий проект; управляемые файлы агентов пишет адаптер последним шагом',
     '      (коды: 0 — все шаги выполнены, 1 — часть шагов упала, 2 — установка не началась)',
+    '  setup [--text]',
+    '      подготовка машины уже подключённого (клонированного) проекта; первичное подключение — setup.sh',
+    '      (коды: 0 — готово, 1 — есть ошибки, 2 — подготовка не началась)',
     '  status [--agents <claude,codex,opencode>] [--text]',
     '      инвентарь состояния кита в проекте (коды: 0 — состояние прочитано, 2 — диагностика невозможна)',
     '  doctor [--agents <claude,codex,opencode>] [--text]',
@@ -40,7 +43,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
   } else if (argv[0] === 'registry' && argv[1] === 'validate') {
     command = 'registry-validate'
     from = 2
-  } else if (argv[0] === 'install' || argv[0] === 'status' || argv[0] === 'adapters'
+  } else if (argv[0] === 'setup' || argv[0] === 'install' || argv[0] === 'status' || argv[0] === 'adapters'
     || argv[0] === 'generate' || argv[0] === 'update' || argv[0] === 'doctor') {
     command = argv[0]
     from = 1
@@ -63,9 +66,9 @@ export function parseArgs(argv: string[]): ParsedArgs {
       if (v === undefined || v.startsWith('-')) return { ok: false, message: `${a} требует значение (${AGENTS_VALUE}); ${helpTree()}` }
       if (a === '--agents') agents = v
       else fromSha = v
-    } else if ((command === 'install' || command === 'status') && a === '--repo-root') {
+    } else if ((command === 'setup' || command === 'install' || command === 'status') && a === '--repo-root') {
       return { ok: false, message: `--repo-root недоступен для ${command}: ${command} работает от текущего проекта\n\n${helpTree()}` }
-    } else if (command !== 'update' && command !== 'doctor' && command !== 'install' && command !== 'status' && a === '--repo-root') {
+    } else if (command !== 'update' && command !== 'doctor' && command !== 'setup' && command !== 'install' && command !== 'status' && a === '--repo-root') {
       const v = argv[++i]
       if (!v || v.startsWith('-')) return { ok: false, message: `--repo-root требует путь; ${helpTree()}` }
       repoRoot = v

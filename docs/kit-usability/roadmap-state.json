@@ -248,9 +248,9 @@
         "basis": "initial",
         "actualDays": null
       },
-      "stepFolder": null,
+      "stepFolder": "docs/kit-usability/steps/install-final-report/",
       "status": "not-started",
-      "specPath": null,
+      "specPath": "docs/kit-usability/steps/install-final-report/2026-12-07-install-final-report-design.md",
       "testPlanPath": null,
       "planPath": null
     },
