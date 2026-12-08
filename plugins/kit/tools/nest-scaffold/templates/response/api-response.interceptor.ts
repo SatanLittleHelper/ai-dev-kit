@@ -2,7 +2,7 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nes
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
-import { ApiResponse } from '../types/api.types.js'; // TODO: точный относительный путь зависит от места файла
+import type { ApiResponse } from './api.types.js';
 
 @Injectable()
 export class ApiResponseInterceptor implements NestInterceptor {
@@ -30,7 +30,12 @@ export class ApiResponseInterceptor implements NestInterceptor {
   }
 
   private hasMessage(value: unknown): value is { message: string } {
-    return typeof value === 'object' && value !== null && 'message' in value && typeof (value as { message: unknown }).message === 'string';
+    return (
+      typeof value === 'object' &&
+      value !== null &&
+      'message' in value &&
+      typeof (value as { message: unknown }).message === 'string'
+    );
   }
 
   private hasData(value: unknown): value is { data: unknown } {

@@ -8,7 +8,8 @@ export type DispatchResult = { code: 0 | 1 | 2; stdout: string; stderr: string }
 
 const HELP = `nest-scaffold detect [--text]
 nest-scaffold create <name> [--workspace nx|nest] [--versioning yes|no] [--dir <путь>]
-                     [--guards <путь импорта>|local] [--with http,auth] [--dry-run] [--text]`
+                     [--guards <путь импорта>|local] [--logger <путь импорта>|local]
+                     [--response <путь импорта>|local|skip] [--with http,auth] [--dry-run] [--text]`
 
 const CODES = { ok: 0, failed: 1, blocked: 2, 'needs-input': 2 } as const
 
@@ -26,13 +27,14 @@ function renderText(report: Report): string {
     `dependencies: ${report.dependencies.dependencies.join(' ')}`,
     `devDependencies: ${report.dependencies.devDependencies.join(' ')}`,
     ...(report.kept ? [`не перезаписаны: ${report.kept.join(', ')}`] : []),
+    ...(report.manual ?? []).map(entry => `вручную ${entry.file}: ${entry.reason}\n${entry.snippet}`),
     ...(report.error ? [report.error] : []),
   ].join('\n')
 }
 
 const OPTIONS = {
   workspace: { type: 'string' }, versioning: { type: 'string' }, dir: { type: 'string' },
-  guards: { type: 'string' }, with: { type: 'string' }, 'dry-run': { type: 'boolean' },
+  guards: { type: 'string' }, logger: { type: 'string' }, response: { type: 'string' }, with: { type: 'string' }, 'dry-run': { type: 'boolean' },
   text: { type: 'boolean' }, help: { type: 'boolean' },
 } as const
 
@@ -68,6 +70,8 @@ export function dispatch(argv: string[], cwd: string, runner: Runner = systemRun
     versioning: versioning as 'yes' | 'no' | undefined,
     dir: values.dir,
     guards: values.guards,
+    logger: values.logger,
+    response: values.response,
     blocks: blocks as Block[],
     dryRun: values['dry-run'] ?? false,
   }, runner)

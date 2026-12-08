@@ -1,6 +1,6 @@
 .PHONY: local-up local-down local-clean
 
-COMPOSE = docker compose -f devops/docker-compose.yml
+COMPOSE = docker compose __ENV_FILE__-f devops/docker-compose.yml
 
 local-up:
 	$(COMPOSE) up -d --build

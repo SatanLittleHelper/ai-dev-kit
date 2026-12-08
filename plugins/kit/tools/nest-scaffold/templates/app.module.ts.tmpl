@@ -1,7 +1,18 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+// #if response
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+// #endif
 import Joi from 'joi';
 
+import { AppLoggerModule } from '__LOGGER__';
+// #if sharedResponse
+import { ApiExceptionFilter, ApiResponseInterceptor } from '__RESPONSE__';
+// #endif
+// #if localResponse
+import { ApiExceptionFilter } from '__RESPONSE__/api-exception-filter.js';
+import { ApiResponseInterceptor } from '__RESPONSE__/api-response.interceptor.js';
+// #endif
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 
@@ -11,10 +22,30 @@ import { AppService } from './app.service.js';
       isGlobal: true,
       validationSchema: Joi.object({
         PORT: Joi.number().default(3000),
+        LOG_LEVEL: Joi.string().default('info'),
+        LOG_PRETTY: Joi.string().empty('').valid('true', 'false').default('true'),
+        LOG_PRETTY_SINGLE_LINE: Joi.string().empty('').valid('true', 'false').default('true'),
+        PINO_CONFIG_ENABLED: Joi.string().empty('').valid('true', 'false').default('false'),
+      }),
+    }),
+    AppLoggerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        level: config.getOrThrow<string>('LOG_LEVEL'),
+        pretty: config.get<string>('LOG_PRETTY') === 'true',
+        singleLine: config.get<string>('LOG_PRETTY_SINGLE_LINE') === 'true',
+        pinoConfigEnabled: config.get<string>('PINO_CONFIG_ENABLED') === 'true',
       }),
     }),
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // #if response
+    { provide: APP_INTERCEPTOR, useClass: ApiResponseInterceptor },
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+    // #endif
+  ],
 })
 export class AppModule {}

@@ -1,8 +1,10 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+// #if http
 import { isAxiosError } from 'axios';
+// #endif
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 
-import { ApiResponse } from '../types/api.types.js'; // TODO: точный относительный путь зависит от места файла
+import type { ApiResponse } from './api.types.js';
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
@@ -28,6 +30,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
         message = body.message || exception.message || message;
         details = body;
       }
+// #if http
     } else if (isAxiosError(exception)) {
       message = exception.message ?? message;
       if (exception.response) {
@@ -41,6 +44,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
           details = responseData;
         }
       }
+// #endif
     } else if (exception instanceof Error) {
       details = { error: exception.message };
     }

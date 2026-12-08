@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+set -e
+
+echo "Running tests..." >&2
+
+if git rev-parse --verify -q origin/main >/dev/null; then
+  npx nx affected -t test --base=origin/main --coverage
+else
+  npx nx run-many -t test --coverage
+fi

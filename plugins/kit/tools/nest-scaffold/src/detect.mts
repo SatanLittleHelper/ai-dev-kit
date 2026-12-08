@@ -5,7 +5,7 @@ export type Environment = { kind: 'nx' | 'apps' | 'empty'; evidence: string[] }
 
 const SKIPPED = new Set(['node_modules', 'dist', '.git'])
 
-function walk(dir: string, depth: number): string[] {
+export function walk(dir: string, depth: number): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const path = join(dir, entry.name)
     if (!entry.isDirectory()) return [path]
@@ -21,14 +21,16 @@ export function detect(root: string): Environment {
   return { kind: manifests.length ? 'apps' : 'empty', evidence: manifests }
 }
 
-export function findSharedGuards(root: string): string | undefined {
-  const libs = join(root, 'libs')
-  if (!existsSync(libs)) return undefined
-  const found = walk(libs, 8).find(
-    path =>
-      path.endsWith('.ts') &&
-      !path.endsWith('.spec.ts') &&
-      /export\s+(async\s+)?(function|const)\s+registerProcessGuards\b/.test(readFileSync(path, 'utf8')),
-  )
-  return found && relative(root, found)
+function findExport(root: string, dirs: string[], pattern: RegExp): string | undefined {
+  for (const dir of dirs.map(name => join(root, name)).filter(existsSync)) {
+    const found = walk(dir, 8).find(
+      path => path.endsWith('.ts') && !path.endsWith('.spec.ts') && pattern.test(readFileSync(path, 'utf8')),
+    )
+    if (found) return relative(root, found)
+  }
 }
+
+export const findSharedGuards = (root: string) =>
+  findExport(root, ['libs'], /export\s+(async\s+)?(function|const)\s+registerProcessGuards\b/)
+export const findSharedLogger = (root: string) => findExport(root, ['libs', 'apps'], /export\s+class\s+AppLoggerModule\b/)
+export const findSharedFilter = (root: string) => findExport(root, ['libs', 'apps'], /implements\s+ExceptionFilter\b/)
