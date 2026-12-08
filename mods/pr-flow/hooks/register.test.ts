@@ -189,3 +189,12 @@ test('U16 внутренняя ошибка не блокирует команд
   const passed = await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })
   expect(passed.deny).toBe(undefined)
 })
+
+test('U18 коммит с подписью блокируется в обычной ветке', async ($, on) => {
+  on('tool.call', () => ({ result: {} }))
+  git(on, { 'branch --show-current': ok('feature'), [HEAD]: ok('origin/main') })
+
+  const blocked = await $.tool.call({ tool: 'Bash', command: 'git commit -m "x Co-Authored-By: a"' })
+
+  expect(blocked.deny?.includes('Co-Authored-By')).toBe(true)
+})

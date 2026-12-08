@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
-// SessionStart hook for Claude Code and Codex (--agent claude|codex). Warns, never changes
+// SessionStart hook for Claude Code and Codex (--agent claude|codex); OpenCode runs it from
+// mods/flow-guard-opencode (--agent opencode), where plugins load straight from the submodule. Warns, never changes
 // anything: the submodule is not initialized or lags behind the kit's main, plugins enabled in
 // the project are not installed on this machine, or skills-lock.json still lists skills that the
 // kit now ships as plugins. Lives in the submodule and is registered in the project's committed
@@ -170,14 +171,14 @@ function checkLegacy(ctx) {
 }
 
 function collectMessages(ctx) {
-  const pluginCheck = ctx.agent === 'codex' ? checkCodexPlugins : checkClaudePlugins;
-  return [checkSubmodule(ctx), pluginCheck(ctx), checkLegacy(ctx)].filter(Boolean);
+  const pluginCheck = { claude: checkClaudePlugins, codex: checkCodexPlugins }[ctx.agent];
+  return [checkSubmodule(ctx), pluginCheck && pluginCheck(ctx), checkLegacy(ctx)].filter(Boolean);
 }
 
 // A bare systemMessage is a dim one-liner that is easy to miss. For Claude the message becomes a
 // framed banner, and the same text goes to the model as context so it opens its first reply with it.
 function renderOutput(agent, messages) {
-  if (agent === 'codex') return { systemMessage: messages.join('\n') };
+  if (agent !== 'claude') return { systemMessage: messages.join('\n') };
   const line = '━'.repeat(60);
   const banner = [line, '⚠️  AI-DEV-KIT: ТРЕБУЕТСЯ ДЕЙСТВИЕ', line, ...messages.map((m) => `• ${m.replace(/^ai-dev-kit:\s*/, '')}`), line].join('\n');
   return {
@@ -194,7 +195,8 @@ module.exports = { renderOutput, checkSubmodule, checkClaudePlugins, checkCodexP
 if (require.main === module) {
   try {
     const agentIndex = process.argv.indexOf('--agent');
-    const agent = agentIndex >= 0 && process.argv[agentIndex + 1] === 'codex' ? 'codex' : 'claude';
+    const requested = agentIndex >= 0 ? process.argv[agentIndex + 1] : '';
+    const agent = ['codex', 'opencode'].includes(requested) ? requested : 'claude';
     const projectDir = process.env.CLAUDE_PROJECT_DIR || exec('git', ['rev-parse', '--show-toplevel']).stdout || process.cwd();
     const home = os.homedir();
     const messages = collectMessages({

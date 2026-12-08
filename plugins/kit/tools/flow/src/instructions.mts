@@ -57,11 +57,15 @@ function testPlanLine(testPlan: TestPlanMode): string {
   return 'Тест-плана нет: добавьте в план строку «План тестов не требуется: <причина>».'
 }
 
-interface StageContext { testPlan?: TestPlanMode; bug?: boolean; jira?: boolean }
+interface StageContext { testPlan?: TestPlanMode; bug?: boolean; jira?: boolean; agent?: string }
 
-export function instructionsFor(stage: DocumentStageName, stacks: Stack[], { testPlan, bug, jira }: StageContext = {}): string[] {
+const BY_AGENT: Record<string, string[]> = {
+  codex: ['Отправляйте на ревью командой flow submit --agent codex. При pending выполните один flow wait и ждите тот же процесс с максимально доступным интервалом до 60 секунд: пустой вывод не завершает ожидание. Если после автоматического ревью открылся новый показ, повторите flow wait. Расход дочерних запусков: flow usage --task <id>.'],
+}
+
+export function instructionsFor(stage: DocumentStageName, stacks: Stack[], { testPlan, bug, jira, agent = '' }: StageContext = {}): string[] {
   const forPlan = stage !== 'plan' ? [] : [...stackLines(stacks), ...(bug ? BUG_PLAN : testPlan ? [testPlanLine(testPlan)] : [])]
   // Диагноз читает тикет своим первым шагом.
   const ticket = jira && stage === 'spec' ? [READ_TICKET] : []
-  return [...ticket, ...BY_STAGE[stage], ...forPlan, ...COMMON]
+  return [...ticket, ...BY_STAGE[stage], ...forPlan, ...COMMON, ...(BY_AGENT[agent] ?? [])]
 }

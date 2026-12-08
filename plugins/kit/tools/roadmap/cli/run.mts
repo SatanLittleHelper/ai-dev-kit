@@ -10,6 +10,7 @@ import { blocked, errorMessage, ok } from '../src/types.mts'
 import type { CommandResponse, Estimate, Range, Runner } from '../src/types.mts'
 import { validateRoadmaps } from '../src/validate.mts'
 import { parseArgs, parseRange } from './args.mts'
+import { runQueue } from './queue.mts'
 
 type Response = CommandResponse
   | ReturnType<typeof estimateRoadmaps>
@@ -19,6 +20,7 @@ type Response = CommandResponse
   | ReturnType<typeof closeStep>
   | ReturnType<typeof markStep>
   | ReturnType<typeof finishRoadmap>
+  | ReturnType<typeof runQueue>
 
 const formatRange = ({ min, max }: Range): string => `${min}–${max}д`
 const formatEstimate = (estimate: Estimate | null | undefined): string => estimate
@@ -45,7 +47,16 @@ function renderText(response: Response): string {
   }
 
   const lines: string[] = []
-  if ('actions' in response) {
+  if ('queue' in response) {
+    const { queue } = response
+    lines.push(`Очередь ${queue.source}`, ...queue.tasks.map(task => [task.id, task.status, task.title, task.reason].filter(Boolean).join(' · ')))
+    lines.push(...queue.questions.filter(question => question.answer === undefined)
+      .map(question => `Вопрос ${question.number} (${question.task}): ${question.question} Допущение: ${question.assumption}`))
+    if ('stale' in response && response.stale.length) lines.push(`Нет среди открытых шагов роадмапа: ${response.stale.join(', ')}`)
+  } else if ('counts' in response) {
+    lines.push(`Очередь ${response.source}: ${Object.entries(response.counts).map(([status, count]) => `${status} ${count}`).join(', ')}`)
+    if ('batch' in response) lines.push(`На согласование: ${response.batch.map(task => task.id).join(', ') || 'нечего'}`)
+  } else if ('actions' in response) {
     lines.push(...response.actions, `Оценка/факт: ${formatEstimate(response.estimate)} / ${response.actualDays}д`)
   } else if ('summary' in response) {
     lines.push(`Коммит: ${response.commit}`)
@@ -89,20 +100,26 @@ function renderText(response: Response): string {
 
 interface CliIo { cwd: string; out(text: string): void; err?(text: string): void; runner?: Runner; env?: NodeJS.ProcessEnv }
 
+const repositoryRoot = (runner: Runner, cwd: string): string =>
+  requireGit(runner('git', ['rev-parse', '--show-toplevel'], { cwd }), 'Не удалось определить корень Git-репозитория')
+
 export function run(argv: string[], io: CliIo): number {
-  const parsed = parseArgs(argv)
   const finish = (response: Response, text: boolean): number => {
     io.out(text ? renderText(response) : JSON.stringify(response))
     return response.result === 'ok' ? 0 : response.result === 'blocked' ? 1 : 2
   }
-  if ('error' in parsed) return finish(blocked(parsed.error), parsed.text)
-
-  const { args } = parsed
   const env = io.env ?? process.env
   const runner = io.runner ?? processRunner(env)
+  const queue = argv[0] === 'queue'
+  const parsed = queue ? undefined : parseArgs(argv)
+  if (parsed && 'error' in parsed) return finish(blocked(parsed.error), parsed.text)
+
+  const args = parsed?.args
+  const text = args ? args.text : argv.includes('--text')
   let response: Response
   try {
-    const root = requireGit(runner('git', ['rev-parse', '--show-toplevel'], { cwd: io.cwd }), 'Не удалось определить корень Git-репозитория')
+    const root = repositoryRoot(runner, io.cwd)
+    if (!args) return finish(runQueue(root, argv.slice(1)), text)
     switch (args.command) {
       case 'validate': {
         const problems = validateRoadmaps(root, args.target)
@@ -150,5 +167,5 @@ export function run(argv: string[], io: CliIo): number {
   } catch (error) {
     response = blocked(errorMessage(error))
   }
-  return finish(response, args.text)
+  return finish(response, text)
 }

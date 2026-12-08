@@ -25,6 +25,7 @@ describe('kit update: состав шагов', () => {
       'bash mods/install-mods.sh kit pr-flow',
       'bash mods/install-codex-plugins.sh kit',
       'bash mods/install-opencode.sh',
+      'bash rules/hooks/install-hook.sh',
       'bash rules/hooks/install-kit-sync.sh --codex',
       'bash rules/hooks/install-flow-guard.sh --codex',
       'bash rules/hooks/install-pre-push.sh',

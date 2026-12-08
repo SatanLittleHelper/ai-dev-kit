@@ -56,3 +56,59 @@ describe('ядро pr-flow', () => {
     assert.match(verdict.problem ?? '', /Средние/)
   })
 })
+
+describe('сообщение коммита', () => {
+  const feature = ports({ [BRANCH]: 'feature' })
+  const problemOf = async (command: string) => (await checkCommand(feature, command)).problem
+
+  test('U14 подписи отклоняются', async () => {
+    for (const command of [
+      'git commit -m "x Co-Authored-By: A <a@b>"',
+      'git add -A\ngit commit -m "x" -m "Claude-Session: 1"',
+      'rtk git commit -m "x co-authored-by: a"',
+    ]) assert.match(await problemOf(command) ?? '', /Co-Authored-By/, command)
+  })
+
+  test('U15 несколько строк отклоняются', async () => {
+    for (const command of [
+      'git commit -m "$(cat <<\'EOF\'\nПервая\nВторая\nEOF\n)"',
+      'git commit -m "Первая\nВторая"',
+      'git commit -m "Первая" -m "Вторая"',
+      'git commit -am"Первая" --message=Вторая',
+    ]) assert.match(await problemOf(command) ?? '', /одна строка/i, command)
+  })
+
+  test('U16 обычный коммит проходит', async () => {
+    for (const command of [
+      'git commit -m "Одна строка"',
+      'git commit -m "Одна строка\n\n"',
+      'git commit',
+      'git commit -m "x" && git tag -a v1 -m "метка"',
+      'git commit -m "$(cat <<\'EOF\'\nОдна "цитата"\nEOF\n)"',
+    ]) assert.equal(await problemOf(command), undefined, command)
+  })
+
+  test('чужие части команды не относятся к сообщению', async () => {
+    for (const command of [
+      'git commit -m "x" && cat > n.md <<EOF\nline1\nline2\nEOF',
+      'git commit -m "x" && gh issue comment 1 -b "$(cat <<\'EOF\'\na\nb\nEOF\n)"',
+      'git commit -m "x" && git log --grep=Co-Authored-By',
+      'git commit -m "x" # -m y',
+      'git commit -unormal -m "x"',
+      'git commit -Smykey -m "x"',
+    ]) assert.equal(await problemOf(command), undefined, command)
+  })
+
+  test('перенос строки, then и -F - не обходят проверку', async () => {
+    for (const command of [
+      'git commit -m a \\\n  -m b',
+      'if true; then git commit -m a -m b; fi',
+      'git commit -F - <<\'EOF\'\nПервая\nВторая\nEOF',
+      'git commit -m a -m b && cat > n <<EOF\none\nEOF',
+    ]) assert.match(await problemOf(command) ?? '', /одна строка/i, command)
+  })
+
+  test('U17 текст про коммит не считается коммитом', async () => {
+    assert.equal(await problemOf('echo "git commit -m x Co-Authored-By"'), undefined)
+  })
+})

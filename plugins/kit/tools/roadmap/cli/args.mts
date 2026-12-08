@@ -39,7 +39,7 @@ export function parseArgs(argv: string[]): Parsed {
   const command = COMMANDS.find(value => value === name)
   const text = items.includes('--text')
   const error = (message: string): Parsed => ({ error: message, text })
-  if (!command) return error(`Укажите команду: ${COMMANDS.join(', ')}.`)
+  if (!command) return error(`Укажите команду: ${COMMANDS.join(', ')}, queue.`)
 
   const flags = ['--text', ...FLAGS[command]]
   const seen = new Set<string>()

@@ -37,6 +37,17 @@ export function addHook(settings: Settings, { event, command, marker, matcher, t
   })
 }
 
+// Снятый хук убирается из настроек потребителя, соседние хуки той же записи остаются.
+export function removeHook(settings: Settings, event: string, marker: string): void {
+  const entries = settings.hooks?.[event]
+  const carries = (hook: any) => typeof hook?.command === 'string' && hook.command.includes(marker)
+  if (!Array.isArray(entries) || !entries.some((entry: any) => entry?.hooks?.some(carries))) return
+  settings.hooks[event] = entries
+    .map((entry: any) => entry?.hooks ? { ...entry, hooks: entry.hooks.filter((hook: any) => !carries(hook)) } : entry)
+    .filter((entry: any) => !entry?.hooks || entry.hooks.length > 0)
+  if (!settings.hooks[event].length) delete settings.hooks[event]
+}
+
 export const toJson = (value: unknown): string => JSON.stringify(value, null, 2) + '\n'
 
 export function changed(existing: Readonly<Record<string, string>>, path: string, content: string): Artifact[] {

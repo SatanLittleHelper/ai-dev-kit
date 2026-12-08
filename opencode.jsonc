@@ -26,6 +26,7 @@
   "plugins": [
     "./mods/quick-actions-opencode",
     "./mods/pr-flow-opencode",
-    "./mods/jira-guard-opencode"
+    "./mods/jira-guard-opencode",
+    "./mods/flow-guard-opencode"
   ]
 }

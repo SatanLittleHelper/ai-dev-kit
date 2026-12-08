@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
-import { claudeHooks, claudeImport } from '../adapters/claude.mts'
+import { claudeImport } from '../adapters/claude.mts'
 import { KIT_PATH, MARKETPLACE, sessionHooks } from '../adapters/shared.mts'
 import { overrideOf } from '../project.mts'
 import { isObject, type Agent } from '../types.mts'
@@ -101,7 +101,7 @@ function collectHooks(agent: 'claude' | 'codex', root: string, written: WrittenS
   const from = agent === 'claude' ? '.claude/settings.json' : '.codex/hooks.json'
   const doc = written.files.get(from)?.doc
   if (!doc) return
-  const hooks = agent === 'claude' ? claudeHooks() : sessionHooks('codex')
+  const hooks = sessionHooks(agent)
   for (const { event, marker } of hooks) {
     let unresolved = false
     for (const command of hookCommands(doc, event).filter(value => value.includes(marker))) {

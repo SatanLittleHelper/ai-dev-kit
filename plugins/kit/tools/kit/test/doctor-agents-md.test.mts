@@ -17,10 +17,10 @@ const SKILLS = `./${KIT}/plugins/kit/skills`
 const BUTTONS = `./${KIT}/mods/quick-actions-opencode`
 
 const claudeHooks = [
-  ['PreToolUse', 'enforce-commit-rules.js'], ['SessionStart', 'kit-sync.js'], ['SessionStart', 'flow-guard.js'],
+  ['SessionStart', 'kit-sync.js'], ['SessionStart', 'flow-guard.js'],
   ['Stop', 'flow-guard.js'], ['PreToolUse', 'flow-guard.js'], ['PreToolUse', 'jira-guard.js'],
 ]
-const codexHooks = claudeHooks.slice(1)
+const codexHooks = claudeHooks
 
 const breaks: [string, string, (root: string) => void, string?][] = [
   ['claude:written:import', 'CLAUDE.md', root => editText(root, 'CLAUDE.md', IMPORT)],

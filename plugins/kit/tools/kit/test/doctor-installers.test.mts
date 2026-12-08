@@ -43,8 +43,6 @@ describe('doctor: паритет с установщиками', () => {
 
     for (const [id, breakIt] of [
       ['claude:written:import', (root: string) => editText(root, 'CLAUDE.md', `@${KIT}/rules/RULES.md`)],
-      ['claude:written:hook:PreToolUse:enforce-commit-rules.js',
-        (root: string) => removeHook(root, SETTINGS, 'PreToolUse', 'enforce-commit-rules.js')],
       ['claude:written:hook:SessionStart:kit-sync.js', (root: string) => removeHook(root, SETTINGS, 'SessionStart', 'kit-sync.js')],
       ['codex:written:hook:Stop:flow-guard.js', (root: string) => removeHook(root, '.codex/hooks.json', 'Stop', 'flow-guard.js')],
       ['claude:written:marketplace', (root: string) => editJson(root, SETTINGS, d => delete d.extraKnownMarketplaces['ai-dev-kit'])],
