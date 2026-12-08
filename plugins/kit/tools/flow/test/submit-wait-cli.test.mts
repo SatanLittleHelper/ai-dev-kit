@@ -4,10 +4,12 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { run } from '../cli/run.mts'
 import { initTestRepository, tempRoot } from './support.mts'
+import { seedRules } from './rules-support.mts'
 import { stubRunners } from './runners-support.mts'
 import type { Runners } from '../src/runners.mts'
 
 const SPEC = '# Спека\n\nОписание поведения сквозного сценария на русском языке.'
+const CONVERGED = { iter: 1, max: 3, verdict: 'NO_MAJOR_ISSUES', converged: true, blocking: 0, reportPath: 'review.md', atCap: false }
 
 function flow(root: string, runners: Runners, ...args: string[]): { code: number; json: { result: string; current?: string; feedback?: string } } {
   let out = ''
@@ -18,8 +20,9 @@ function flow(root: string, runners: Runners, ...args: string[]): { code: number
 test('E1: полный цикл стадии через CLI', () => {
   const root = tempRoot()
   initTestRepository(root)
-  const { runners } = stubRunners({ result: { decision: 'annotated', feedback: 'Уточните.', annotationCount: 1 } })
-  const approving = stubRunners({ result: { decision: 'approved' } }).runners
+  seedRules(root)
+  const { runners } = stubRunners({ result: { decision: 'annotated', feedback: 'Уточните.', annotationCount: 1 }, review: [CONVERGED] })
+  const approving = stubRunners({ result: { decision: 'approved' }, review: [CONVERGED] }).runners
   const draft = join(root, 'tmp', 'drafts', 'a2-design.md')
   mkdirSync(dirname(draft), { recursive: true })
 

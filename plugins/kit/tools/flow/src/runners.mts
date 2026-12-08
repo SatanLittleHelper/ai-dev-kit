@@ -11,7 +11,7 @@ export interface StartOptions {
 
 export interface ReviewOptions {
   draft: string
-  type: 'test-plan' | 'plan'
+  type: 'design' | 'test-plan' | 'plan'
   max: number
   focus: string
   cwd: string

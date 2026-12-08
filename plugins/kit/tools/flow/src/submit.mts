@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileHash, pathsAlias, repoRelative } from './evidence.mts'
 import { syncBlock } from './drift.mts'
+import { documentPolicy, isReviewedStage } from './document-policy.mts'
+import { finalizeDocument } from './document-finalization.mts'
 import { draftPath, targetPath } from './paths.mts'
-import { IMPLEMENTATION_LABEL, planReviewPath, releasePlanReview, writePlanReview } from './plan-review.mts'
+import { IMPLEMENTATION_LABEL, planReviewPath, releasePlanReview, selectPlanBlocks, writePlanReview } from './plan-review.mts'
 import { reviewDraft } from './review.mts'
 import { blocked, currentStage } from './responses.mts'
 import type { Runners } from './runners.mts'
@@ -70,18 +72,68 @@ function submit({ root, cwd, id, draft, runners, now, agent, reviewJobId }: Subm
   }
   if (repoRelative(root, root, target) === null) return blocked(`Целевой путь вне репозитория: ${target}.`)
 
-  const reviewedHash = stage === 'plan' || stage === 'test-plan' ? fileHash(root, draftFile) : null
+  const sameManualStage = session?.stage === stage
+  let skipPlannotator = false
+  let skipDocReview = false
+  if (isReviewedStage(stage)) {
+    let policy
+    try {
+      policy = documentPolicy(root, stage)
+    } catch (error) {
+      return blocked(`Не удалось прочитать настройки документов: ${(error as Error).message}`)
+    }
+    // Открытая или отклонённая ручная сессия продолжает ручной маршрут; незавершённое фоновое ревью не отменяется настройкой.
+    skipPlannotator = policy.skipPlannotator && !sameManualStage
+    skipDocReview = policy.skipDocReview && !reviewJobId && state.reviews?.[stage]?.status !== 'waiting'
+  }
+
+  return submitDocument({ root, state, stage, draftFile, targetFile, target, runners, now, session, skipPlannotator, skipDocReview })
+}
+
+interface DocumentFlow {
+  root: string
+  state: TaskState
+  stage: 'spec' | 'test-plan' | 'plan' | 'diagnosis'
+  draftFile: string
+  target: string
+  targetFile: string
+  runners: Runners
+  now: Date
+  session?: Session
+  skipPlannotator: boolean
+  skipDocReview: boolean
+}
+
+function submitDocument({ root, state, stage, draftFile, target, targetFile, runners, now, session, skipPlannotator, skipDocReview }: DocumentFlow): FlowResponse {
+  const reviewedHash = isReviewedStage(stage) && !skipDocReview ? fileHash(root, draftFile) : null
   let review: ReviewSummary | undefined
-  if (stage === 'test-plan' || stage === 'plan') {
-    const reviewed = reviewDraft(root, state, stage, draftFile, runners.review)
+  if (isReviewedStage(stage) && !skipDocReview) {
+    const reviewed = reviewDraft(root, state, stage, draftFile, runners.review, skipPlannotator)
     if ('response' in reviewed) return reviewed.response
     review = reviewed.summary
+    // Хеш сверяется сразу после ревью: за время ревью проверенная версия не должна измениться.
+    if (fileHash(root, draftFile) !== reviewedHash) {
+      delete state.reviews?.[stage]
+      writeState(root, state)
+      return blocked('Черновик изменён во время автоматического ревью. Повторите flow submit.')
+    }
   }
-  // План сверяется ниже по копии для согласования.
-  if (review && stage === 'test-plan' && fileHash(root, draftFile) !== reviewedHash) {
-    delete state.reviews?.[stage]
-    writeState(root, state)
-    return blocked('Черновик изменён во время автоматического ревью. Повторите flow submit.')
+
+  // Автоматическая ветка: сохранение полных байтов проверенного черновика, сессия не создаётся.
+  if (skipPlannotator) {
+    if (stage === 'plan') {
+      try {
+        selectPlanBlocks(readFileSync(draftFile, 'utf8'), [IMPLEMENTATION_LABEL])
+      } catch (error) {
+        return blocked(`План не прошёл проверку разметки: ${(error as Error).message}`)
+      }
+    }
+    const draftHash = reviewedHash ?? fileHash(root, draftFile)
+    if (draftHash === null) return blocked(`Черновик не найден: ${draftFile}.`)
+    return finalizeDocument(root, state, {
+      stage, draft: draftFile, draftHash, target,
+      ...(skipDocReview ? { docReviewSkipped: true as const } : {}),
+    })
   }
 
   const resultFile = join(root, 'tmp', 'flow-results', `${state.id}.${stage}.${randomUUID()}.json`)
@@ -90,11 +142,11 @@ function submit({ root, cwd, id, draft, runners, now, agent, reviewJobId }: Subm
   try {
     if (stage === 'plan') {
       const path = planReviewPath(draftFile)
-      if (repoRelative(root, root, path) === null || pathsAlias(targetFile, path)) {
+      if (repoRelative(root, root, path) === null || pathsAlias(resolve(root, target), path)) {
         return blocked(`Недопустимый путь копии для согласования: ${path}.`)
       }
       view = writePlanReview(draftFile, [IMPLEMENTATION_LABEL])
-      if (view.draftHash !== reviewedHash) {
+      if (reviewedHash !== null && view.draftHash !== reviewedHash) {
         releasePlanReview(view.path, view.reviewHash)
         return blocked('План изменён во время автоматического ревью. Повторите flow submit.')
       }
@@ -105,7 +157,7 @@ function submit({ root, cwd, id, draft, runners, now, agent, reviewJobId }: Subm
 
     mkdirSync(dirname(resultFile), { recursive: true })
     const reviewView = view ? { path: view.path, hash: view.reviewHash } : undefined
-    state.session = { stage, draft: draftFile, ...(reviewView ? { reviewView } : {}), target, resultFile, draftHash, status: 'open', startedAt: now.toISOString() }
+    state.session = { stage, draft: draftFile, ...(reviewView ? { reviewView } : {}), target, resultFile, draftHash, status: 'open', startedAt: now.toISOString(), ...(skipDocReview ? { docReviewSkipped: true as const } : {}) }
     writeState(root, state)
     try {
       runners.plannotator.start({ draft: view?.path ?? draftFile, resultFile, cwd: root })

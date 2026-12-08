@@ -9,6 +9,7 @@ import { restartStage } from '../src/restart.mts'
 import { submitDraft } from '../src/submit.mts'
 import { waitForDecision } from '../src/wait.mts'
 import { stubRunners } from './runners-support.mts'
+import { seedRules } from './rules-support.mts'
 import { begin, closeThrough, docPath, expectOk, readStateFile, seed, stageOf, tempRoot, writeDoc } from './support.mts'
 
 const at = (hm: string): void => setClock(() => new Date(`2026-12-01T${hm}:00Z`))
@@ -52,10 +53,11 @@ test('U2: закрытие, пропуск и перезапуск пишут м
 test('U3: метка закрытия документа ставится в момент решения, а не отправки и не входа в wait', () => {
   const root = tempRoot()
   at('10:00'); begin(root, 'A2')
+  seedRules(root)
   const draft = join(root, 'tmp', 'drafts', 'a2-design.md')
   mkdirSync(dirname(draft), { recursive: true })
   writeFileSync(draft, '# Спека\n\nОписание поведения команды wait на русском языке.')
-  const { runners, calls } = stubRunners() // решение ещё не записано
+  const { runners, calls } = stubRunners({ review: [{ iter: 1, max: 3, verdict: 'NO_MAJOR_ISSUES', converged: true, blocking: 0, reportPath: 'review.md', atCap: false }] }) // решение ещё не записано
   const submitted = submitDraft({ root, cwd: root, id: 'A2', runners, now: new Date('2026-12-01T10:00:00Z') })
   assert.equal(submitted.result, 'pending', JSON.stringify(submitted))
 
