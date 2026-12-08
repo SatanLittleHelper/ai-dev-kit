@@ -5,7 +5,7 @@ import { changed } from './shared.mts'
 
 const PATH = 'AGENTS.md'
 export const START = '<!-- ai-dev-kit:rules:start (auto-generated, do not edit — regenerate via .claude/ai-dev-kit/rules/build-agents-md.sh) -->'
-const END = '<!-- ai-dev-kit:rules:end -->'
+export const END = '<!-- ai-dev-kit:rules:end -->'
 
 function block(entries: readonly Readonly<RegistryEntry>[], existing: Readonly<Record<string, string>>, kitPath: string): string {
   const parts = [...ruleImports(entries), 'codex.md'].map(rel => {

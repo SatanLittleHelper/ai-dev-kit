@@ -11,6 +11,12 @@ description: Use when the user wants to bring this project's ai-dev-kit up to da
 
 ## Порядок
 
+0. Если нужно сначала показать, что изменится, без применения (версии, изменения компонентов и workflow, `nextCommand`):
+   ```
+   node <base>/../../tools/kit/cli/main.mts update --preview [--text]
+   ```
+   Отчёт `--preview` ничего не применяет; применение — пункт 1 ниже.
+   Вернуть версию до последнего обновления — `update --rollback`; сначала покажите план: `update --rollback --preview`. Откат запускайте только по просьбе пользователя.
 1. Запустите из проекта, где `<base>` — «Base directory for this skill». Обновление идёт долго и печатает отчёт только в конце: дайте команде не меньше 10 минут.
    ```
    node <base>/../../tools/kit/cli/main.mts update

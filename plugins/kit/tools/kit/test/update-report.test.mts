@@ -96,3 +96,50 @@ describe('kit update: найденное ревью', () => {
     assert.equal(r.report().restartRequired, false)
   })
 })
+
+describe('kit update: результат по компонентам', () => {
+  const row = (r: ReturnType<typeof update>, id: string, channel = 'claude') =>
+    r.report().components.find((c: { id: string; channel: string }) => c.id === id && c.channel === channel)
+
+  test('обновлённые плагины названы, перезапуск нужен их агенту', () => {
+    const r = update(project(chosen('claude')))
+    assert.equal(row(r, 'kit').status, 'updated')
+    assert.deepEqual(r.report().restartAgents, ['claude'])
+    assert.deepEqual(r.report().remaining, [])
+  })
+
+  test('без CLI плагин не «обновлён», а пропущен', () => {
+    const r = update(project(chosen('claude')), [], { missing: ['claude'] })
+    assert.equal(row(r, 'kit').status, 'skipped')
+    assert.match(row(r, 'kit').reason, /claude не найден/)
+    assert.deepEqual(r.report().restartAgents, [])
+    assert.equal(r.report().restartRequired, false)
+    assert.ok(r.report().remaining.some((line: string) => line.includes('claude')))
+  })
+
+  test('сбой одного плагина не помечает остальные, повтор назван', () => {
+    const r = update(project(chosen('claude')), [], {
+      on: line => line === 'claude plugin update pr-flow@ai-dev-kit' ? { code: 1, stderr: 'boom' } : undefined,
+    })
+    assert.equal(row(r, 'pr-flow').status, 'failed')
+    assert.equal(row(r, 'kit').status, 'updated')
+    assert.ok(r.report().remaining.some((line: string) => line.endsWith('main.mts update --agents claude')))
+  })
+
+  test('упавший шаг вне плагинов тоже попадает в оставшиеся действия', () => {
+    const r = update(project(chosen('claude')), [], { on: fail('rules/hooks/install-pre-push.sh') })
+    assert.ok(r.report().remaining.some((line: string) => line.startsWith('hooks:')))
+  })
+
+  test('отключённый плагин помечен пропущенным', () => {
+    const settings = JSON.stringify({ enabledPlugins: { 'pr-flow@ai-dev-kit': false } })
+    const r = update(project({ ...chosen('claude'), '.claude/settings.json': settings }))
+    assert.equal(row(r, 'pr-flow').reason, 'отключён в проекте')
+  })
+
+  test('--text перечисляет обновлённое и пропущенное', () => {
+    const r = update(project(chosen('claude', 'codex')), ['--text'], { missing: ['codex'] })
+    assert.match(r.stdout, /обновлено: kit \(claude\), pr-flow \(claude\)/)
+    assert.match(r.stdout, /пропущено: kit \(codex\)/)
+  })
+})
