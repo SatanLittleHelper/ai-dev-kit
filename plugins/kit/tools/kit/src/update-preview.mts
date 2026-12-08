@@ -129,6 +129,15 @@ export function previewUpdate(root: string, runner: Runner): PreviewReport {
     components, workflow: workflowOf(current, target, G), nextCommand }
 }
 
+// Между маркерами пишется блок из before-образа; текст вне блока сохраняется, правки внутри отбрасываются.
+export function sliceBlock(start: string, end: string, current: string, beforeImage: string): string | undefined {
+  const cs = current.indexOf(start); const ce = current.indexOf(end, cs)
+  if (cs < 0 || ce < cs) return undefined
+  const bs = beforeImage.indexOf(start); const be = beforeImage.indexOf(end, bs)
+  if (bs < 0 || be < bs) return undefined
+  return current.slice(0, cs) + beforeImage.slice(bs, be + end.length) + current.slice(ce + end.length)
+}
+
 export function renderPreviewText(r: PreviewReport, cap = 5): string {
   if (r.result === 'blocked') return `результат: blocked\n${r.reason}\n`
   const lines = [
