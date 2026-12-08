@@ -79,7 +79,7 @@ function parseNameOnlyLog(stdout: string): { subject: string; paths: string[] }[
   }).filter(b => b.subject)
 }
 
-function workflowOf(current: string, target: string, G: (...a: string[]) => RunResult): NonNullable<PreviewReport['workflow']> {
+export function workflowOf(current: string, target: string, G: (...a: string[]) => RunResult): NonNullable<PreviewReport['workflow']> {
   const mb = G('merge-base', current, target)
   const base = mb.code === 0 && mb.stdout.trim() ? mb.stdout.trim() : current
   const rewritten = base !== current
