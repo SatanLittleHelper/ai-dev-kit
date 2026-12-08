@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { syncRoadmapState } from './roadmap-sync.mts'
-import { IMPLEMENT_METHODS, STAGE_NAMES } from './stages.mts'
+import { DECISIONS } from './decision.mts'
+import { IMPLEMENT_METHODS, stageNamesFor } from './stages.mts'
+import type { StageName } from './stages.mts'
 import type { TaskState } from './types.mts'
 
 export class CorruptedState extends Error {
@@ -17,10 +19,10 @@ export class CorruptedState extends Error {
 
 const STATUSES = ['pending', 'done', 'skipped']
 
-function stagesProblem(stages: unknown[]): string | null {
-  if (stages.length !== STAGE_NAMES.length) return `ожидалось ${STAGE_NAMES.length} стадий, найдено ${stages.length}`
+function stagesProblem(stages: unknown[], names: readonly StageName[]): string | null {
+  if (stages.length !== names.length) return `ожидалось ${names.length} стадий, найдено ${stages.length}`
 
-  for (const [index, name] of STAGE_NAMES.entries()) {
+  for (const [index, name] of names.entries()) {
     const stage = stages[index] as { name?: unknown; status?: unknown } | null
     if (!stage || stage.name !== name) return `на позиции ${index + 1} ожидалась стадия ${name}`
     if (typeof stage.status !== 'string' || !STATUSES.includes(stage.status)) return `недопустимый статус стадии ${name}`
@@ -54,7 +56,10 @@ function parse(path: string): TaskState {
 
   if (candidate.method !== undefined && !(IMPLEMENT_METHODS as readonly unknown[]).includes(candidate.method)) throw new CorruptedState(path, 'недопустимый метод реализации')
 
-  const problem = stagesProblem(candidate.stages)
+  if (candidate.type !== undefined && candidate.type !== 'bug' && candidate.type !== 'task') throw new CorruptedState(path, 'недопустимый тип задачи')
+  if (candidate.decision !== undefined && !(DECISIONS as readonly unknown[]).includes(candidate.decision)) throw new CorruptedState(path, 'недопустимое решение диагноза')
+
+  const problem = stagesProblem(candidate.stages, stageNamesFor(candidate.type))
   if (problem) throw new CorruptedState(path, problem)
 
   return candidate as TaskState

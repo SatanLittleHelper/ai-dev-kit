@@ -3,24 +3,32 @@ import { fileURLToPath } from 'node:url'
 import { blocked, currentStage, ok } from './responses.mts'
 import { mark } from './history.mts'
 import { writeState } from './store.mts'
+import { BUG_STAGE_NAMES } from './stages.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
 import { checkJiraInstance, isIssueKey } from './ticket.mts'
 import type { BlockedResponse, FlowResponse, ResetNotice, TaskState } from './types.mts'
 
-interface JiraOutput {
+export type Target = 'review' | 'testing'
+
+export interface JiraOutput {
   code: number | null
   stdout: string
   stderr: string
 }
 
-export type JiraTransition = (root: string, key: string, noDryRun: boolean, instance?: string, target?: 'review') => JiraOutput
+export type JiraTransition = (root: string, key: string, noDryRun: boolean, instance?: string, target?: Target) => JiraOutput
 
-const CLI = fileURLToPath(new URL('../../jira/cli/main.mts', import.meta.url))
+export const JIRA_CLI = fileURLToPath(new URL('../../jira/cli/main.mts', import.meta.url))
 
 export const runJiraTransition: JiraTransition = (root, key, noDryRun, instance, target) => {
-  const args = [CLI, 'transition', key]
-  if (target === 'review') args.push('--to', 'review')
+  const args = [JIRA_CLI, 'transition', key]
+  if (target) args.push('--to', target)
+  if (target === 'testing') args.push('--assignee-reporter')
   if (noDryRun) args.push('--no-dry-run')
+  return runJira(root, args, instance)
+}
+
+export function runJira(root: string, args: string[], instance?: string): JiraOutput {
   const run = spawnSync(process.execPath, args, {
     cwd: root,
     encoding: 'utf8',
@@ -38,7 +46,7 @@ export const runJiraTransition: JiraTransition = (root, key, noDryRun, instance,
   }
 }
 
-export function verifiedIssueUrl(reply: JiraOutput, key: string, instance?: string, target?: 'review'): string | BlockedResponse {
+export function verifiedIssueUrl(reply: JiraOutput, key: string, instance?: string, target?: Target): string | BlockedResponse {
   if (reply.code !== 0) return blocked(reply.stderr.trim() || `Не удалось выполнить переход в Jira для ${key}.`)
 
   let value: unknown
@@ -53,7 +61,7 @@ export function verifiedIssueUrl(reply: JiraOutput, key: string, instance?: stri
 const again = target === 'review' ? `flow done pr --task ${key} --evidence <URL PR> --no-dry-run` : `flow next --task ${key} --no-dry-run`
     return blocked(`Переход ${key} проверен в пробном режиме. Для фактического перехода выполните ${again}.`)
   }
-  const done = target === 'review' ? 'already-in-review' : 'already-in-progress'
+  const done = target ? `already-in-${target}` : 'already-in-progress'
   if ((result.status !== 'transitioned' && result.status !== done) ||
       typeof result.issueStatus !== 'string' || !result.issueStatus.trim()) {
     return blocked(`Ответ Jira CLI не подтверждает статус задачи ${key}.`)
@@ -75,6 +83,12 @@ function save(root: string, state: TaskState): BlockedResponse | undefined {
   } catch (error) {
     return blocked(`Не удалось сохранить состояние задачи ${state.id}: ${error instanceof Error ? error.message : String(error)}`)
   }
+}
+
+// Тип становится известен на первом переходе: пройденные стадии сохраняются, остальные берутся из пути бага.
+function becomeBug(state: TaskState): void {
+  state.type = 'bug'
+  state.stages = BUG_STAGE_NAMES.map(name => state.stages.find(stage => stage.name === name && stage.status !== 'pending') ?? { name, status: 'pending' })
 }
 
 export function advanceJiraStage({
@@ -104,9 +118,12 @@ export function advanceJiraStage({
       const problem = checkJiraInstance(root, state.jiraInstance)
       if (problem) return problem
     }
-    const url = verifiedIssueUrl(run(root, key, noDryRun, state.jiraInstance), key, state.jiraInstance)
+    const reply = run(root, key, noDryRun, state.jiraInstance)
+    const url = verifiedIssueUrl(reply, key, state.jiraInstance)
     if (typeof url !== 'string') return url
+    if (state.detectType && (JSON.parse(reply.stdout) as { isBug?: unknown }).isBug === true) becomeBug(state)
 
+    delete state.detectType
     const stage = state.stages.find(stage => stage.name === 'in-progress')!
     stage.status = 'done'
     mark(state, 'done', 'in-progress')

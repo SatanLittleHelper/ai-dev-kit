@@ -1,11 +1,18 @@
 export const STAGE_NAMES = ['ticket', 'in-progress', 'spec', 'test-plan', 'plan', 'implement', 'simplify', 'check', 'local-test', 'review', 'pr'] as const
 
-export type StageName = (typeof STAGE_NAMES)[number]
+// У бага разбор причины вместо спеки и передача без кода в конце.
+export const BUG_STAGE_NAMES = ['ticket', 'in-progress', 'diagnosis', 'plan', 'implement', 'simplify', 'check', 'local-test', 'review', 'pr', 'handoff'] as const
+
+export type StageName = (typeof STAGE_NAMES)[number] | (typeof BUG_STAGE_NAMES)[number]
+
+export type TaskType = 'bug' | 'task'
+
+export const stageNamesFor = (type?: TaskType): readonly StageName[] => (type === 'bug' ? BUG_STAGE_NAMES : STAGE_NAMES)
 
 // Стадии, закрываемые согласованным документом: для них запоминается хеш файла.
-export const DOCUMENT_STAGES: ReadonlySet<StageName> = new Set<StageName>(['spec', 'test-plan', 'plan'])
+export const DOCUMENT_STAGES: ReadonlySet<StageName> = new Set<StageName>(['spec', 'test-plan', 'plan', 'diagnosis'])
 
-export type DocumentStageName = 'spec' | 'test-plan' | 'plan'
+export type DocumentStageName = 'spec' | 'test-plan' | 'plan' | 'diagnosis'
 
 export const isDocumentStage = (name: StageName): name is DocumentStageName => DOCUMENT_STAGES.has(name)
 

@@ -88,13 +88,17 @@ async function create(rest: string[], io: Io): Promise<number> {
   })
 }
 
+function assertExpectedInstance(config: JiraConfig, io: Io): void {
+  const expected = io.env.JIRA_EXPECTED_INSTANCE
+  if (expected && config.baseUrl !== expected) {
+    throw new CliError(`Настройка jira.baseUrl не указывает на ожидаемый экземпляр Jira: ${expected}.`, EXIT.FAILURE)
+  }
+}
+
 async function transition(rest: string[], io: Io): Promise<number> {
   const args = parseTransitionArgs(rest)
   const config = loadConfig(io.cwd, io.readFile)
-  const expectedInstance = io.env.JIRA_EXPECTED_INSTANCE
-  if (expectedInstance && config.baseUrl !== expectedInstance) {
-    throw new CliError(`Настройка jira.baseUrl не указывает на ожидаемый экземпляр Jira: ${expectedInstance}.`, EXIT.FAILURE)
-  }
+  assertExpectedInstance(config, io)
   const dryRun = resolveDryRun(args.dryRun, config)
   const headed = io.env.JIRA_HEADLESS === '0' || (dryRun && io.env.JIRA_HEADLESS !== '1')
   if (dryRun && args.dryRun === undefined) {
@@ -107,6 +111,7 @@ async function transition(rest: string[], io: Io): Promise<number> {
       target: args.target,
       statusName: args.statusName,
       assignee: args.assignee,
+      assignReporter: args.assignReporter,
       config,
       dryRun,
       timeoutMs: timeoutMs(io),
@@ -117,17 +122,31 @@ async function transition(rest: string[], io: Io): Promise<number> {
   }))
 }
 
+async function isBugCard(key: string, io: Io): Promise<boolean> {
+  const config = loadConfig(io.cwd, io.readFile)
+  return withProfile(io, config, (pw, home) => withSession(pw, profilePath(home, config.host), true, async page => {
+    const card = await getIssue(page, { key, config, timeoutMs: timeoutMs(io) })
+    return card.isBug === true
+  }))
+}
+
 async function afterMerge(rest: string[], io: Io): Promise<number> {
   const args = parseAfterMergeArgs(rest)
   const path = join(io.cwd, '.claude', 'dev-conventions.json')
   // Значения для плана читаются из смерженных dev-conventions (local побеждает), как у всех потребителей конфига.
   const json = (loadMergedConfig(io.cwd, io.readFile) ?? {}) as Parameters<typeof planAfterMerge>[0]
   const plan = planAfterMerge(json, args)
-  if (plan.result !== 'ready') {
+  if (plan.result === 'skipped') {
     io.out(JSON.stringify(plan))
     return 0
   }
-  if (args.testerEmail) {
+  // Баг проверяет тот, кто его завёл: тип берётся с карточки, потому что мердж идёт и без состояния flow.
+  const bug = !args.noAssignee && await isBugCard(plan.key, io)
+  if (plan.result === 'needs-tester-email' && !bug) {
+    io.out(JSON.stringify(plan))
+    return 0
+  }
+  if (args.testerEmail && !bug) {
     // Адрес сохраняется в проектный файл (не в local). Сырое текстовое чтение — чтобы withTesterEmail сохранил остальное как есть.
     let raw = '{}'
     try { raw = io.readFile(path) } catch { /* нет проектного файла — write-back создаст его */ }
@@ -136,13 +155,15 @@ async function afterMerge(rest: string[], io: Io): Promise<number> {
   }
 
   const argv = [plan.key, '--to', 'testing']
-  if (plan.assignee) argv.push('--assignee', plan.assignee)
+  const assignee = bug ? args.testerEmail : plan.result === 'ready' ? plan.assignee : undefined
+  if (assignee) argv.push('--assignee', assignee)
+  else if (bug) argv.push('--assignee-reporter')
   if (args.dryRun !== undefined) argv.push(args.dryRun ? '--dry-run' : '--no-dry-run')
   let reply = ''
   let code: number
   try { code = await transition(argv, { ...io, out: text => { reply = text } }) }
   catch (error) {
-    if (error instanceof CliError) throw new CliError(`${error.message}${args.testerEmail ? ' Адрес тестировщика уже сохранён в настройках.' : ''}`, error.code, `transition.${error.stage ?? 'operation'}`)
+    if (error instanceof CliError) throw new CliError(`${error.message}${args.testerEmail && !bug ? ' Адрес тестировщика уже сохранён в настройках.' : ''}`, error.code, `transition.${error.stage ?? 'operation'}`)
     throw error
   }
   if (code === 0) io.out(JSON.stringify({ result: 'done', ...JSON.parse(reply) }))
@@ -211,6 +232,7 @@ async function comment(rest: string[], io: Io): Promise<number> {
   const args = parseCommentArgs(rest, io.readFile)
   assertNoLintErrors(lintMarkup(args.body), 'Комментарий')
   const config = loadConfig(io.cwd, io.readFile)
+  assertExpectedInstance(config, io)
   const dryRun = resolveDryRun(args.dryRun, config)
   if (dryRun && args.dryRun === undefined) io.err('Пробный запуск включён настройкой jira.dryRun; для настоящей записи добавьте --no-dry-run.')
   const result = await writeToIssue(io, config, dryRun, (page, pause) => commentIssue(page, {

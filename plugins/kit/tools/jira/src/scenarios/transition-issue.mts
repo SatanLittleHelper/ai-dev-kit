@@ -6,6 +6,8 @@ import { CliError, EXIT, firstLine, step } from '../errors.mts'
 import { transitionSel as sel } from '../selectors.mts'
 import { JIRA_STATUS } from '../statuses.mts'
 import { assignIssue } from './assign-issue.mts'
+import { readDetails } from '../issue-details.mts'
+import type { IssueDetails } from '../issue-details.mts'
 
 type Target = 'in-progress' | 'review' | 'testing'
 type AlreadyThere = 'already-in-progress' | 'already-in-review' | 'already-in-testing' | 'already-in-status'
@@ -22,6 +24,7 @@ interface Request {
   target?: Target
   statusName?: string
   assignee?: string
+  assignReporter?: boolean
   key: string
   config: JiraConfig
   dryRun: boolean
@@ -29,7 +32,7 @@ interface Request {
   pause?(): Promise<void>
 }
 
-interface TransitionResult {
+interface TransitionResult extends IssueDetails {
   key: string
   url: string
   status: 'transitioned' | AlreadyThere | 'dry-run'
@@ -113,29 +116,35 @@ async function chooseAction(page: Page, request: Request, statusNames: readonly 
 }
 
 // Статус к этому моменту уже в целевом: при сбое назначения повторная команда сделает только его.
-async function assignAfterTransition(page: Page, request: Request, issueStatus: string): Promise<void> {
-  if (!request.assignee) return
+async function assignAfterTransition(page: Page, request: Request, assignee: string | undefined, issueStatus: string): Promise<void> {
+  const { key } = request
+  if (request.assignReporter && !assignee) {
+    throw new CliError(`Переход ${key} в «${issueStatus}» подтверждён. Исполнитель не назначен: автор задачи на карточке не найден.`, EXIT.NOT_FOUND, 'assign.read')
+  }
+  if (!assignee) return
   try {
-    await assignIssue(page, request.assignee)
+    await assignIssue(page, assignee)
   } catch (error) {
     const classified = error instanceof CliError ? error : new CliError(`Ошибка назначения: ${firstLine(error)}.`, EXIT.UNKNOWN, 'confirmation')
     const outcome = classified.code === EXIT.UNKNOWN ? 'Назначение не подтверждено; проверьте исполнителя в Jira.' : 'повторная команда только назначит исполнителя.'
-    throw new CliError(`Переход ${request.key} в «${issueStatus}» подтверждён. ${classified.message} ${outcome}`, classified.code, `assign.${classified.stage ?? 'selection'}`)
+    throw new CliError(`Переход ${key} в «${issueStatus}» подтверждён. ${classified.message} ${outcome}`, classified.code, `assign.${classified.stage ?? 'selection'}`)
   }
 }
 
 export async function transitionIssue(page: Page, request: Request): Promise<TransitionResult> {
-  const { key, config, dryRun, pause, timeoutMs, assignee } = request
+  const { key, config, dryRun, pause, timeoutMs } = request
   const target = request.target ?? 'in-progress'
   const url = issueUrl(config.baseUrl, key)
   const names = request.statusName ? [request.statusName]
     : target === 'in-progress' && config.inProgressStatus ? [config.inProgressStatus] : TARGETS[target].names
   const already: AlreadyThere = request.statusName ? 'already-in-status' : TARGETS[target].already
-  const extra = assignee ? { assignee } : {}
   page.setDefaultTimeout(timeoutMs)
   page.setDefaultNavigationTimeout(timeoutMs)
 
   const initial = await readIssue(page, url, key)
+  const details = await readDetails(page, config.bugTypes)
+  const assignee = request.assignReporter ? details.reporter?.login : request.assignee
+  const extra = { ...details, ...(assignee ? { assignee } : {}) }
   const alreadyThere = matches(initial.status, names)
   const selected = alreadyThere ? null : await step('selection', 'Выбор', `перехода задачи ${key}`, () => chooseAction(page, request, names, initial.status))
   if (dryRun) {
@@ -143,7 +152,7 @@ export async function transitionIssue(page: Page, request: Request): Promise<Tra
     return { key, url, status: 'dry-run', issueStatus: initial.status, ...extra }
   }
   if (!selected) {
-    await assignAfterTransition(page, request, initial.status)
+    await assignAfterTransition(page, request, assignee, initial.status)
     return { key, url, status: already, issueStatus: initial.status, ...extra }
   }
 
@@ -179,6 +188,6 @@ export async function transitionIssue(page: Page, request: Request): Promise<Tra
     const verification = verificationError ? ` Проверка карточки: ${verificationError}` : ''
     throw new CliError(`Не удалось подтвердить переход задачи ${key} в «${names.join(' / ')}». Последний наблюдаемый статус «${observed}». ${reason}${verification}`, EXIT.UNKNOWN, clickError ? 'submit' : 'confirmation')
   }
-  await assignAfterTransition(page, request, confirmedStatus)
+  await assignAfterTransition(page, request, assignee, confirmedStatus)
   return { key, url, status: 'transitioned', issueStatus: confirmedStatus, ...extra }
 }

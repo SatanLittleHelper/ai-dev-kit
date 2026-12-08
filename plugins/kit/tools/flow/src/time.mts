@@ -16,7 +16,7 @@ function closeReadiness(root: string, state: TaskState): TimeTask {
   let reason: string | undefined
   if (state.stages.find(stage => stage.name === 'review')?.status !== 'done') reason = 'стадия review не закрыта (пропуск не считается)'
   if (state.drift?.length) reason ??= 'документы изменены после согласования'
-  const spec = state.stages.find(stage => stage.name === 'spec')
+  const spec = state.stages.find(stage => stage.name === (state.type === 'bug' ? 'diagnosis' : 'spec'))
   if (spec?.evidence === undefined || spec.hash === undefined || spec.status === 'pending') reason ??= 'спека не зарегистрирована как согласованный документ'
   for (const stage of state.stages) {
     if (stage.evidence === undefined || stage.hash === undefined) continue

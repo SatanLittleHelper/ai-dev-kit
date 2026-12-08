@@ -9,6 +9,7 @@ export interface JiraConfig {
   dryRun?: boolean
   inProgressTransition?: string
   inProgressStatus?: string
+  bugTypes?: string[]
 }
 
 const CONFIG_FILE = join('.claude', 'dev-conventions.json')
@@ -61,6 +62,7 @@ export function loadConfig(cwd: string, readFile: (path: string) => string): Jir
     dryRun?: unknown
     inProgressTransition?: unknown
     inProgressStatus?: unknown
+    bugTypes?: unknown
   } } | null
   if (json === null) {
     throw new CliError(`Не найден ${join(cwd, CONFIG_FILE)}: запустите команду из корня проекта.`, EXIT.FAILURE, 'config')
@@ -75,6 +77,7 @@ export function loadConfig(cwd: string, readFile: (path: string) => string): Jir
   }
   const inProgressTransition = text(json.jira?.inProgressTransition)
   const inProgressStatus = text(json.jira?.inProgressStatus)
+  const bugTypes = Array.isArray(json.jira?.bugTypes) ? json.jira.bugTypes.flatMap(value => text(value) ?? []) : []
   return {
     baseUrl: url.origin + url.pathname.replace(/\/+$/, ''),
     host: url.host,
@@ -83,6 +86,7 @@ export function loadConfig(cwd: string, readFile: (path: string) => string): Jir
     dryRun: flag(json.jira?.dryRun),
     ...(inProgressTransition ? { inProgressTransition } : {}),
     ...(inProgressStatus ? { inProgressStatus } : {}),
+    ...(bugTypes.length ? { bugTypes } : {}),
   }
 }
 

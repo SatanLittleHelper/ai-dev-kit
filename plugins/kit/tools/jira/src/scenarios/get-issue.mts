@@ -3,6 +3,8 @@ import { issueUrl } from '../config.mts'
 import type { JiraConfig } from '../config.mts'
 import { transitionSel as sel } from '../selectors.mts'
 import { editSel } from '../selectors.mts'
+import { readDetails } from '../issue-details.mts'
+import type { IssueDetails } from '../issue-details.mts'
 import { closeEditDialog, openEditDialog } from './issue-fields.mts'
 import { readIssue } from './transition-issue.mts'
 
@@ -15,7 +17,7 @@ interface GetRequest {
   withDescription?: boolean
 }
 
-interface GetResult {
+interface GetResult extends IssueDetails {
   key: string
   url: string
   title: string
@@ -35,7 +37,7 @@ export async function getIssue(page: Page, request: GetRequest): Promise<GetResu
   const raw = (await sel.assigneeValue(page).first().innerText().catch(() => '')).trim().replace(/\s+/g, ' ')
   const assignee = raw && !UNASSIGNED.includes(raw.toLowerCase()) ? raw : null
   const title = (await editSel.title(page).innerText().catch(() => '')).trim()
-  const result: GetResult = { key, url, title, issueStatus: status, assignee }
+  const result: GetResult = { key, url, title, issueStatus: status, assignee, ...await readDetails(page, config.bugTypes) }
   if (request.withDescription) {
     await openEditDialog(page)
     result.description = await editSel.descriptionField(page).inputValue()

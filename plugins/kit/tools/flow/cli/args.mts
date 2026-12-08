@@ -6,6 +6,8 @@ export interface ParsedArgs {
   branch?: string
   confirmJira?: boolean
   noDryRun?: boolean
+  commentState?: 'posted' | 'missing'
+  type?: string
   command?: string
   task?: string
   reason?: string
@@ -23,7 +25,7 @@ export interface ParsedArgs {
   error?: string
 }
 
-const VALUE_FLAGS = { '--branch': 'branch', '--method': 'method', '--agent': 'agent', '--evidence': 'evidence', '--task': 'task', '--reason': 'reason', '--step-dir': 'stepDir', '--draft': 'draft', '--timeout': 'timeout', '--gap': 'gap', '--session-log': 'sessionLog', '--since': 'since', '--until': 'until' } as const
+const VALUE_FLAGS = { '--type': 'type', '--branch': 'branch', '--method': 'method', '--agent': 'agent', '--evidence': 'evidence', '--task': 'task', '--reason': 'reason', '--step-dir': 'stepDir', '--draft': 'draft', '--timeout': 'timeout', '--gap': 'gap', '--session-log': 'sessionLog', '--since': 'since', '--until': 'until' } as const
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const parsed: ParsedArgs = { positional: [], noTracker: false, text: false }
@@ -35,6 +37,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (arg === '--stop-active') parsed.stopActive = true
     else if (arg === '--confirm-jira') parsed.confirmJira = true
     else if (arg === '--check') parsed.check = true
+    else if (arg === '--comment-posted') parsed.commentState = 'posted'
+    else if (arg === '--comment-missing') parsed.commentState = 'missing'
     else if (arg === '--no-dry-run') parsed.noDryRun = true
     else if (Object.hasOwn(VALUE_FLAGS, arg)) {
       const value = argv[index + 1]

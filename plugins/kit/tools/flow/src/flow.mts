@@ -1,11 +1,13 @@
-import { isAbsolute } from 'node:path'
+import { isAbsolute, join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { applyDecision, decisionOf } from './decision.mts'
 import { syncBlock } from './drift.mts'
 import { fileHash, repoRelative } from './evidence.mts'
 import { mark } from './history.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { blocked, currentStage, ok } from './responses.mts'
-import { DOCUMENT_STAGES, STAGE_NAMES } from './stages.mts'
-import type { StageName } from './stages.mts'
+import { DOCUMENT_STAGES, stageNamesFor } from './stages.mts'
+import type { StageName, TaskType } from './stages.mts'
 import { CorruptedState, isValidId, readState, writeState } from './store.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
 import { resolveTrackedTicket } from './ticket.mts'
@@ -13,10 +15,11 @@ import type { BlockedResponse, FlowResponse, ResetNotice, Stage, TaskState } fro
 
 const isValidStepDir = (dir: string): boolean => dir !== '' && !isAbsolute(dir) && !dir.split(/[\\/]/).includes('..')
 
-export function startTask({ root, id, noTracker = false, stepDir }: { root: string; id?: string; noTracker?: boolean; stepDir?: string }): FlowResponse {
+export function startTask({ root, id, noTracker = false, stepDir, type }: { root: string; id?: string; noTracker?: boolean; stepDir?: string; type?: string }): FlowResponse {
   const selected = noTracker ? { key: id?.trim(), jiraInstance: undefined } : resolveTrackedTicket(root, id)
   if ('result' in selected) return selected
   const { key: taskId, jiraInstance } = selected
+  if (type !== undefined && type !== 'bug' && type !== 'task') return blocked('--type принимает: bug, task.')
   if (!taskId) return blocked('id не указан. Использование: flow start <id>.')
   if (!isValidId(taskId)) return blocked(`Недопустимый id «${taskId}»: допустимы латинские буквы, цифры, точка, дефис и подчёркивание.`)
 
@@ -39,10 +42,11 @@ export function startTask({ root, id, noTracker = false, stepDir }: { root: stri
 
   const state: TaskState = {
     id: taskId,
+    ...(type ? { type: type as TaskType } : noTracker ? {} : { detectType: true as const }),
     ...(!noTracker ? { tracker: 'jira' as const } : {}),
     ...(jiraInstance ? { jiraInstance } : {}),
     ...(dir ? { stepDir: dir } : {}),
-    stages: STAGE_NAMES.map(initial),
+    stages: stageNamesFor(type as TaskType | undefined).map(initial),
   }
   mark(state, 'start')
   writeState(root, state)
@@ -60,7 +64,7 @@ export function getStatus({ root, id }: { root: string; id?: string }): FlowResp
 // Общая проверка для закрытия и пропуска: стадия существует, ожидает и является текущей.
 export function selectStage(state: TaskState, stage: string): Stage | BlockedResponse {
   const target = state.stages.find(candidate => candidate.name === stage)
-  if (!target) return blocked(`Неизвестная стадия «${stage}». Допустимые: ${STAGE_NAMES.join(', ')}.`)
+  if (!target) return blocked(`Неизвестная стадия «${stage}». Допустимые: ${state.stages.map(candidate => candidate.name).join(', ')}.`)
 
   if (target.status !== 'pending') return blocked(`Стадия ${target.name} уже ${target.status === 'done' ? 'закрыта' : 'пропущена'}.`)
 
@@ -134,6 +138,11 @@ function skip(root: string, id: string, stage: string, reason?: string, priorRes
   target.status = 'skipped'
   mark(state, 'skip', target.name)
   target.reason = why
+  if (target.name === 'diagnosis') {
+    // Без согласованного решения баг считается исправляемым кодом.
+    state.decision = (target.evidence ? decisionOf(readFileSync(join(root, target.evidence), 'utf8')) : undefined) ?? 'fix'
+    applyDecision(state)
+  }
   if (target.name === state.session?.stage) {
     releaseSessionView(root, state.session)
     delete state.session

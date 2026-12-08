@@ -15,6 +15,9 @@ interface FakeIssue {
   sprint?: string
   status?: string
   comments?: string[]
+  reporter?: string
+  created?: string
+  keepDetails?: boolean
 }
 export interface FakeState {
   homeStatus: number
@@ -152,6 +155,7 @@ export async function startFakeJira(): Promise<FakeJira> {
           options: state.transitionOptions,
           layout: state.transitionLayout,
           users: state.users,
+          details: issue.reporter || issue.keepDetails ? { type: issue.type, created: issue.created, login: issue.reporter, name: state.users.find(user => user.login === issue.reporter)?.name ?? issue.reporter } : null,
           assignee: issue.assignee && state.assignmentDisplayName ? state.assignmentDisplayName : issue.assignee ?? '',
         }).replace(/</g, '\\u003c')
         send(res, 200, 'text/html', ISSUE_HTML.replace('__DATA__', () => data))

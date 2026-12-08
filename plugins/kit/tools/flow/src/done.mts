@@ -10,7 +10,7 @@ import { closeStage, selectStage } from './flow.mts'
 import { syncBlock } from './drift.mts'
 import { blocked, ok } from './responses.mts'
 import { closeCommand, roadmapStep } from './roadmap-sync.mts'
-import { STAGE_NAMES, isAgentStage } from './stages.mts'
+import { isAgentStage } from './stages.mts'
 import { writeState } from './store.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
 
@@ -40,7 +40,7 @@ function done({ root, cwd, id, stage, evidence, prLookup, jiraTransition, noDryR
   const { state } = loaded
   const unsynced = syncBlock(state)
   if (unsynced) return unsynced
-  if (!(STAGE_NAMES as readonly string[]).includes(stage)) return blocked(`Неизвестная стадия «${stage}». Допустимые: ${STAGE_NAMES.join(', ')}.`)
+  if (!state.stages.some(candidate => candidate.name === stage)) return blocked(`Неизвестная стадия «${stage}». Допустимые: ${state.stages.map(candidate => candidate.name).join(', ')}.`)
   if (stage === 'pr') return donePr({ root, id, state, evidence, prLookup: prLookup ?? lookupPr, jiraTransition: jiraTransition ?? runJiraTransition, noDryRun: noDryRun ?? false })
   if (!isAgentStage(stage as never)) return blocked(`Стадия ${stage} закрывается не командой done: документы и ревью кода — через flow submit и flow wait, остальное — через flow next.`)
   if (stage === 'implement' && !state.method) return blocked('Сначала выберите метод реализации: flow next --method <метод>.')

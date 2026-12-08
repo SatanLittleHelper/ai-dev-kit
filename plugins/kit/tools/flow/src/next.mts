@@ -1,4 +1,6 @@
 import { syncBlock } from './drift.mts'
+import { advanceHandoff, runJiraComment } from './handoff.mts'
+import type { JiraComment } from './handoff.mts'
 import { instructionsFor } from './instructions.mts'
 import { advanceJiraStage, runJiraTransition } from './jira-transition.mts'
 import type { JiraTransition } from './jira-transition.mts'
@@ -25,8 +27,10 @@ export function testPlanMode(state: TaskState): TestPlanMode {
 }
 
 export function nextPackage({
-  root, id, now, jiraTransition = runJiraTransition, confirmJira = false, noDryRun = false, method, agent,
+  root, id, now, jiraTransition = runJiraTransition, jiraComment = runJiraComment, commentState, confirmJira = false, noDryRun = false, method, agent,
 }: {
+  jiraComment?: JiraComment
+  commentState?: 'posted' | 'missing'
   root: string
   method?: string
   agent?: string
@@ -44,10 +48,14 @@ export function nextPackage({
   if (unsynced) return unsynced
   const stage = currentStage(state)
   if (method !== undefined && stage !== 'implement') return blocked('Флаг --method действует только на стадии implement.')
+  if (commentState && stage !== 'handoff') return blocked('Флаги --comment-posted и --comment-missing действуют только на стадии handoff.')
   if (stage === 'in-progress') {
     return advanceJiraStage({ root, key: state.id, run: jiraTransition, confirm: confirmJira, noDryRun, priorReset: reset })
   }
-  if (confirmJira || noDryRun) return blocked('Флаги --confirm-jira и --no-dry-run действуют только на стадии in-progress.')
+  if (stage === 'handoff') {
+    return advanceHandoff({ root, id: state.id, comment: jiraComment, transition: jiraTransition, noDryRun, commentState })
+  }
+  if (confirmJira || noDryRun) return blocked('Флаги --confirm-jira и --no-dry-run действуют только на стадиях in-progress и handoff.')
   if (stage === null) return blocked(`Задача ${state.id} завершена: рабочих пакетов больше нет.`)
 if (stage === 'implement' && method !== undefined) {
     if (!isImplementMethod(method)) return blocked(`Неизвестный метод «${method}». Допустимые: ${IMPLEMENT_METHODS.join(', ')}.`)
@@ -60,7 +68,18 @@ if (stage === 'implement' && method !== undefined) {
       return agentResponse(root, fresh.state, 'implement', agent, fresh.reset)
     })
   }
-  if (stage === 'implement' && !state.method) return methodQuestion()
+  if (stage === 'implement' && !state.method) {
+    if (planEvidence(root, state) || !diagnosisPath(root, state)) return methodQuestion()
+    // Согласованный диагноз без плана уже даёт согласие на реализацию.
+    return withTaskLock(root, state.id, () => {
+      const fresh = loadTask({ root, id: state.id })
+      if (!('state' in fresh)) return fresh.response
+      if (currentStage(fresh.state) !== 'implement') return blocked('Стадия implement уже не текущая: состояние задачи изменилось. Повторите flow status.')
+      fresh.state.method = 'inline'
+      writeState(root, fresh.state)
+      return agentResponse(root, fresh.state, 'implement', agent, fresh.reset)
+    })
+  }
   if (isAgentStage(stage) || stage === 'review' || stage === 'pr') return agentResponse(root, state, stage, agent, reset)
 
   const stacks = detectStacks(root)
@@ -82,7 +101,7 @@ if (stage === 'implement' && method !== undefined) {
       ...(testPlan ? { testPlan } : {}),
       rulesDir: loadedRules.dir,
       rules: loadedRules.rules,
-      instructions: instructionsFor(stage, stacks, testPlan),
+      instructions: instructionsFor(stage, stacks, testPlan, state.type === 'bug'),
     },
     ...(reset ? { reset } : {}),
   }
@@ -94,7 +113,12 @@ const planEvidence = (root: string, state: TaskState): string | undefined => {
   return plan?.status === 'done' && plan.evidence ? resolve(root, plan.evidence) : undefined
 }
 
+const diagnosisPath = (root: string, state: TaskState): string | undefined => {
+  const diagnosis = state.stages.find(candidate => candidate.name === 'diagnosis')
+  return diagnosis?.evidence ? resolve(root, diagnosis.evidence) : undefined
+}
+
 function agentResponse(root: string, state: TaskState, stage: AgentStageName | 'review' | 'pr', agent: string | undefined, reset: ResetNotice | undefined): FlowResponse {
-  const options = { method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
+  const options = { decision: state.decision, diagnosisPath: diagnosisPath(root, state), method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
   return { result: 'ok', task: state.id, stage, agentPackage: agentPackage(state.id, stage, options), ...(reset ? { reset } : {}) }
 }

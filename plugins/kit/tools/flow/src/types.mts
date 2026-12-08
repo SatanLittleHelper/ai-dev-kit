@@ -1,4 +1,5 @@
-import type { AgentStageName, DocumentStageName, ImplementMethod, StageName } from './stages.mts'
+import type { AgentStageName, DocumentStageName, ImplementMethod, StageName, TaskType } from './stages.mts'
+import type { BugDecision } from './decision.mts'
 import type { HistoryEntry } from './history.mts'
 import type { RuleText } from './rules.mts'
 import type { Stack } from './stack.mts'
@@ -15,6 +16,12 @@ export interface Stage {
 
 export interface TaskState {
   id: string
+  type?: TaskType
+  // Тип ещё предстоит узнать из тикета; у задач, начатых раньше, поля нет и маршрут не меняется.
+  detectType?: true
+  decision?: BugDecision
+  // Комментарий передачи: sending — исход публикации неизвестен, posted — опубликован.
+  handoff?: { comment: 'sending' | 'posted' }
   method?: ImplementMethod
   tracker?: 'jira'
   jiraInstance?: string
@@ -50,6 +57,8 @@ export interface OkResponse {
   stages: Stage[]
   current: StageName | null
   completed: boolean
+  type?: 'bug'
+  instruction?: string
   reset?: ResetNotice
   drift?: { stage: DocumentStageName; file: string }[]
 }
