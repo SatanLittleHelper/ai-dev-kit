@@ -1,3 +1,4 @@
+import type { BugDecision } from './decision.mts'
 import { IMPLEMENT_METHODS } from './stages.mts'
 import type { AgentStageName, ImplementMethod } from './stages.mts'
 import type { AgentPackage, NeedsInputResponse } from './types.mts'
@@ -14,16 +15,25 @@ export function methodQuestion(): NeedsInputResponse {
   }
 }
 
-function methodHint(method: ImplementMethod, planPath?: string): string {
-  const plan = planPath ? `план: ${planPath}` : 'путь плана неизвестен (стадия plan пропущена): уточните его у пользователя'
+function methodHint(method: ImplementMethod, planPath?: string, diagnosisPath?: string): string {
+  const missing = diagnosisPath ? `плана нет, работайте по диагнозу: ${diagnosisPath}` : 'путь плана неизвестен (стадия plan пропущена): уточните его у пользователя'
+  const plan = planPath ? `план: ${planPath}` : missing
   if (method === 'inline') return `выполняйте задачи плана сами, по порядку, по TDD (${plan})`
   if (method === 'subagent-driven-development') return `вызовите skill superpowers:subagent-driven-development и следуйте rules/skills/subagent-driven-development.md (${plan})`
   return `вызовите skill kit:sidecar-implement (${plan})`
 }
 
+function bugLines(decision: BugDecision | undefined, diagnosisPath: string | undefined): string[] {
+  if (!diagnosisPath) return []
+  const test = decision === 'test-only'
+    ? 'Баг уже исправлен: напишите регрессионный тест, временно сломайте код и убедитесь, что тест падает с тем же симптомом, затем верните код.'
+    : 'Сначала напишите падающий регрессионный тест с симптомом из тикета, затем исправление, после него тест должен пройти.'
+  return [test, `Диагноз: ${diagnosisPath}. Если сценарий уже покрыт тестом, новый не пишите, сошлитесь на существующий.`]
+}
+
 const NATIVE_SIMPLIFY_AGENTS = ['claude']
 
-export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string; closeCommand?: string } = {}): AgentPackage {
+export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string; closeCommand?: string; decision?: BugDecision; diagnosisPath?: string } = {}): AgentPackage {
   if (stage === 'review') {
     return { stage, instructions: [
       'Ревью кода запускает код: выполните flow submit, затем flow wait.',
@@ -49,7 +59,8 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
   if (stage === 'implement') {
     const method = options.method!
     return { stage, evidencePath: path, method, instructions: [
-      `Реализуйте согласованный план методом «${method}»: ${methodHint(method, options.planPath)}.`,
+      `${options.diagnosisPath && !options.planPath ? 'Реализуйте исправление' : 'Реализуйте согласованный план'} методом «${method}»: ${methodHint(method, options.planPath, options.diagnosisPath)}.`,
+      ...bugLines(options.decision, options.diagnosisPath),
       'Ревью кода на этой стадии не делается: только финальный verification pass из плана (сборка, типы, линт, тесты).',
       `Запишите в файл ${path} выполненные команды и их итог, затем: flow done implement --evidence ${path}.`,
     ] }

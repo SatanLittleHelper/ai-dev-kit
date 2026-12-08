@@ -16,6 +16,7 @@ const STAGE_RULES: Record<DocumentStageName, string[]> = {
   spec: ['skills/brainstorming.md'],
   'test-plan': ['skills/writing-test-plans.md', 'base/testing.md', 'base/test-execution-policy.md'],
   plan: ['skills/writing-plans.md', 'base/minimal-change.md'],
+  diagnosis: ['base/testing.md', 'base/test-execution-policy.md'],
 }
 
 const STACK_RULES: Record<Stack, string> = { nestjs: 'nestjs/index.md', angular: 'angular/index.md' }

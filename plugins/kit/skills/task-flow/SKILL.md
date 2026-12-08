@@ -1,6 +1,6 @@
 ---
 name: task-flow
-description: Use when the user asks to work on a task end to end — "возьми задачу", "работа над задачей", "доведи задачу до PR", "start the task", "continue the task" — or when `flow status` shows an open task. One entry point for any agent: the `flow` CLI keeps the stages in order (ticket, in-progress, spec, test-plan, plan, implement, simplify, check, local-test, review, pr) and refuses to close a stage without evidence.
+description: Use when the user asks to work on a task end to end — "возьми задачу", "работа над задачей", "доведи задачу до PR", "start the task", "continue the task" — or when `flow status` shows an open task. One entry point for any agent: the `flow` CLI keeps the stages in order (ticket, in-progress, spec, test-plan, plan, implement, simplify, check, local-test, review, pr; a bug gets diagnosis instead of spec and a handoff stage) and refuses to close a stage without evidence.
 ---
 
 # Task-flow
@@ -13,15 +13,32 @@ CLI: `node <base>/../../tools/flow/cli/main.mts <команда>`, где `<base
 
 ## Цикл
 
-1. `flow status` — где задача и какая стадия текущая. Задачи нет — `flow start <ключ или ссылка Jira>` (`--no-tracker` для задачи без Jira, `--step-dir <папка шага>` для шага роадмапа).
+1. `flow status` — где задача и какая стадия текущая. Задачи нет — `flow start <ключ или ссылка Jira>` (`--no-tracker` для задачи без Jira, `--step-dir <папка шага>` для шага роадмапа, `--type bug|task`, если тип нельзя взять из Jira).
 2. `flow next --agent <ваше имя: claude, codex, opencode…>` — рабочий пакет текущей стадии (имя агента нужно, чтобы стадия `simplify` выдала доступный вам вариант): куда писать, какие правила прочитать, каким должен быть результат. Правила кита лежат в пакете текстом.
 3. Выполните работу стадии по пакету.
 4. Закройте стадию:
    - документы (`spec`, `test-plan`, `plan`): `flow validate`, затем `flow submit`; при `pending` — `flow wait`, при `review-handoff` — задание субагенту;
    - `implement`, `simplify`, `check`, `local-test`: запишите итог в файл из пакета и выполните `flow done <стадия> --evidence <файл>`;
    - `review`: `flow submit`, затем `flow wait`;
-   - `pr`: `flow done pr --evidence <URL PR>`.
+   - `pr`: `flow done pr --evidence <URL PR>`;
+   - `diagnosis` (баг): документ, `flow validate`, `flow submit`, `flow wait`;
+   - `handoff` (баг без кода): `flow next`.
 5. Повторяйте с шага 1, пока `status` не покажет, что задача завершена.
+
+## Баги
+
+Тип берётся из тикета на стадии `in-progress`: если Jira говорит, что это баг, задача переходит на путь `diagnosis → plan → implement → … → pr → handoff`. Какие типы считать багом, задаёт `jira.bugTypes`. Для задачи без Jira или с пропущенной `in-progress` тип задаётся при старте: `flow start <ключ> --type bug`.
+
+`diagnosis` согласуется в Plannotator и содержит решение:
+
+| Решение | Что дальше |
+|---|---|
+| `fix` | падающий тест, исправление, обычный путь до PR; `plan` пишется только для большой правки, иначе `flow skip plan --reason "…"` |
+| `test-only` | регрессионный тест, проверенный на сломанном коде, и PR |
+| `no-code` | стадии до `pr` пропускаются сами; `flow next` на `handoff` публикует комментарий из диагноза, переводит тикет в «Тестирование» и назначает автора |
+| `need-info` | `flow next` на `handoff` публикует вопрос автору, статус не меняется; после ответа `flow restart diagnosis --reason "…"` |
+
+Тикет с кодом `flow done pr` переводит в «Ревью». В «Тестирование» с исполнителем-автором его переводит мердж (skill `forgejo-pr-feedback`, `jira after-merge`). Если `handoff` сообщает, что исход публикации комментария неизвестен, проверьте карточку и выполните `flow next --comment-posted` или `--comment-missing`; не повторяйте наугад.
 
 ## Как действовать по ответу
 
@@ -43,7 +60,7 @@ CLI: `node <base>/../../tools/flow/cli/main.mts <команда>`, где `<base
 - Переход от плана к реализации требует согласия пользователя: его оформляет `flow next` как `needs-input` с выбором метода. Переходы между документами идут без вопросов.
 - Изменили согласованный документ — его стадия и все следующие вернутся в ожидание; это ожидаемо.
 - Правки, найденные при работе над документом, вносятся только в него. Согласованные ранее документы (спека, тест-план) не переписывайте и не отправляйте на повторное ревью, пока текущий документ не получил `approved`. Если такой документ всё же изменён, `flow` не сбрасывает стадии, а запоминает расхождение (поле `drift` в `status`). После `approved` текущего документа `flow next`, `submit`, `done` и `skip` отказывают, пока вы не приведёте документы к согласованному (правьте только то, что ему противоречит) и не выполните `flow sync`: он молча принимает новые хеши, ничего не сбрасывает и не вызывает ревью. До `approved` текущего документа `flow sync` отказывает.
-- Если при работе над документом стало ясно, что он не про ту задачу, не латайте его: остановитесь, сообщите пользователю и по его решению выполните `flow restart <spec|test-plan|plan> --reason "<причина>"`: стадия и все следующие вернутся в ожидание, черновики и ревью очищены, причина записана.
+- Если при работе над документом стало ясно, что он не про ту задачу, не латайте его: остановитесь, сообщите пользователю и по его решению выполните `flow restart <spec|test-plan|plan|diagnosis> --reason "<причина>"`: стадия и все следующие вернутся в ожидание, черновики и ревью очищены, причина записана.
 - Ревью кода делает только стадия `check`; методы реализации ревью не проводят.
 - На стадии `simplify` в Claude Code используйте нативный `/simplify`, в других агентах — `flow next --agent <имя>` подставит skill `kit:simplify`.
 - Не коммитьте и не пушьте без явной просьбы пользователя.

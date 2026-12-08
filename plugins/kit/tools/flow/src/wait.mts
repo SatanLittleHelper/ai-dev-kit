@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { applyDecision, decisionOf } from './decision.mts'
 import { dueDrift } from './drift.mts'
 import { fileHash, pathsAlias, repoRelative } from './evidence.mts'
 import { mark } from './history.mts'
@@ -213,6 +214,10 @@ function finalize(root: string, state: TaskState, session: Session, feedback?: s
     if (feedback) session.feedback = feedback
     if (state.superseded) state.superseded = state.superseded.filter(entry => entry.path !== session.target)
     requireActualization(state, stage.name as DocumentStageName)
+    if (stage.name === 'diagnosis') {
+      state.decision = decisionOf(bytes.toString('utf8'))
+      applyDecision(state)
+    }
     mark(state, 'done', stage.name)
     writeState(root, state)
     releaseSessionView(root, session)

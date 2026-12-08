@@ -1,9 +1,11 @@
 import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterReset } from './decision.mts'
 import { mark } from './history.mts'
-import { draftPath } from './paths.mts'
+import { draftPath, targetPath } from './paths.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { blocked, ok } from './responses.mts'
-import { isDocumentStage, STAGE_NAMES } from './stages.mts'
+import { isDocumentStage } from './stages.mts'
 import type { StageName } from './stages.mts'
 import { writeState } from './store.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
@@ -23,8 +25,8 @@ function restart(root: string, id: string, stage: string, reason: string | undef
   if (!('state' in loaded)) return loaded.response
 
   const { state, reset } = loaded
-  if (!(STAGE_NAMES as readonly string[]).includes(stage)) return blocked(`Неизвестная стадия «${stage}». Допустимые: ${STAGE_NAMES.join(', ')}.`)
-  if (!isDocumentStage(stage as StageName)) return blocked('Перезапуск возможен с документной стадии: spec, test-plan или plan.')
+  if (!state.stages.some(candidate => candidate.name === stage)) return blocked(`Неизвестная стадия «${stage}». Допустимые: ${state.stages.map(candidate => candidate.name).join(', ')}.`)
+  if (!isDocumentStage(stage as StageName)) return blocked('Перезапуск возможен с документной стадии: spec, test-plan, plan или diagnosis.')
 
   const why = reason?.trim()
   if (!why) return blocked(`Для перезапуска стадии ${stage} нужна причина.`)
@@ -35,6 +37,8 @@ function restart(root: string, id: string, stage: string, reason: string | undef
     if (isDocumentStage(target.name)) {
       if (state.reviews) delete state.reviews[target.name]
       rmSync(draftPath(root, state, target.name), { force: true })
+      // Прежний диагноз мешал бы сохранить новый по тому же пути.
+      if (target.name === 'diagnosis') rmSync(join(root, targetPath(state, 'diagnosis', now)), { force: true })
     }
     target.status = 'pending'
     delete target.reason
@@ -49,6 +53,7 @@ function restart(root: string, id: string, stage: string, reason: string | undef
     if (state.drift.length === 0) delete state.drift
   }
   delete state.annotated
+  afterReset(state)
   state.restarts = [...(state.restarts ?? []), { from: stage as StageName, reason: why, at: now.toISOString() }]
   mark(state, 'restart', stage as StageName, now)
   writeState(root, state)

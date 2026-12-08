@@ -11,6 +11,7 @@ import { syncDrift } from '../src/drift.mts'
 import { restartStage } from '../src/restart.mts'
 import { nextPackage } from '../src/next.mts'
 import type { JiraTransition } from '../src/jira-transition.mts'
+import type { JiraComment } from '../src/handoff.mts'
 import { validateDraft } from '../src/validate.mts'
 import { defaultRunners } from '../src/runners.mts'
 import type { Runners } from '../src/runners.mts'
@@ -30,6 +31,7 @@ export interface Io {
   out(text: string): void
   runners?: Runners
   jiraTransition?: JiraTransition
+  jiraComment?: JiraComment
   sleep?(ms: number): void
 }
 
@@ -45,6 +47,8 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
   if (args.gap !== undefined && args.command !== 'time') return blocked('Флаг --gap поддерживается только командой time.')
   if (args.confirmJira && args.command !== 'next') return blocked('Флаг --confirm-jira поддерживается только командой next.')
   if (args.noDryRun && args.command !== 'next' && args.command !== 'done') return blocked('Флаг --no-dry-run поддерживается только командами next и done.')
+  if (args.type !== undefined && args.command !== 'start') return blocked('Флаг --type поддерживается только командой start.')
+  if (args.commentState && args.command !== 'next') return blocked('Флаги --comment-posted и --comment-missing поддерживаются только командой next.')
   if (args.confirmJira && !args.task) return blocked('Для --confirm-jira укажите явный ключ через --task.')
 
   const maxPositional = POSITIONAL_COMMANDS.includes(args.command ?? '') ? 1 : 0
@@ -78,14 +82,14 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
         return blocked((error as Error).message)
       }
     }
-    case 'start': return startTask({ root, id: first, noTracker: args.noTracker, stepDir: args.stepDir })
+    case 'start': return startTask({ root, id: first, noTracker: args.noTracker, stepDir: args.stepDir, type: args.type })
     case 'time': return timeOf({ root, id: args.task, stepDir: args.stepDir, gapHours: args.gap === undefined ? undefined : Number(args.gap) })
     case 'forget': return args.stepDir?.trim() ? forgetTasks({ root, stepDir: args.stepDir, check: args.check }) : blocked('Укажите --step-dir.')
     case 'skip': return skipStage({ root, id: args.task, stage: first ?? '', reason: args.reason })
     case 'sync': return syncDrift({ root, id: args.task })
     case 'restart': return restartStage({ root, id: args.task, stage: first ?? '', reason: args.reason, now })
     case 'next': return nextPackage({
-      root, id: args.task, now, jiraTransition: io.jiraTransition, confirmJira: args.confirmJira, noDryRun: args.noDryRun, method: args.method, agent: args.agent,
+      root, id: args.task, now, jiraTransition: io.jiraTransition, jiraComment: io.jiraComment, commentState: args.commentState, confirmJira: args.confirmJira, noDryRun: args.noDryRun, method: args.method, agent: args.agent,
     })
     case 'validate': return validateDraft({ root, id: args.task, draft: args.draft, cwd })
     case 'done': return doneStage({ root, cwd, id: args.task, stage: first ?? '', evidence: args.evidence, prLookup: io.prLookup, jiraTransition: io.jiraTransition, noDryRun: args.noDryRun })

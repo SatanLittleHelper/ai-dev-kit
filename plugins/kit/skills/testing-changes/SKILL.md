@@ -33,6 +33,7 @@ Read each reference when you reach its phase, not upfront.
 - On report approval only: delete the test plan file and the run's temp files (app logs), and the report with its evidence in `tmp/reports/<run>/`, without asking. Dismissed review or abort: delete nothing.
 - Never fix code, commit, or push during a test run. Report failures; fix only on request.
 - Playwright runs headless; open a visible window only for the Max login (`references/environment.md`). Logging in is the user's job: never type a phone number or a code.
+- When a script fails in a visible browser window where the user has logged in, do not close the window: fix the script and continue in the same window.
 - Bash: no `cd`, no `sleep` chains (use Monitor), one check per call.
 
 ## Project config

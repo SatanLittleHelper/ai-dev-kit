@@ -12,6 +12,16 @@ const COMMON = [
 ]
 
 const BY_STAGE: Record<DocumentStageName, string[]> = {
+  diagnosis: [
+    'Это баг. Вызовите skill superpowers:systematic-debugging и разберите причину по порядку, код продукта на этой стадии не меняйте.',
+    '1. Прочитайте тикет: jira get <ключ> --with-description. Выпишите шаги, ожидаемый и фактический результат, дату создания.',
+    '2. Пройдите путь данных от интерфейса до хранилища.',
+    '3. Посмотрите историю участка (git log) и сравните дату тикета с временем мерджей.',
+    '4. Воспроизведите баг временным тестом на текущем main. Если симптома нет, проверьте, что старый код давал именно его. Временный тест удалите.',
+    'Разделы документа: «## Симптом», «## Причина» (если не найдена — что проверено), «## Воспроизведение», «## Не проверено», «## Регрессионный тест» (что он должен ловить, или ссылка на существующий), «## Решение», «## Комментарий в Jira».',
+    'В «## Решение» только одно значение: fix (баг есть), test-only (уже исправлен, нужен тест), no-code (чинить нечего, тест есть или не нужен), need-info (причина не найдена).',
+    '«## Комментарий в Jira» обязателен для no-code и need-info: он публикуется дословно. Для need-info это вопрос автору; для no-code укажите, с какой сборки перепроверять.',
+  ],
   spec: ['Вызовите skill superpowers:brainstorming и напишите спеку по его процессу и правилам из пакета: цель, требования с критериями успеха, подход, ограничения. Вопросы пользователю задавайте по одному.'],
   'test-plan': [
     'Если спека даёт ровно один пункт плана реализации, тест-план не пишется: выполните flow skip test-plan --reason "combined: <причина>", тест-кейсы пойдут первой частью плана (секция «## Тест-кейсы»).',
@@ -31,6 +41,11 @@ function stackLines(stacks: Stack[]): string[] {
   return stacks.map(stack => `В репозитории есть стек ${stack}. Если план его затрагивает, вызовите skill ${STACK_SKILLS[stack]} и прочитайте нужные темы стека из папки правил: <rulesDir>/${stack}/<тема>.md (список тем в индексе ${stack}/index.md, приложенном к пакету; пути «rules/…» в индексе читайте относительно rulesDir).`)
 }
 
+const BUG_PLAN = [
+  'Это баг: основа плана — согласованный диагноз. Если правка небольшая, план не пишите: flow skip plan --reason "<причина>".',
+  'Добавьте в план строку «План тестов не требуется: регрессионный тест описан в диагнозе» и первой задачей напишите этот тест.',
+]
+
 function testPlanLine(testPlan: TestPlanMode): string {
   if (testPlan.mode === 'separate') return `Тест-план согласован: ${testPlan.path}. Каждый его ID должен встретиться ровно в одной задаче плана.`
   if (testPlan.mode === 'combined') return 'Тест-кейсы идут первой частью плана в секции «## Тест-кейсы»; план состоит ровно из одной задачи (### Task 1), которая ссылается на ID кейсов.'
@@ -38,6 +53,7 @@ function testPlanLine(testPlan: TestPlanMode): string {
   return 'Тест-плана нет: добавьте в план строку «План тестов не требуется: <причина>».'
 }
 
-export function instructionsFor(stage: DocumentStageName, stacks: Stack[], testPlan?: TestPlanMode): string[] {
-  return [...BY_STAGE[stage], ...(stage === 'plan' ? stackLines(stacks) : []), ...(stage === 'plan' && testPlan ? [testPlanLine(testPlan)] : []), ...COMMON]
+export function instructionsFor(stage: DocumentStageName, stacks: Stack[], testPlan?: TestPlanMode, bug = false): string[] {
+  const forPlan = stage !== 'plan' ? [] : [...stackLines(stacks), ...(bug ? BUG_PLAN : testPlan ? [testPlanLine(testPlan)] : [])]
+  return [...BY_STAGE[stage], ...forPlan, ...COMMON]
 }

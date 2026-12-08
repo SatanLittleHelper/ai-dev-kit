@@ -8,11 +8,14 @@ import { transitionSel as sel } from '../selectors.mts'
 const emailIn = (label: string): string | undefined => label.match(/[^\s()]+@[^\s()]+/)?.[0].toLowerCase()
 
 // Назначает исполнителя через диалог Assign на карточке. Повторное назначение того же пользователя ничего не меняет.
-export async function assignIssue(page: Page, email: string): Promise<void> {
+export async function assignIssue(page: Page, user: string): Promise<void> {
   await step('open', 'Открытие', 'диалога назначения', async () => { await sel.assignLink(page).click(); await sel.assignDialog(page).waitFor() })
   // Jira ищет по логину (часть email до «@»), а в строке подсказки показывает полный email — по нему и сверяем точно.
-  const login = email.split('@')[0]
-  await step('selection', 'Выбор', 'исполнителя', () => choose(page, sel.assignField(page), login, label => emailIn(label) === email.toLowerCase(), 'Исполнитель'))
+  // Автора тикета задают логином: он стоит в подсказке в скобках.
+  const byEmail = user.includes('@')
+  const login = user.split('@')[0]
+  const accept = (label: string): boolean => byEmail ? emailIn(label) === user.toLowerCase() : label.toLowerCase().includes(`(${user.toLowerCase()})`)
+  await step('selection', 'Выбор', 'исполнителя', () => choose(page, sel.assignField(page), login, accept, 'Исполнитель'))
   const selected = (await sel.assignField(page).inputValue()).trim()
   let clickError: unknown
   let closed = false
@@ -34,6 +37,6 @@ export async function assignIssue(page: Page, email: string): Promise<void> {
   if (!confirmed) {
     const detail = observation.text || observation.failure || (clickError ? firstLine(clickError) : 'назначение не подтверждено')
     const verification = verificationError ? ` Проверка карточки: ${verificationError}.` : ''
-    throw new CliError(`Не удалось назначить исполнителя ${email}: ${detail}.${verification}`, EXIT.UNKNOWN, 'confirmation')
+    throw new CliError(`Не удалось назначить исполнителя ${user}: ${detail}.${verification}`, EXIT.UNKNOWN, 'confirmation')
   }
 }

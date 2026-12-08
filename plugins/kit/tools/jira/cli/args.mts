@@ -5,7 +5,7 @@ export const USAGE = `Использование:
   login
   status
   create --title-file <файл> --body-file <файл> [--type <тип>] [--project <код>] [--assignee me|<логин>] [--parent <KEY-N>] [--sprint <имя>] [--dry-run | --no-dry-run]
-  transition <ключ> [--to in-progress|review|testing | --status "<название статуса>"] [--assignee <email>] [--dry-run | --no-dry-run]
+  transition <ключ> [--to in-progress|review|testing | --status "<название статуса>"] [--assignee <email> | --assignee-reporter] [--dry-run | --no-dry-run]
   after-merge --head-ref <ветка> [--title <заголовок PR>] [--stack-open <N,N|"">] [--tester-email <email>] [--no-assignee] [--dry-run | --no-dry-run]
   get <ключ> [--with-description]
   comment <ключ> --body-file <файл> [--dry-run | --no-dry-run]
@@ -54,7 +54,7 @@ function requireEmail(value: string | undefined, flag: string): string {
   return value
 }
 
-export function parseTransitionArgs(argv: string[]): { key: string; dryRun?: boolean; target: TransitionTarget; statusName?: string; assignee?: string } {
+export function parseTransitionArgs(argv: string[]): { key: string; dryRun?: boolean; target: TransitionTarget; statusName?: string; assignee?: string; assignReporter?: true } {
   const [key, ...flags] = argv
   const issueKey = requireIssueKey(key)
   const switches = new Set<string>()
@@ -62,6 +62,7 @@ export function parseTransitionArgs(argv: string[]): { key: string; dryRun?: boo
   let assignee: string | undefined
   let statusName: string | undefined
   let toSeen = false
+  let assignReporter = false
   for (let index = 0; index < flags.length; index++) {
     const flag = flags[index]
     if (!flag.startsWith('--')) throw usageError(`лишний аргумент «${flag}»`)
@@ -79,6 +80,10 @@ export function parseTransitionArgs(argv: string[]): { key: string; dryRun?: boo
       target = value as TransitionTarget
       continue
     }
+    if (name === 'assignee-reporter') {
+      assignReporter = true
+      continue
+    }
     if (name === 'assignee') {
       assignee = requireEmail(flags[++index], '--assignee')
       continue
@@ -87,7 +92,8 @@ export function parseTransitionArgs(argv: string[]): { key: string; dryRun?: boo
     switches.add(name)
   }
   if (statusName && toSeen) throw usageError('--to и --status взаимоисключающие')
-  return { key: issueKey, dryRun: dryRunFlag(switches), target, ...(statusName ? { statusName } : {}), ...(assignee ? { assignee } : {}) }
+  if (assignee && assignReporter) throw usageError('--assignee и --assignee-reporter взаимоисключающие')
+  return { key: issueKey, dryRun: dryRunFlag(switches), target, ...(statusName ? { statusName } : {}), ...(assignee ? { assignee } : {}), ...(assignReporter ? { assignReporter: true as const } : {}) }
 }
 
 export function parseCreateArgs(argv: string[], readFile: (path: string) => string): CreateArgs {

@@ -16,7 +16,7 @@ export function validateDraft({ root, id, draft, cwd }: { root: string; id?: str
   const { state, reset } = loaded
   const stage = currentStage(state)
   if (stage === null) return blocked(`Задача ${state.id} завершена: проверять нечего.`)
-  if (!isDocumentStage(stage)) return blocked(`Стадия ${stage} не имеет проверяемого документа: проверка поддерживается для spec, test-plan и plan.`)
+  if (!isDocumentStage(stage)) return blocked(`Стадия ${stage} не имеет проверяемого документа: проверка поддерживается для spec, test-plan, plan и diagnosis.`)
 
   let path = draftPath(root, state, stage)
   if (draft) {
@@ -27,6 +27,7 @@ export function validateDraft({ root, id, draft, cwd }: { root: string; id?: str
   if (repoRelative(root, root, path) === null) return blocked(`Путь черновика вне репозитория: ${path}.`)
   if (!statSync(path, { throwIfNoEntry: false })?.isFile()) return blocked(`Черновик не найден: ${path}.`)
 
+  // У бага нет стадии test-plan: кейс регрессии описан в диагнозе.
   const testPlan = testPlanMode(state)
   let testPlanText: string | undefined
   if (stage === 'plan' && testPlan.mode === 'separate') {

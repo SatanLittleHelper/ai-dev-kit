@@ -23,3 +23,11 @@
 ## Чтение карточки
 
 Выполните `node <путь-к-jira>/cli/main.mts get <ключ>` на любой задаче. Ожидается одна строка JSON с `issueStatus`, совпадающим со статусом в карточке, и `assignee` — отображаемым именем исполнителя или `null` для неназначенной задачи. Если Jira показывает «Не назначен» иначе, чем перечислено в `UNASSIGNED` из `src/scenarios/get-issue.mts`, добавьте её вариант.
+
+## Тип, автор и назначение автора
+
+Селекторы `#type-val`, `#reporter-val [rel]` и `#created-val time[datetime]` проверены только на тестовой Jira.
+
+1. Выполните `node <путь-к-jira>/cli/main.mts get <ключ бага>`. Ожидаются `issueType`, `isBug: true`, `reporter` с именем и логином и `createdAt`.
+2. Выполните `node <путь-к-jira>/cli/main.mts transition <ключ> --to testing --assignee-reporter --dry-run`. Поле `assignee` — логин автора.
+3. Повторите с `--no-dry-run` на тестовой задаче. Исполнитель в карточке — автор. Если в подсказках назначения логин не указан в скобках, поправьте предикат в `src/scenarios/assign-issue.mts`.

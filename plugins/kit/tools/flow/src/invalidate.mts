@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { afterReset, decisionOf } from './decision.mts'
 import { fileHash } from './evidence.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { isDocumentStage } from './stages.mts'
@@ -24,6 +27,10 @@ function recordDrift(state: TaskState, stage: TaskState['stages'][number], hash:
   return true
 }
 
+function changesDecision(root: string, state: TaskState, stage: TaskState['stages'][number]): boolean {
+  return stage.name === 'diagnosis' && decisionOf(readFileSync(resolve(root, stage.evidence!), 'utf8')) !== state.decision
+}
+
 export function isToleratedMissing(state: TaskState, stageName: string): boolean {
   return (stageName === 'plan' || stageName === 'test-plan')
     && state.stages.some(candidate => candidate.name === 'review' && candidate.status === 'done')
@@ -37,7 +44,7 @@ export function invalidate(root: string, state: TaskState): ResetNotice | undefi
     if (current === stage.hash) continue
     if (current === null && isToleratedMissing(state, stage.name)) continue
 
-    if (current !== null && recordDrift(state, stage, current)) continue
+    if (current !== null && !changesDecision(root, state, stage) && recordDrift(state, stage, current)) continue
 
     const file = stage.evidence
     const reset = state.stages.slice(index)
@@ -66,6 +73,8 @@ export function invalidate(root: string, state: TaskState): ResetNotice | undefi
       delete target.evidence
       delete target.hash
     }
+
+    afterReset(state)
 
     return { file, reason: current === null ? 'deleted' : 'changed', stages: reset.map(target => target.name) }
   }
