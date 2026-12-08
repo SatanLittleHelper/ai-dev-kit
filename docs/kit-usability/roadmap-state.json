@@ -496,7 +496,7 @@
         "actualDays": null
       },
       "stepFolder": "docs/kit-usability/steps/splitting-pr-cli/",
-      "status": "spec-validated",
+      "status": "closed",
       "specPath": "docs/kit-usability/steps/splitting-pr-cli/2026-12-08-splitting-pr-cli-design.md",
       "testPlanPath": "docs/kit-usability/steps/splitting-pr-cli/2026-12-08-D6-splitting-pr-cli-tests.md",
       "planPath": null
