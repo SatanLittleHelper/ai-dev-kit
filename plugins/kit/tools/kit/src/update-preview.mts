@@ -129,6 +129,16 @@ export function previewUpdate(root: string, runner: Runner): PreviewReport {
     components, workflow: workflowOf(current, target, G), nextCommand }
 }
 
+// C6(Task 3): маркерный срез AGENTS.md — между START/END пишутся байты блока из before-образа;
+// внеблоковый текст текущего файла сохраняется; правки ВНУТРИ блока отбрасываются намеренно (контракт маркера).
+export function sliceBlock(start: string, end: string, current: string, beforeImage: string): string | undefined {
+  const cs = current.indexOf(start); const ce = current.indexOf(end, cs)
+  if (cs < 0 || ce < cs) return undefined // нет маркеров в текущем — не режем (skipped)
+  const bs = beforeImage.indexOf(start); const be = beforeImage.indexOf(end, bs)
+  if (bs < 0 || be < bs) return undefined // нет блока в before-образе — тем более нечего вшивать
+  return current.slice(0, cs) + beforeImage.slice(bs, be + end.length) + current.slice(ce + end.length)
+}
+
 export function renderPreviewText(r: PreviewReport, cap = 5): string {
   if (r.result === 'blocked') return `результат: blocked\n${r.reason}\n`
   const lines = [

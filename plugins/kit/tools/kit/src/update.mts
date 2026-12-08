@@ -14,13 +14,14 @@ import { applyArtifacts } from './install/apply.mts'
 import type { Step as CmdStep } from './install/plan.mts'
 import { readExisting } from './install/io.mts'
 import { previewUpdate, renderPreviewText, workflowOf, type PreviewReport } from './update-preview.mts'
+import { appendAfter, rollback, writeBefore, type RollbackReport } from './update-rollback.mts'
 
 export type RunResult = { code: number; stdout: string; stderr: string }
 export type Runner = {
   run(command: string, args: string[], cwd: string, options?: { input?: string; timeout?: number; readOnly?: boolean }): RunResult
   has(command: string): boolean
 }
-export type UpdateOptions = { cwd: string; text: boolean; agents?: string; fromSha?: string; preview?: boolean }
+export type UpdateOptions = { cwd: string; text: boolean; agents?: string; fromSha?: string; preview?: boolean; rollback?: boolean }
 export type Step = {
   id: string
   status: 'ok' | 'skipped' | 'failed'
@@ -103,6 +104,19 @@ export const systemRunner: Runner = {
     return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr }
   },
   has: executable,
+}
+
+const finishRollback = (r: RollbackReport, text: boolean, code: 0 | 1 | 2): { code: 0 | 1 | 2; stdout: string; stderr: string } => ({
+  code, stdout: text ? renderRollbackText(r) : `${JSON.stringify(r, null, 2)}\n`, stderr: '',
+})
+function renderRollbackText(r: RollbackReport): string { // минимальный рендер (полировка — Task 5)
+  const lines = [`результат: ${r.result}${r.preview ? ' (план, без применения)' : ''}`]
+  if (r.reason) lines.push(r.reason)
+  if (r.beforeSha) lines.push(`подоткатно: ${r.beforeSha} (после прогона ${r.afterSha ?? '?'})`)
+  if (r.plan.unsupported.length) lines.push('не поддерживается (до отката):', ...r.plan.unsupported.map(x => `  - ${x}`))
+  for (const b of r.boundaries) lines.push(`  ${b.kind}${b.path ? ' ' + b.path : ''}: ${b.status}${b.reason ? ` (${b.reason})` : ''}`)
+  if (r.remaining.length) lines.push('осталось сделать:', ...r.remaining.map(x => `  - ${x}`))
+  return `${lines.join('\n')}\n`
 }
 
 const finishPreview = (r: PreviewReport, text: boolean): { code: 0 | 1 | 2; stdout: string; stderr: string } => ({
@@ -318,6 +332,7 @@ function apply(root: string, agents: Agent[], before: string, after: string, run
   // RE-apply по ПЕРЕЧИТАННЫМ артефактам: exec (`marketplace add`) мог стереть autoUpdate — идемпотентная
   // повторная запись возвращает его (паттерн install.mts:49 / install-mods.sh:64-66).
   try { for (const p of applyArtifacts(root, buildPlan(entries, agents, readExisting(root)).artifacts).written) written.add(p) } catch { /* re-apply best-effort */ }
+  try { appendAfter(root, before, after) } catch { /* журнал best-effort (C6 R1); финальные байты сняты ПОСЛЕ re-apply */ }
   const components = componentRows(planFile.components, allResults, written, channelFiles)
   // componentsNote — защитное: канал-планы не исполнялись И файловых записей нет → строк физически не из чего.
   const componentsNote = components.length === 0 && allResults.length === 0 && written.size === 0
@@ -392,11 +407,22 @@ export function update(options: UpdateOptions, runner: Runner): { code: 0 | 1 | 
     if (options.preview && options.fromSha !== undefined) {
       return finishPreview({ result: 'blocked', reason: '--preview несовместим с --from-sha (контракт re-exec); применение не начиналось' }, options.text)
     }
+    // C6: combo-reject ДО первого git-вызова (контракт re-exec; U11)
+    if (options.rollback && options.fromSha !== undefined) {
+      return finishRollback({ result: 'blocked', reason: '--rollback несовместим с --from-sha (контракт re-exec); откат не начинался', plan: { unsupported: [], affected: [] }, boundaries: [], remaining: [] }, options.text, 2)
+    }
+    const rollbackBlocked = (reason: string) => finishRollback(
+      { result: 'blocked', reason: `${reason}; откат не начинался; вручную: git -C ${SUBMODULE} checkout <sha> и kit install`, plan: { unsupported: [], affected: [] }, boundaries: [], remaining: [] }, options.text, 2)
     const top = runner.run('git', ['rev-parse', '--show-toplevel'], options.cwd)
-    if (top.code !== 0) throw new UpdateBlocked('это не git-репозиторий')
+    if (top.code !== 0) { if (options.rollback) return rollbackBlocked('это не git-репозиторий'); throw new UpdateBlocked('это не git-репозиторий') }
     const root = top.stdout.trim()
     const kit = join(root, SUBMODULE)
-    if (!existsSync(kit)) throw new UpdateBlocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`)
+    if (!existsSync(kit)) { if (options.rollback) return rollbackBlocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`); throw new UpdateBlocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`) }
+    // C6: rollback-ветка — до сетевого preview (offline-инвариант) и до выборов агентов (агенты из журнала)
+    if (options.rollback) {
+      const { report, code } = rollback(root, runner, { preview: Boolean(options.preview) })
+      return finishRollback(report, options.text, code)
+    }
     if (options.preview) return finishPreview(previewUpdate(root, runner), options.text)
     if (options.agents !== undefined) validateAgentConfig(root)
     const agents = resolveAgents(root, options.agents)
@@ -411,6 +437,7 @@ export function update(options: UpdateOptions, runner: Runner): { code: 0 | 1 | 
 
     if (options.fromSha === undefined) {
       const before = head()
+      try { writeBefore(root, before, agents) } catch { /* журнал best-effort: fs-отказ не роняет update (C6 R1) */ }
       const pull = execute({
         id: 'submodule',
         commands: () => [['git', 'submodule', 'update', '--init', '--remote', SUBMODULE]],
