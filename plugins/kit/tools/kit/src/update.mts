@@ -6,13 +6,14 @@ import {
   marketplaceNames, readText, resolveAgents, saveAgents, selectPlugins, usesPrettier, validateAgentConfig,
 } from './update-config.mts'
 import { AGENTS, type Agent } from './types.mts'
+import { previewUpdate, renderPreviewText, type PreviewReport } from './update-preview.mts'
 
 export type RunResult = { code: number; stdout: string; stderr: string }
 export type Runner = {
   run(command: string, args: string[], cwd: string, options?: { input?: string; timeout?: number; readOnly?: boolean }): RunResult
   has(command: string): boolean
 }
-export type UpdateOptions = { cwd: string; text: boolean; agents?: string; fromSha?: string }
+export type UpdateOptions = { cwd: string; text: boolean; agents?: string; fromSha?: string; preview?: boolean }
 export type Step = {
   id: string
   status: 'ok' | 'skipped' | 'failed'
@@ -86,6 +87,12 @@ export const systemRunner: Runner = {
   },
   has: executable,
 }
+
+const finishPreview = (r: PreviewReport, text: boolean): { code: 0 | 2; stdout: string; stderr: string } => ({
+  code: r.result === 'blocked' ? 2 : 0,
+  stdout: text ? renderPreviewText(r) : `${JSON.stringify(r, null, 2)}\n`,
+  stderr: '',
+})
 
 function report(result: UpdateReport['result'], extra: Partial<UpdateReport> = {}): UpdateReport {
   return { result, steps: [], addedPlugins: [], changedFiles: [], restartRequired: false, ...extra }
@@ -232,11 +239,16 @@ export function update(options: UpdateOptions, runner: Runner): { code: 0 | 1 | 
     stderr: '',
   })
   try {
+    // --preview не входит в контракт re-exec и не доходит до git
+    if (options.preview && options.fromSha !== undefined) {
+      return finishPreview({ result: 'blocked', reason: '--preview несовместим с --from-sha (контракт re-exec); применение не начиналось' }, options.text)
+    }
     const top = runner.run('git', ['rev-parse', '--show-toplevel'], options.cwd)
     if (top.code !== 0) throw new UpdateBlocked('это не git-репозиторий')
     const root = top.stdout.trim()
     const kit = join(root, SUBMODULE)
     if (!existsSync(kit)) throw new UpdateBlocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`)
+    if (options.preview) return finishPreview(previewUpdate(root, runner), options.text)
     if (options.agents !== undefined) validateAgentConfig(root)
     const agents = resolveAgents(root, options.agents)
     claudePlugins(root) // невалидный settings.json останавливает команду до любых изменений

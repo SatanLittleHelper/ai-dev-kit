@@ -58,8 +58,8 @@ export function dispatch(argv: string[], cwd: string, runner: Runner = systemRun
   if (parsed.command === 'setup') return setup({ cwd, text: parsed.text }, runner)
   if (parsed.command === 'status') return status({ cwd, text: parsed.text, agents: parsed.agents }, runner)
   if (parsed.command === 'update') {
-    const { text, agents, fromSha } = parsed
-    return update({ cwd, text, agents, fromSha }, runner)
+    const { text, agents, fromSha, preview } = parsed
+    return update({ cwd, text, agents, fromSha, preview }, runner)
   }
   if (parsed.command === 'doctor') return doctor({ cwd, text: parsed.text, agents: parsed.agents }, runner)
   const root = resolve(cwd, parsed.repoRoot ?? '.')
