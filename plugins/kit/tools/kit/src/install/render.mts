@@ -18,6 +18,14 @@ export function renderInstallText(report: InstallReport): string {
     if (changed.length) lines.push('изменено:', ...changed.map(path => `  ${path}`))
     if (unchanged.length) lines.push('без изменений:', ...unchanged.map(path => `  ${path}`))
   }
-  if (report.restartRequired) lines.push('перезапустите агента, чтобы загрузить плагины')
+  if (report.componentsNote) lines.push(report.componentsNote)
+  const mark = { ok: 'установлен', failed: 'не подтверждён', unchecked: 'не проверен' }
+  for (const row of report.components ?? []) {
+    lines.push(`${row.channel}: ${row.id} — ${mark[row.confirmed]}${row.reason ? ` (${row.reason})` : ''}`)
+    if (row.fix) lines.push(`  исправить: ${row.fix}`)
+  }
+  const fixes = [...new Set((report.issues ?? []).map(issue => issue.fix))]
+  if (fixes.length) lines.push('после исправления причины повторите:', ...fixes.map(fix => `  ${fix}`))
+  if (report.restartAgents?.length) lines.push(`перезапустите: ${report.restartAgents.join(', ')}`)
   return `${lines.join('\n')}\n`
 }
