@@ -162,6 +162,11 @@
       "source": "./plugins/kit/tools/jira"
     },
     {
+      "id": "tool:nest-scaffold",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/nest-scaffold"
+    },
+    {
       "id": "tool:roadmap",
       "kind": "tool",
       "source": "./plugins/kit/tools/roadmap"

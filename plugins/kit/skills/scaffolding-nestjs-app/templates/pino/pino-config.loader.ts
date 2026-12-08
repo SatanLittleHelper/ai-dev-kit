@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { PINO_CONFIG_FILENAME } from './pino-config.constants';
-import { isPinoConfig, type PinoConfig } from './pino-config.types';
+import { PINO_CONFIG_FILENAME } from './pino-config.constants.js';
+import { isPinoConfig, type PinoConfig } from './pino-config.types.js';
 
 const readConfigFile = (configPath: string): string => {
   try {

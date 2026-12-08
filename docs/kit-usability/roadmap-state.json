@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-08T09:21:26.978Z",
+  "updatedAt": "2026-12-08T09:39:28.131Z",
   "steps": [
     {
       "id": "A1",
@@ -443,11 +443,11 @@
           "max": 3
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.1
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/scaffolding-nestjs-cli/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/scaffolding-nestjs-cli/2026-12-08-scaffolding-nestjs-cli-design.md",
       "testPlanPath": null,
       "planPath": null
     },
