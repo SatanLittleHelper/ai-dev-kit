@@ -1,17 +1,21 @@
+# Без name все репозитории с devops/ получили бы один compose-проект.
+name: __PROJECT_NAME__
+
 services:
   app:
     build:
-      context: .
+      context: ..
       dockerfile: devops/Dockerfile
       args:
         EXPOSE_PORT: ${PORT:-3000}
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       NODE_ENV: production
       PORT: ${PORT:-3000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_PRETTY: ${LOG_PRETTY:-false}
-    env_file:
-      - .env
     ports:
       - '${PORT:-3000}:${PORT:-3000}'
     restart: unless-stopped

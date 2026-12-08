@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
-import { detect, findSharedGuards, type Environment } from './detect.mts'
+import { listExisting, writeConventions, type Manual } from './conventions.mts'
+import { detect, findSharedFilter, findSharedGuards, findSharedLogger, type Environment } from './detect.mts'
 import { PRISMA_VERSION_SOURCE, selectPackages, type Block } from './dependencies.mts'
-import { configureTypescript, dropReadySignal, isOccupied, moveInto, readJson, useEsm, writeBaseline } from './files.mts'
+import { configureTypescript, dropOxlint, dropReadySignal, isOccupied, moveInto, readJson, useEsm, writeBaseline } from './files.mts'
 import type { Runner } from './runner.mts'
 
 export type CreateOptions = {
@@ -11,6 +12,8 @@ export type CreateOptions = {
   versioning?: 'yes' | 'no'
   dir?: string
   guards?: string
+  logger?: string
+  response?: string
   blocks: Block[]
   dryRun: boolean
 }
@@ -27,10 +30,11 @@ export type Report =
       pending: string[]
       dependencies: { dependencies: string[]; devDependencies: string[] }
       kept?: string[]
+      manual?: Manual[]
       error?: string
     }
 
-const STEPS = ['generate', 'typescript', 'dependencies', 'files']
+const STEPS = ['generate', 'typescript', 'dependencies', 'files', 'conventions']
 const TMP = '.nest-scaffold-tmp'
 
 function questions(root: string, kind: Environment['kind'], options: CreateOptions): Question[] {
@@ -47,6 +51,14 @@ function questions(root: string, kind: Environment['kind'], options: CreateOptio
   const shared = kind === 'nx' && !options.guards ? findSharedGuards(root) : undefined
   if (shared) {
     found.push({ flag: '--guards', question: `В ${shared} уже есть registerProcessGuards. Импортировать общий (укажите путь импорта) или создать локальный?`, options: ['<путь импорта>', 'local'] })
+  }
+  const logger = kind === 'nx' && !options.logger ? findSharedLogger(root) : undefined
+  if (logger) {
+    found.push({ flag: '--logger', question: `В ${logger} уже есть AppLoggerModule. Импортировать общий (укажите путь импорта) или создать локальный?`, options: ['<путь импорта>', 'local'] })
+  }
+  const filter = kind === 'nx' && !options.response ? findSharedFilter(root) : undefined
+  if (filter) {
+    found.push({ flag: '--response', question: `В ${filter} уже есть ExceptionFilter. Импортировать общие ApiExceptionFilter и ApiResponseInterceptor (укажите путь импорта), создать локальные или не подключать?`, options: ['<путь импорта>', 'local', 'skip'] })
   }
   return found
 }
@@ -99,10 +111,11 @@ export function create(root: string, options: CreateOptions, runner: Runner): Re
 
   const done: string[] = []
   let kept: string[] = []
+  let manual: Manual[] = []
   let dependencies = packages(`<${PRISMA_VERSION_SOURCE}>`)
   const report = (result: 'ok' | 'failed', error?: string): Report => ({
     result, environment: kind, appDir, done, pending: STEPS.filter(step => !done.includes(step)), dependencies,
-    ...(kept.length && { kept }), ...(error && { error }),
+    ...(kept.length && { kept }), ...(manual.length && { manual }), ...(error && { error }),
   })
   if (options.dryRun) return report('ok')
 
@@ -119,12 +132,17 @@ export function create(root: string, options: CreateOptions, runner: Runner): Re
     }
   }
 
+  const existing = listExisting(nx ? root : target)
+  const logger = options.logger ?? 'local'
+  const response = options.response ?? 'local'
+
   try {
     if (!nx) {
       kept = generateAside(target, 'npx', [
         '--yes', '@nestjs/cli@latest', 'new', options.name, '--package-manager', 'npm', '--type', 'esm',
         '--skip-git', '--skip-install', '--skip-tests', '--no-observe', '--skip-skills', '--no-interactive',
       ])
+      if (!existing.has('.oxlintrc.json')) dropOxlint(target)
     } else {
       if (kind === 'empty') {
         kept = generateAside(root, 'npx', [
@@ -154,8 +172,16 @@ export function create(root: string, options: CreateOptions, runner: Runner): Re
     if (dependencies.devDependencies.length) run('npm', ['install', '-D', ...dependencies.devDependencies], installDir)
     done.push('dependencies')
 
-    writeBaseline(target, { name: options.name, nx, versioning: options.versioning === 'yes', guards: options.guards ?? 'local' })
+    writeBaseline(target, {
+      name: options.name, nx, versioning: options.versioning === 'yes', guards: options.guards ?? 'local',
+      logger, response, http: options.blocks.includes('http'),
+    })
     done.push('files')
+
+    const conventions = writeConventions({ root, appDir, name: options.name, kind, nx, logger, response, existing })
+    manual = conventions.manual
+    if (conventions.hooks) run('npx', ['husky'], nx ? root : target)
+    done.push('conventions')
   } catch (error) {
     return report('failed', (error as Error).message)
   }
