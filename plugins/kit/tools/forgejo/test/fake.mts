@@ -8,6 +8,7 @@ export interface FakeData {
   ci?: Record<string, CiStatus>
   reviews?: Record<number, Review[]>
   threads?: Record<number, { threads: Thread[]; general: Comment[] }>
+  commits?: Record<number, string>
   publishReviewError?: Error
   mergeError?: Error
   outdated?: boolean
@@ -45,6 +46,7 @@ export function fakeProvider(data: FakeData): FakeProvider {
     getCiStatus: async sha => data.ci?.[sha] ?? { state: 'none', failed: [] },
     listReviews: async number => data.reviews?.[number] ?? [],
     listThreads: async number => data.threads?.[number] ?? { threads: [], general: [] },
+    listCommitDates: async number => data.commits?.[number] ?? '',
     publishReview: async (number, draft) => {
       if (data.publishReviewError) throw data.publishReviewError
       published.push({ number, draft })

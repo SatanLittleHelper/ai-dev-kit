@@ -58,4 +58,4 @@ export const comment = (over: Partial<Comment> = {}): Comment => ({
 export const thread = (over: Partial<Thread> = {}): Thread => ({
   id: '11:a.ts:1', path: 'a.ts', line: 1, commitSha: 'h2', comments: [], resolved: false, ...over,
 })
-export const data = (over: Partial<PrData> = {}): PrData => ({ pull: pull(), me: 'me', reviews: [], threads: [], general: [], ci: { state: 'none', failed: [] }, ...over })
+export const data = (over: Partial<PrData> = {}): PrData => ({ pull: pull(), me: 'me', reviews: [], threads: [], general: [], ci: { state: 'none', failed: [] }, latestCommitAt: '', ...over })

@@ -78,6 +78,12 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
     getPull: async number => toPull((await call('GET', `${repoPath}/pulls/${number}`)) as RawPull),
     listPullFiles: async number => (await paged<{ filename: string }>(`${repoPath}/pulls/${number}/files`)).map(file => file.filename),
     getCiStatus: async sha => toCiStatus((await call('GET', `${repoPath}/commits/${sha}/status`)) as RawCombinedStatus),
+    // Дата самого свежего коммита PR (committer date): обновление ветки — любое, включая merge из base.
+    listCommitDates: async number => {
+      const commits = await paged<{ commit: { committer: { date: string } } }>(`${repoPath}/pulls/${number}/commits`)
+      const dates = commits.map(commit => commit.commit.committer.date).filter(date => !Number.isNaN(Date.parse(date)))
+      return dates.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? ''
+    },
     listReviews: async number => (await rawReviews(number)).map(toReview).filter((review): review is Review => review !== null),
     listThreads: async number => {
       const reviews = (await rawReviews(number)).filter(review => REVIEW_STATES[review.state])
