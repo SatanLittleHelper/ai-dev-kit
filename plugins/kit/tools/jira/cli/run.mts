@@ -174,7 +174,7 @@ async function get(rest: string[], io: Io): Promise<number> {
   const args = parseGetArgs(rest)
   const config = loadConfig(io.cwd, io.readFile)
   return withProfile(io, config, (pw, home) => withSession(pw, profilePath(home, config.host), true, async page => {
-    const result = await getIssue(page, { key: args.key, config, timeoutMs: timeoutMs(io), withDescription: args.withDescription })
+    const result = await getIssue(page, { key: args.key, config, timeoutMs: timeoutMs(io), withDescription: args.withDescription, attachmentsCwd: args.withAttachments ? io.cwd : undefined })
     io.out(JSON.stringify(result))
     return 0
   }))
