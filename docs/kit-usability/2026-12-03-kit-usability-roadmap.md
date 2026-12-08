@@ -123,6 +123,7 @@
 
 - [ ] D5 — [skill] `scaffolding-nestjs-app`: конвенции и baseline-deploy → CLI (Jira: TBD) (est: 1.5–3д / agent: 0.75–2д) (depends: D4)
   - Вторая половина: wiring логов/фильтров/интерцепторов, ESLint/Vitest/pre-commit, `Dockerfile`/`docker-compose`/`Makefile`/`.env.example` — в генератор.
+  - После D4: генератор `tools/nest-scaffold` уже есть, новые приложения создаются на ESM. На D5 остались проверка хуков husky, ESLint и Docker-шаблонов; `--guards` с настоящей общей библиотекой не проверялся.
   - Готово, когда: полный каркас воспроизводится детерминированно; `agent.max` шага в пределах потолка.
 
 - [ ] D6 — [skill] `splitting-pr`: разбивка diff и учёт состояния → CLI (Jira: TBD) (est: 1.5–3д / agent: 0.75–2д) (depends: D1)
