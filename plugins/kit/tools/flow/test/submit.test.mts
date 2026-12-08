@@ -7,10 +7,12 @@ import { plannotatorCommand } from '../src/plannotator.mts'
 import { submitDraft } from '../src/submit.mts'
 import { waitForDecision } from '../src/wait.mts'
 import { begin, closeThrough, expectBlocked, expectOk, tempRoot, readStateFile } from './support.mts'
+import { seedRules } from './rules-support.mts'
 import { stubRunners } from './runners-support.mts'
 
 const SPEC = '# Спека\n\nОписание поведения команды submit на русском языке.'
 const NOW = new Date(2026, 10, 23)
+const CONVERGED = { iter: 1, max: 3, verdict: 'NO_MAJOR_ISSUES', converged: true, blocking: 0, reportPath: 'review.md', atCap: false }
 
 function draft(root: string, name: string, content = SPEC): string {
   const path = join(root, 'tmp', 'drafts', name)
@@ -26,8 +28,9 @@ function pendingOf(response: unknown): { result: string; stage: string; draft: s
 test('U1: submit запускает Plannotator с историей версий и gate', () => {
   const root = tempRoot()
   begin(root, 'A2')
+  seedRules(root)
   const path = draft(root, 'a2-design.md')
-  const { runners, calls } = stubRunners()
+  const { runners, calls } = stubRunners({ review: [CONVERGED] })
 
   const response = pendingOf(submitDraft({ root, cwd: root, id: 'A2', runners, now: NOW }))
 
@@ -76,8 +79,9 @@ test('U4: submit на стадии без документа отклоняет�
 test('U5: повторный submit при открытой сессии не запускает вторую', () => {
   const root = tempRoot()
   begin(root, 'A2')
+  seedRules(root)
   draft(root, 'a2-design.md')
-  const { runners, calls } = stubRunners()
+  const { runners, calls } = stubRunners({ review: [CONVERGED] })
 
   submitDraft({ root, cwd: root, id: 'A2', runners, now: NOW })
   const again = pendingOf(submitDraft({ root, cwd: root, id: 'A2', runners, now: NOW }))
@@ -93,8 +97,9 @@ test('U5: повторный submit при открытой сессии не з
 test('U6: --draft задаёт путь черновика', () => {
   const root = tempRoot()
   begin(root, 'A2')
+  seedRules(root)
   const path = draft(root, 'custom.md')
-  const { runners, calls } = stubRunners()
+  const { runners, calls } = stubRunners({ review: [CONVERGED] })
 
   const response = pendingOf(submitDraft({ root, cwd: root, id: 'A2', draft: 'tmp/drafts/custom.md', runners, now: NOW }))
 

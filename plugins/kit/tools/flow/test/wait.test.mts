@@ -5,19 +5,22 @@ import { dirname, join } from 'node:path'
 import { submitDraft } from '../src/submit.mts'
 import { waitForDecision } from '../src/wait.mts'
 import { begin, expectBlocked, expectNeedsInput, readStateFile, stageOf, tempRoot } from './support.mts'
+import { seedRules } from './rules-support.mts'
 import { stubRunners } from './runners-support.mts'
 import type { StubOptions } from './runners-support.mts'
 
 const SPEC = '# Спека\n\nОписание поведения команды wait на русском языке.'
 const NOW = new Date(2026, 10, 23)
+const CONVERGED = { iter: 1, max: 3, verdict: 'NO_MAJOR_ISSUES', converged: true, blocking: 0, reportPath: 'review.md', atCap: false }
 
 function submitted(options: StubOptions) {
   const root = tempRoot()
   begin(root, 'A2')
+  seedRules(root)
   const path = join(root, 'tmp', 'drafts', 'a2-design.md')
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, SPEC)
-  const { runners } = stubRunners(options)
+  const { runners } = stubRunners({ review: [CONVERGED, CONVERGED], ...options })
   submitDraft({ root, cwd: root, id: 'A2', runners, now: NOW })
   return root
 }

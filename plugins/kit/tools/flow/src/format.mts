@@ -24,7 +24,16 @@ function renderResponse(response: FlowResponse): string {
 
   if (response.result === 'pending' && response.backgroundReview) return response.instruction ?? 'Автоматическое ревью выполняется.'
   if (response.result === 'pending') return `${response.stage === 'review' ? 'Ревью кода ждёт решения в Plannotator.' : `Документ стадии ${response.stage} ждёт решения в Plannotator: ${response.draft}.`}${response.instruction ? `\n${response.instruction}` : ''}`
-  if (response.result === 'approved') return `Согласовано: ${response.target}.${response.feedback ? `\n${response.feedback}` : ''}${response.instruction ? `\n${response.instruction}` : ''}`
+  if (response.result === 'approved') {
+    const basis = response.plannotatorSkipped
+      ? response.docReviewSkipped
+        ? ' Plannotator и автоматическое ревью пропущены по настройке; основание закрытия — проверка формата.'
+        : ' Plannotator пропущен по настройке; основание закрытия — вердикт NO_MAJOR_ISSUES.'
+      : response.docReviewSkipped
+        ? ' Автоматическое ревью пропущено по настройке.'
+        : ''
+    return `Согласовано: ${response.target}.${basis}${response.feedback ? `\n${response.feedback}` : ''}${response.instruction ? `\n${response.instruction}` : ''}`
+  }
   if (response.result === 'annotated') return `Замечания${response.annotationCount === undefined ? '' : ` (${response.annotationCount})`}: ${response.feedback}${response.instruction ? `\n${response.instruction}` : ''}`
   if (response.result === 'dismissed') return 'Согласование отклонено.'
   if (response.result === 'review-feedback') return `Ревью, итерация ${response.iter} из ${response.max}: ${response.verdict}, отчёт ${response.reportPath}. ${response.instruction}`

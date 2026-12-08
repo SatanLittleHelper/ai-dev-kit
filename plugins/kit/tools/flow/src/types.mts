@@ -170,6 +170,7 @@ export interface Session {
   status: 'open' | 'resolved' | 'stale' | 'closed'
   startedAt: string
   feedback?: string
+  docReviewSkipped?: true
 }
 
 export interface PendingResponse {
@@ -204,7 +205,7 @@ interface DecisionContext {
 }
 
 export type DecisionResponse = DecisionContext & (
-  | { result: 'approved'; target: string; feedback?: string; instruction?: string }
+  | { result: 'approved'; target: string; feedback?: string; instruction?: string; plannotatorSkipped?: true; docReviewSkipped?: true }
   | { result: 'annotated'; feedback: string; annotationCount?: number; instruction?: string }
   | { result: 'dismissed' }
 )

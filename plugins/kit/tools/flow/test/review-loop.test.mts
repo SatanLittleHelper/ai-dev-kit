@@ -70,35 +70,54 @@ test('U22: NO_MAJOR_ISSUES переводит к показу', () => {
   assert.equal(calls.plannotator.length, 1)
 })
 
-test('U23: после третьей итерации нужен блок «Не сошлись», затем показ без нового ревью', () => {
+test('U23: после третьей итерации нужен помеченный блок «Не сошлись», затем показ без нового ревью', () => {
   const { root, path } = atTestPlan()
   const { runners, calls } = stubRunners({ review: [outcome({ iter: 1 }), outcome({ iter: 2 }), outcome({ iter: 3, atCap: true })] })
 
   const results = [submit(root, runners), submit(root, runners), submit(root, runners)]
   const withoutBlock = submitDraft({ root, cwd: root, id: 'A2', runners, now: NOW })
-  writeFileSync(path, `## Не сошлись\n\nЗамечание: позиции сторон.\n\n${TEST_PLAN}`)
+  writeFileSync(path, `<!-- plan-review:disagreement -->\n## Не сошлись\n\nЗамечание: позиции сторон.\n<!-- plan-review-disagreement:end -->\n${TEST_PLAN}`)
   const shown = submit(root, runners)
 
   assert.deepEqual(results.map(response => response.result), ['review-feedback', 'review-feedback', 'review-feedback'])
   assert.match(results[2].instruction ?? '', /Не сошлись/)
+  assert.match(results[2].instruction ?? '', /<!-- plan-review-disagreement:end -->/)
   assert.equal(withoutBlock.result, 'blocked')
   assert.equal(shown.result, 'pending')
   assert.equal(calls.review.length, 3)
   assert.equal(calls.plannotator.length, 1)
 })
 
-test('U24: spec не проходит doc-review', () => {
+test('U23b: «Не сошлись» к изменённому телу не принимается — нужен новый цикл ревью', () => {
+  const { root, path } = atTestPlan()
+  const { runners } = stubRunners({ review: [outcome({ iter: 1 }), outcome({ iter: 2 }), outcome({ iter: 3, atCap: true })] })
+
+  submit(root, runners)
+  submit(root, runners)
+  submit(root, runners)
+  writeFileSync(path, `<!-- plan-review:disagreement -->\n## Не сошлись\n\nЗамечание: позиции сторон.\n<!-- plan-review-disagreement:end -->\n${TEST_PLAN}\nПравка после ревью.\n`)
+
+  assert.equal(submitDraft({ root, cwd: root, id: 'A2', runners, now: NOW }).result, 'blocked')
+})
+
+test('U24: спека проходит дизайн-ревью до показа', () => {
   const root = tempRoot()
   begin(root, 'A2')
+  seedRules(root)
   const path = join(root, 'tmp', 'drafts', 'a2-design.md')
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, '# Спека\n\nОписание поведения на русском языке для проверки.')
-  const { runners, calls } = stubRunners()
+  const { runners, calls } = stubRunners({ review: [outcome({ verdict: 'NO_MAJOR_ISSUES', converged: true, blocking: 0 })] })
 
   const response = submit(root, runners)
 
   assert.equal(response.result, 'pending')
-  assert.equal(calls.review.length, 0)
+  assert.equal(calls.review.length, 1)
+  assert.equal(calls.review[0].type, 'design')
+  assert.equal(calls.review[0].max, 3)
+  assert.match(calls.review[0].focus, /проверяемост/i)
+  assert.match(calls.review[0].focus, /skills\/brainstorming\.md/)
+  assert.doesNotMatch(calls.review[0].focus, /Спеки нет/)
 })
 
 test('U25: недоступный Codex даёт blocked с причиной', () => {

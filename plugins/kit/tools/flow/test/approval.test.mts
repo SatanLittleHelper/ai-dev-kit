@@ -6,20 +6,23 @@ import { getStatus } from '../src/flow.mts'
 import { submitDraft } from '../src/submit.mts'
 import { waitForDecision } from '../src/wait.mts'
 import { begin, expectBlocked, expectOk, readStateFile, stageOf, tempRoot } from './support.mts'
+import { seedRules } from './rules-support.mts'
 import { stubRunners } from './runners-support.mts'
 import type { StubOptions } from './runners-support.mts'
 
 const SPEC = '# Спека\n\nОписание поведения утверждения на русском языке.'
 const NOW = new Date(2026, 10, 23)
 const TARGET = 'docs/superpowers/specs/2026-11-23-a2-design.md'
+const CONVERGED = { iter: 1, max: 3, verdict: 'NO_MAJOR_ISSUES', converged: true, blocking: 0, reportPath: 'review.md', atCap: false }
 
 function submitted(options: StubOptions) {
   const root = tempRoot()
   begin(root, 'A2')
+  seedRules(root)
   const draft = join(root, 'tmp', 'drafts', 'a2-design.md')
   mkdirSync(dirname(draft), { recursive: true })
   writeFileSync(draft, SPEC)
-  submitDraft({ root, cwd: root, id: 'A2', runners: stubRunners(options).runners, now: NOW })
+  submitDraft({ root, cwd: root, id: 'A2', runners: stubRunners({ review: [CONVERGED, CONVERGED, CONVERGED], ...options }).runners, now: NOW })
   return { root, draft }
 }
 
@@ -121,7 +124,7 @@ test('U37: сброс стадии очищает сессию показа', ()
   assert.equal(expectBlocked(wait(root)).reason.includes('flow submit'), true)
 
   writeFileSync(join(root, 'tmp', 'drafts', 'a2-design.md'), `${SPEC}\nНовая версия.`)
-  submitDraft({ root, cwd: root, id: 'A2', runners: stubRunners({ result: { decision: 'approved' } }).runners, now: NOW })
+  submitDraft({ root, cwd: root, id: 'A2', runners: stubRunners({ result: { decision: 'approved' }, review: [CONVERGED] }).runners, now: NOW })
   wait(root)
   assert.match(readFileSync(join(root, TARGET), 'utf8'), /Новая версия/)
 })

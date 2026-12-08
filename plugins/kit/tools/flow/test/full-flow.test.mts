@@ -47,7 +47,7 @@ function session() {
   initTestRepository(root)
   writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/task-flow-f1\n')
   const transitions: (string | undefined)[] = []
-  const stub = stubRunners({ result: { decision: 'approved', message: 'Одобрено' }, review: [CONVERGED] })
+  const stub = stubRunners({ result: { decision: 'approved', message: 'Одобрено' }, review: [CONVERGED, CONVERGED] })
   seedRules(root)
   const io: Io = {
     cwd: root,
