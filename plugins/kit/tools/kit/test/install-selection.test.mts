@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { install, type InstallContext } from '../src/install/install.mts'
+import { parseAgentList } from '../src/update-config.mts'
 import { AGENTS, type Agent } from '../src/types.mts'
 import { bareProject, fakeRunner, project, read, temp, treeSnapshot, write } from './doctor-support.mts'
 import type { Call, Fake } from './doctor-support.mts'
@@ -31,6 +32,11 @@ function runInstall(root: string, agents: string | undefined, context: InstallCo
 }
 
 describe('install: выбор агентов и ранние коды выхода', () => {
+  test('ошибка ручного ввода называет ввод, а не флаг --agents', () => {
+    assert.deepEqual(parseAgentList(' codex, claude ', 'ответ'), ['claude', 'codex'])
+    assert.throws(() => parseAgentList('cluade', 'ответ'), /^[^-]*ответ: неизвестный агент cluade/)
+  })
+
   test('U12 --agents=opencode: применяются артефакты только opencode', () => {
     const root = project()
     const tree = treeSnapshot(root)

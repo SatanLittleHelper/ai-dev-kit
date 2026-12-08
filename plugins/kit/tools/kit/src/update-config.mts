@@ -39,10 +39,12 @@ function parseAgents(value: unknown, source: string): Agent[] {
   return AGENTS.filter(agent => list.includes(agent))
 }
 
+export function parseAgentList(text: string, source: string): Agent[] {
+  return parseAgents(text.split(',').map(item => item.trim()).filter(Boolean), source)
+}
+
 export function resolveAgents(root: string, argument?: string): Agent[] | null {
-  if (argument !== undefined) {
-    return parseAgents(argument.split(',').map(item => item.trim()).filter(Boolean), '--agents')
-  }
+  if (argument !== undefined) return parseAgentList(argument, '--agents')
   const project = readObject(root, PROJECT_FILE)
   const local = readObject(root, LOCAL_FILE)
   for (const [path, config] of [[LOCAL_FILE, local], [PROJECT_FILE, project]] as const) {

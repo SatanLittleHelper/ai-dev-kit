@@ -8,7 +8,7 @@ import { validate } from '../src/validate.mts'
 import { doctor } from '../src/doctor/doctor.mts'
 import { install, type InstallContext } from '../src/install/install.mts'
 import { status } from '../src/status/status.mts'
-import { resolveAgents, UpdateBlocked } from '../src/update-config.mts'
+import { parseAgentList, UpdateBlocked } from '../src/update-config.mts'
 import type { Agent } from '../src/types.mts'
 import { systemRunner, update, type Runner } from '../src/update.mts'
 
@@ -38,7 +38,7 @@ function readTtyLine(question: string): string {
 function promptAgents(agents: Agent[]): Agent[] {
   const line = readTtyLine(`Для каких агентов ставить кит? (${agents.join(', ')}; Enter — для всех): `)
   if (!line.trim()) return agents
-  return resolveAgents(process.cwd(), line) ?? agents
+  return parseAgentList(line, 'ответ')
 }
 
 // Интерактивность определяется наличием терминала, а не форматом вывода (спека C2).

@@ -55,6 +55,13 @@ describe('kit status: инвентарь поверх проверок doctor', 
     assert.ok(component(r.report(), 'claude:confirmed:cli'), 'подтверждаемые компоненты в инвентаре')
   })
 
+  test('читаемый конфиг с устаревшей записью — error, а не «не читается»', () => {
+    const root = project()
+    editJson(root, SETTINGS, doc => { doc.enabledPlugins['ai-dev-kit@ai-dev-kit'] = true })
+    const r = statusRun(root)
+    assert.equal(component(r.report(), `claude:written:config:${SETTINGS}:enabledPlugins.ai-dev-kit@ai-dev-kit`).state, 'error')
+  })
+
   test('U21 битый settings.json: status — «не читается» с кодом 0, doctor — error с кодом 1', () => {
     const root = project()
     write(root, SETTINGS, '{ битый json')

@@ -34,11 +34,10 @@ function blocked(reason: string, fix?: string): StatusReport {
 // Тон описательный, не проверочный: сломанный конфиг — компонент «не читается»,
 // явно выключенный компонент помечается «отключён».
 function stateOf(check: DoctorCheck): { state: ComponentState; message: string } {
-  if (check.status === 'error' && check.id.includes(':written:config:')) {
+  if (check.kind === 'unreadable') {
     return { state: 'unreadable', message: `не читается — проверьте kit doctor (${check.message})` }
   }
-  if (check.status === 'ok' && check.message.endsWith(' отключён')) return { state: 'disabled', message: check.message }
-  return { state: check.status, message: check.message }
+  return { state: check.kind ?? check.status, message: check.message }
 }
 
 function inventory(options: StatusOptions, runner: Runner): StatusReport {

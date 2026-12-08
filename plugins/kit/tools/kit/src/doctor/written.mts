@@ -63,7 +63,7 @@ function stackSelection({ root, entries }: Context, agent: 'claude' | 'codex', s
 function pluginCheck(
   agent: 'claude' | 'codex', path: string, item: string, state: unknown, fix?: string,
 ): DoctorCheck {
-  if (state === false) return check(agent, 'written', item, 'ok', `${path}: ${item} отключён`)
+  if (state === false) return { ...check(agent, 'written', item, 'ok', `${path}: ${item} отключён`), kind: 'disabled' }
   return confirmRecord(agent, path, item, state === true, fix)
 }
 
@@ -205,8 +205,8 @@ export function writtenChecks(agents: Agent[], context: Context): WrittenState {
       state.files.set(path, { text, doc })
       state.checks.push(...evaluate(doc, text === undefined ? {} : { [path]: text }))
     } catch (error) {
-      state.checks.push(check(agent, 'written', `config:${path}`, 'error',
-        `${path}: ${(error as Error).message}`, `исправьте ${path} и повторите диагностику`))
+      state.checks.push({ ...check(agent, 'written', `config:${path}`, 'error',
+        `${path}: ${(error as Error).message}`, `исправьте ${path} и повторите диагностику`), kind: 'unreadable' })
     }
   }
 
