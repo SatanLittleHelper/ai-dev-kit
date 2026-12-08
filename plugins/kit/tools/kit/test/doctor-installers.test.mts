@@ -64,7 +64,9 @@ describe('doctor: паритет с установщиками', () => {
       const broken = diagnosis.find(id)
       const [bash, path, ...args] = broken.fix.split(' ')
       assert.equal(bash, 'bash', id)
-      sh(root, path.slice(KIT.length + 1), ...args)
+      // С C2 setup.sh — бутстрап `kit install`, которой в не-TTY требует явный состав агентов.
+      const bootstrapArgs = path.endsWith('setup.sh') ? ['--agents', 'claude'] : []
+      sh(root, path.slice(KIT.length + 1), ...args, ...bootstrapArgs)
       const fixed = runInstalled(root)
       assert.equal(fixed.status(id), 'ok', id)
       assert.deepEqual(fixed.problems(), [], id)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dispatch } from '../cli/run.mts'
@@ -49,21 +49,47 @@ for (const [name, body] of [
   chmodSync(join(bin, name), 0o755)
 }
 
+export function shEnv(root: string): NodeJS.ProcessEnv {
+  return { PATH: `${bin}:/usr/bin:/bin`, HOME: testHome, KIT_DOCTOR_TEST_STATE: join(root, '.git/doctor-state') }
+}
+
 export function sh(root: string, script: string, ...args: string[]): void {
-  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: testHome, KIT_DOCTOR_TEST_STATE: join(root, '.git/doctor-state') }
-  const r = spawnSync('bash', [join(KIT, script), ...args], { cwd: root, env, encoding: 'utf8', input: '', detached: true })
+  const r = spawnSync('bash', [join(KIT, script), ...args], { cwd: root, env: shEnv(root), encoding: 'utf8', input: '', detached: true })
   if (r.status !== 0) throw new Error(`${script}: ${r.error?.message ?? r.stderr}`)
+}
+
+// Настоящий Runner поверх PATH с фикстурными CLI: эффекты install/run.mts исполняются
+// скриптами кита, внешние агенты — бинарниками из bin (сеть не нужна).
+export function realRunner(root: string): Runner {
+  return {
+    has: command => spawnSync('bash', ['-c', `command -v ${command}`], { env: shEnv(root), encoding: 'utf8' }).status === 0,
+    run(command, args, cwd, options) {
+      const r = spawnSync(command, args, {
+        cwd, env: { ...shEnv(root), GIT_TERMINAL_PROMPT: '0' }, encoding: 'utf8',
+        input: options?.input ?? '', timeout: options?.timeout, maxBuffer: 16 * 1024 * 1024,
+      })
+      return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.error?.message || r.stderr || '' }
+    },
+  }
 }
 
 let template: string | undefined
 
-function buildInstalledFixture(): string {
+// Проект с копией кита (без настроек агентов): общая стартовая точка install-паритетов.
+export function kitCopyProject(files: Record<string, string> = {}): string {
   const root = temp()
-  for (const path of ['setup.sh', 'mods', 'rules', 'registry', '.claude-plugin', 'dependencies', 'defaults', 'plugins/kit/skills']) {
+  for (const path of ['setup.sh', 'mods', 'rules', 'registry', '.claude-plugin', 'dependencies', 'defaults',
+    'plugins/kit/skills', 'plugins/kit/tools/kit', 'plugins/kit/tools/pr-flow']) {
     cpSync(join(REPO_ROOT, path), join(root, KIT, path), { recursive: true })
   }
   mkdirSync(join(root, '.git'))
-  sh(root, 'setup.sh')
+  for (const [path, content] of Object.entries(files)) write(root, path, content)
+  return root
+}
+
+function buildInstalledFixture(): string {
+  const root = kitCopyProject()
+  sh(root, 'setup.sh', '--agents', 'claude')
   sh(root, 'rules/build-agents-md.sh')
   sh(root, 'mods/install-codex-plugins.sh', 'kit')
   sh(root, 'rules/hooks/install-flow-guard.sh', '--codex')
@@ -79,17 +105,34 @@ export function installedProject(): string {
   return root
 }
 
-export function buildUnitFixture(): string {
+// «Обнажённый» корень: kit как подмодуль с реестром и rule-файлами, но без
+// settings.json/.codex/opencode.jsonc/AGENTS.md/CLAUDE.md — стартовая точка install.
+export function bareProject(): string {
   const root = temp()
+  buildUnitKit(root)
+  return root
+}
+
+// Общая голова unit-фикстур: реестр, rule-источники, скрипты хуков и точки скиллов.
+function buildUnitKit(root: string) {
   const kit = join(root, KIT)
   const entries = [...baseEntries(), { id: 'rule:RULES', kind: 'rule', source: './rules/RULES.md', imports: ['core.md', 'base/naming.md'] }]
   writeRegistry(kit, entries)
-  const rels = ['rules/core.md', 'rules/base/naming.md', 'rules/codex.md']
-  const existing = Object.fromEntries(rels.map(rel => [`${KIT}/${rel}`, `# ${rel}\n`]))
-  for (const [path, content] of Object.entries(existing)) write(root, path, content)
+  write(root, `${KIT}/rules/core.md`, '# rules/core.md\n')
+  write(root, `${KIT}/rules/base/naming.md`, '# rules/base/naming.md\n')
+  write(root, `${KIT}/rules/codex.md`, '# rules/codex.md\n')
   write(kit, 'rules/RULES.md', '@core.md\n@base/naming.md\n')
   for (const path of ['rules/hooks/enforce-commit-rules.js', 'rules/hooks/flow-guard.js', 'rules/hooks/kit-sync.js',
     'plugins/kit/skills/roadmap/SKILL.md', 'mods/quick-actions-opencode/index.js']) write(kit, path, 'fixture\n')
+  return entries
+}
+
+export function buildUnitFixture(): string {
+  const root = temp()
+  const entries = buildUnitKit(root)
+  const kit = join(root, KIT)
+  const rels = ['rules/core.md', 'rules/base/naming.md', 'rules/codex.md']
+  const existing = Object.fromEntries(rels.map(rel => [`${KIT}/${rel}`, `# ${rel}\n`]))
   const hook = (prefix: string, name: string) => ({
     hooks: [{ type: 'command', command: `node "${prefix}${KIT}/rules/hooks/${name}"` }],
   })
@@ -193,3 +236,29 @@ export function doctorRun(root: string, fake: Fake = {}, args: string[] = []) {
 }
 
 export { mkdirSync, write }
+
+// `kit install` настоящим прогоном установщиков на PATH с фикстурными CLI (паритеты I1/I2).
+export function kitInstall(root: string, args: string[] = []) {
+  return dispatch(['install', ...args], root, realRunner(root), {
+    tty: false,
+    prompt: () => {
+      throw new Error('install не должен запрашивать терминал в тесте')
+    },
+  })
+}
+
+// Побайтный снимок дерева; состояние фейковых CLI (doctor-state*) в сравнение не входит.
+export function treeSnapshot(root: string): Record<string, string> {
+  const files: Record<string, string> = {}
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name)
+      const rel = path.slice(root.length + 1)
+      if (rel.startsWith('.git/') && name.startsWith('doctor-state')) continue
+      if (statSync(path).isDirectory()) walk(path)
+      else files[rel] = readFileSync(path, 'utf8')
+    }
+  }
+  walk(root)
+  return files
+}

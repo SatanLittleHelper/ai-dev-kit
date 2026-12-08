@@ -2,7 +2,7 @@ import type { Agent } from '../types.mts'
 
 export type Status = 'ok' | 'warning' | 'error' | 'unchecked'
 export type Layer = 'written' | 'confirmed'
-export type DoctorCheck = { id: string; agent: Agent | null; layer: Layer; status: Status; message: string; fix: string | null }
+export type DoctorCheck = { id: string; agent: Agent | null; layer: Layer; status: Status; message: string; fix: string | null; kind?: 'disabled' | 'unreadable' }
 export type DoctorReport = {
   result: 'ok' | 'failed' | 'blocked'
   reason?: string

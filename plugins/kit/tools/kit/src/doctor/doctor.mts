@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Runner } from '../update.mts'
-import { resolveAgents, SUBMODULE, UpdateBlocked } from '../update-config.mts'
+import { resolveAgents, SUBMODULE, UpdateBlocked, detectAgents } from '../update-config.mts'
 import type { Agent, RegistryEntry } from '../types.mts'
 import { checkSchema, loadRegistry } from '../registry.mts'
 import { agentsMdCheck } from './agents-md.mts'
@@ -16,14 +16,6 @@ const CODES = { ok: 0, failed: 1, blocked: 2 } as const
 
 function blocked(reason: string, fix?: string): DoctorReport {
   return { result: 'blocked', reason, fix, agents: [], checks: [], summary: summarize([]) }
-}
-
-function detectAgents(root: string): Agent[] {
-  return [
-    'claude',
-    ...(existsSync(join(root, '.codex')) ? ['codex' as const] : []),
-    ...(existsSync(join(root, 'opencode.jsonc')) ? ['opencode' as const] : []),
-  ]
 }
 
 function nodeCheck(version: string): DoctorCheck {

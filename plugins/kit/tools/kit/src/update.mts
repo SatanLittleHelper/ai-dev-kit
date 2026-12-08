@@ -42,7 +42,7 @@ type Plan = {
 }
 
 const CODES = { ok: 0, failed: 1, blocked: 2, 'needs-input': 2 } as const
-const QUESTION = 'Для каких агентов ставить кит? По умолчанию для всех: отметьте, кого исключить.'
+export const QUESTION = 'Для каких агентов ставить кит? По умолчанию для всех: отметьте, кого исключить.'
 
 function executable(command: string): boolean {
   const candidates = command.includes(sep) ? [command]

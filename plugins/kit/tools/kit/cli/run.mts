@@ -1,17 +1,60 @@
+import { closeSync, openSync, readSync, writeSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { parseArgs } from './args.mts'
+import { helpTree, parseArgs } from './args.mts'
 import { renderJson, renderText } from '../src/render.mts'
 import { loadAdapterCatalog } from '../src/adapter-catalog.mts'
 import { generate } from '../src/write-generated.mts'
 import { validate } from '../src/validate.mts'
 import { doctor } from '../src/doctor/doctor.mts'
+import { install, type InstallContext } from '../src/install/install.mts'
+import { status } from '../src/status/status.mts'
+import { parseAgentList, UpdateBlocked } from '../src/update-config.mts'
+import type { Agent } from '../src/types.mts'
 import { systemRunner, update, type Runner } from '../src/update.mts'
 
 export type DispatchResult = { code: 0 | 1 | 2; stdout: string; stderr: string }
 
-export function dispatch(argv: string[], cwd: string, runner: Runner = systemRunner): DispatchResult {
+function readTtyLine(question: string): string {
+  let fd: number
+  try {
+    // Читаем /dev/tty, а не stdin: под `curl | bash` stdin занят самим скриптом — тот же контракт, что у setup.sh до C2.
+    fd = openSync('/dev/tty', 'r')
+  } catch (error) {
+    throw new UpdateBlocked(`нет управляющего терминала: ${(error as Error).message}`)
+  }
+  try {
+    writeSync(1, question)
+    let line = ''
+    const byte = Buffer.alloc(1)
+    while (readSync(fd, byte, 0, 1, null) === 1 && byte[0] !== 0x0a) line += byte.toString()
+    return line
+  } catch (error) {
+    throw new UpdateBlocked(`не удалось прочитать ответ терминала: ${(error as Error).message}`)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function promptAgents(agents: Agent[]): Agent[] {
+  const line = readTtyLine(`Для каких агентов ставить кит? (${agents.join(', ')}; Enter — для всех): `)
+  if (!line.trim()) return agents
+  return parseAgentList(line, 'ответ')
+}
+
+// Интерактивность определяется наличием терминала, а не форматом вывода (спека C2).
+const defaultInstallContext = (): InstallContext => ({
+  tty: process.stdout.isTTY === true,
+  prompt: promptAgents,
+})
+
+export function dispatch(argv: string[], cwd: string, runner: Runner = systemRunner, ctx: InstallContext = defaultInstallContext()): DispatchResult {
   const parsed = parseArgs(argv)
   if (!parsed.ok) return { code: 2, stdout: '', stderr: `${parsed.message}\n` }
+  if (parsed.command === 'help') return { code: 0, stdout: `${helpTree()}\n`, stderr: '' }
+  if (parsed.command === 'install') {
+    return install({ cwd, text: parsed.text, agents: parsed.agents }, runner, ctx)
+  }
+  if (parsed.command === 'status') return status({ cwd, text: parsed.text, agents: parsed.agents }, runner)
   if (parsed.command === 'update') {
     const { text, agents, fromSha } = parsed
     return update({ cwd, text, agents, fromSha }, runner)

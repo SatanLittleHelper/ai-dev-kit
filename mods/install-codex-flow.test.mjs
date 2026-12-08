@@ -35,7 +35,8 @@ function fixture(t, config = 'model = "gpt-x"\n') {
   mkdirSync(cache)
   const kit = join(cwd, '.claude/ai-dev-kit')
   mkdirSync(kit, { recursive: true })
-  for (const dir of ['mods', 'rules', 'registry']) cpSync(dir, join(kit, dir), { recursive: true })
+  // C2: setup.sh — бутстрап, делегирующий `kit install`, поэтому фикстуре нужен настоящий CLI кита.
+  for (const dir of ['mods', 'rules', 'registry', 'plugins/kit']) cpSync(dir, join(kit, dir), { recursive: true })
   for (const file of ['mods/install-mods.sh', 'mods/migrate-legacy-skills.sh', 'mods/install-opencode.sh',
     'dependencies/install.sh', 'defaults/install-dev-conventions.sh']) {
     const path = join(kit, file)
@@ -49,7 +50,8 @@ function fixture(t, config = 'model = "gpt-x"\n') {
     PR_AVAILABLE: join(root, 'available'), PR_CACHE: cache }
   return {
     cache,
-    setup: () => spawnSync('bash', ['setup.sh'], { cwd, env, encoding: 'utf8', timeout: 10_000 }),
+    // install в не-TTY не угадывает состав: бутстрап проверяется с явным выбором, как его дал бы ответ «y» на вопрос про Codex.
+    setup: () => spawnSync('bash', ['setup.sh', '--agents', 'codex'], { cwd, env, encoding: 'utf8', timeout: 30_000 }),
     read: () => readFileSync(file, 'utf8'),
     run: () => spawnSync('bash', [resolve('mods/install-codex-plugins.sh'), 'kit'],
       { cwd, env, encoding: 'utf8' }),

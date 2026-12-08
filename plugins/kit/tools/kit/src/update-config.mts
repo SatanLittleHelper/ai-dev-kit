@@ -39,10 +39,12 @@ function parseAgents(value: unknown, source: string): Agent[] {
   return AGENTS.filter(agent => list.includes(agent))
 }
 
+export function parseAgentList(text: string, source: string): Agent[] {
+  return parseAgents(text.split(',').map(item => item.trim()).filter(Boolean), source)
+}
+
 export function resolveAgents(root: string, argument?: string): Agent[] | null {
-  if (argument !== undefined) {
-    return parseAgents(argument.split(',').map(item => item.trim()).filter(Boolean), '--agents')
-  }
+  if (argument !== undefined) return parseAgentList(argument, '--agents')
   const project = readObject(root, PROJECT_FILE)
   const local = readObject(root, LOCAL_FILE)
   for (const [path, config] of [[LOCAL_FILE, local], [PROJECT_FILE, project]] as const) {
@@ -55,6 +57,24 @@ export function resolveAgents(root: string, argument?: string): Agent[] | null {
 export function validateAgentConfig(root: string): void {
   readObject(root, PROJECT_FILE)
   readObject(root, LOCAL_FILE)
+}
+
+// Файловый детект — политика читающих команд (status/doctor), а не install.
+export function detectAgents(root: string): Agent[] {
+  return [
+    'claude',
+    ...(existsSync(join(root, '.codex')) ? ['codex' as const] : []),
+    ...(existsSync(join(root, 'opencode.jsonc')) ? ['opencode' as const] : []),
+  ]
+}
+
+export type AgentChoice = { tty: boolean; prompt: (agents: Agent[]) => Agent[] }
+
+// install: аргумент → kit.agents → вопрос только при терминале; файловый детект не применяется.
+export function selectAgentsForInstall(root: string, argument: string | undefined, ctx: AgentChoice): Agent[] | 'needs-input' {
+  const resolved = resolveAgents(root, argument)
+  if (resolved) return resolved
+  return ctx.tty ? ctx.prompt([...AGENTS]) : 'needs-input'
 }
 
 export function saveAgents(root: string, agents: Agent[]): void {
