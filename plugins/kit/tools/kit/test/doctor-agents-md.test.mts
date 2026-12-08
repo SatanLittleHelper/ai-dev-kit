@@ -18,7 +18,7 @@ const BUTTONS = `./${KIT}/mods/quick-actions-opencode`
 
 const claudeHooks = [
   ['PreToolUse', 'enforce-commit-rules.js'], ['SessionStart', 'kit-sync.js'], ['SessionStart', 'flow-guard.js'],
-  ['Stop', 'flow-guard.js'], ['PreToolUse', 'flow-guard.js'],
+  ['Stop', 'flow-guard.js'], ['PreToolUse', 'flow-guard.js'], ['PreToolUse', 'jira-guard.js'],
 ]
 const codexHooks = claudeHooks.slice(1)
 

@@ -1,0 +1,17 @@
+  __APP_NAME__:
+    build:
+      context: ..
+      dockerfile: devops/Dockerfile
+      args:
+        APP_NAME: __APP_NAME__
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: ${__ENV_PREFIX___PORT:-3000}
+      LOG_LEVEL: ${__ENV_PREFIX___LOG_LEVEL:-info}
+      LOG_PRETTY: ${__ENV_PREFIX___LOG_PRETTY:-false}
+    ports:
+      - '${__ENV_PREFIX___PORT:-3000}:${__ENV_PREFIX___PORT:-3000}'
+    restart: unless-stopped

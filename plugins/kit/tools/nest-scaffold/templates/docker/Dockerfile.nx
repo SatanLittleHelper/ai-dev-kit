@@ -1,0 +1,26 @@
+# ---------- BUILD STAGE ----------
+FROM node:24-alpine AS builder
+
+WORKDIR /app
+ENV NX_DAEMON=false
+
+COPY . .
+RUN npm ci
+
+ARG APP_NAME
+RUN npx nx build $APP_NAME
+
+
+# ---------- RUNTIME STAGE ----------
+FROM node:24-alpine
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ARG APP_NAME
+
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/__DIST__ ./dist
+COPY --from=builder /app/apps/${APP_NAME}/package.json ./package.json
+
+CMD ["node", "dist/main.js"]

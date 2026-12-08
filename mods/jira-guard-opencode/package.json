@@ -1,0 +1,12 @@
+{
+  "name": "ai-dev-kit-jira-guard-opencode",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Запрет Jira MCP для OpenCode: агент работает с Jira через CLI кита.",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  }
+}

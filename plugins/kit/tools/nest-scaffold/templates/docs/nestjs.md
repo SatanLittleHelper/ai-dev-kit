@@ -1,13 +1,6 @@
-<!--
-Вставить этот раздел в CLAUDE.md и/или AGENTS.md целевого репозитория (секция ## или подсекция —
-по месту, рядом с другими архитектурными конвенциями). Заменить __APP_NAME__ и адаптировать
-пути под структуру целевого репозитория (монорепо apps/__APP_NAME__/... или standalone src/...).
--->
-
 ## NestJS — базовые конвенции приложения
 
-**Логирование:** `nestjs-pino` через `AppLoggerModule.forRootAsync` (см. `common/logger/app-logger.module.ts` или
-`libs/nest-logger`, если это монорепозиторий с несколькими Nest-приложениями). `main.ts` обязан вызывать
+**Логирование:** `nestjs-pino` через `AppLoggerModule.forRootAsync` (модуль: `__LOGGER_LOCATION__`). `main.ts` обязан вызывать
 `NestFactory.create(AppModule, { bufferLogs: true })` и `app.useLogger(app.get(Logger))` (импорт `Logger` из
 `nestjs-pino`). Ошибки в `catch`-блоках логировать через `PinoLogger` (`@InjectPinoLogger` в конструкторе), не через
 `@nestjs/common` `Logger`: `this.logger.error(err, 'Человекочитаемый текст на русском')` — raw error первым
@@ -40,13 +33,13 @@ type ApiResponse<T = unknown> = {
 `*.repository.ts` тестами не покрываются.
 
 **Git hooks:** `husky` — `pre-commit` прогоняет `lint-staged`, `pre-push` прогоняет полный прогон тестов с покрытием
-(`nx affected -t test-cli --coverage` в монорепозитории, `vitest run --coverage` в standalone-проекте).
+(`nx affected -t test --coverage` в монорепозитории, `vitest run --coverage` в standalone-проекте).
 
 **Деплой:** многоступенчатый `Dockerfile` (build stage на `node:24-alpine` + `npx nest build`/`npx nx build`, рантайм
 stage копирует только `node_modules` и `dist`). `docker-compose.yml` + `Makefile` с таргетами `local-up`/`local-down`/
-`local-clean` (и `prod-*` в монорепозитории). Каждая новая переменная окружения обязана попасть **в три места**:
-Joi-схема валидации в `ConfigModule.forRoot()` приложения, корневой `.env.example`, `devops/.env.example` +
-`environment:`-блок сервиса в `docker-compose.prod.yml` — пропуск любого из них ломает прод-деплой.
+`local-clean`. Каждая новая переменная окружения обязана попасть **во все эти места**:
+Joi-схема валидации в `ConfigModule.forRoot()` приложения, `.env.example` и `environment:`-блок сервиса в compose-файле
+(в монорепозитории ещё `devops/.env.example`) — пропуск любого из них ломает прод-деплой.
 
 **Коммиты — без упоминания Claude:** сообщения коммитов не должны содержать `Co-Authored-By: Claude`, ссылки на
 `claude.ai/code` или любое иное упоминание того, что изменения сделаны с помощью Claude/AI-ассистента. Коммит —

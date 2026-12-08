@@ -123,6 +123,7 @@ function buildUnitKit(root: string) {
   write(root, `${KIT}/rules/codex.md`, '# rules/codex.md\n')
   write(kit, 'rules/RULES.md', '@core.md\n@base/naming.md\n')
   for (const path of ['rules/hooks/enforce-commit-rules.js', 'rules/hooks/flow-guard.js', 'rules/hooks/kit-sync.js',
+    'rules/hooks/jira-guard.js',
     'plugins/kit/skills/roadmap/SKILL.md', 'mods/quick-actions-opencode/index.js']) write(kit, path, 'fixture\n')
   return entries
 }
@@ -140,7 +141,7 @@ export function buildUnitFixture(): string {
     SessionStart: ['kit-sync.js', 'flow-guard.js'].map(name =>
       ({ ...hook(prefix, name), ...(codex ? { matcher: 'startup' } : {}) })),
     Stop: [hook(prefix, 'flow-guard.js')],
-    PreToolUse: [{ ...hook(prefix, 'flow-guard.js'), matcher: 'Bash' }],
+    PreToolUse: [{ ...hook(prefix, 'flow-guard.js'), matcher: 'Bash' }, { ...hook(prefix, 'jira-guard.js'), matcher: 'mcp__.*__jira_.*' }],
   })
   write(root, 'CLAUDE.md', `@${KIT}/rules/RULES.md\n`)
   write(root, '.claude/settings.json', JSON.stringify({

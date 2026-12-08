@@ -1,14 +1,17 @@
-import { Logger, ValidationPipe__VERSIONING_IMPORT__ } from '@nestjs/common';
+import { ValidationPipe__VERSIONING_IMPORT__ } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { useContainer } from 'class-validator';
+import { Logger } from 'nestjs-pino';
 
 import { AppModule } from '__APP_MODULE__';
 import { registerProcessGuards, runBootstrap } from '__GUARDS__';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
-  registerProcessGuards({ app, logger: new Logger('Process') });
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const logger = app.get(Logger);
+  app.useLogger(logger);
+  registerProcessGuards({ app, logger });
 
   app.setGlobalPrefix('api');
 __VERSIONING__  app.useGlobalPipes(

@@ -470,9 +470,9 @@
         "basis": "initial",
         "actualDays": null
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/scaffolding-nestjs-conventions/",
+      "status": "spec-validated",
+      "specPath": "docs/kit-usability/steps/scaffolding-nestjs-conventions/2026-12-08-scaffolding-nestjs-conventions-design.md",
       "testPlanPath": null,
       "planPath": null
     },

@@ -1,13 +1,17 @@
+// #if nx
 import nx from '@nx/eslint-plugin';
+// #endif
 import prettierConfig from 'eslint-config-prettier';
 import importPlugin from 'eslint-plugin-import';
 import prettierPlugin from 'eslint-plugin-prettier';
 import tseslint from 'typescript-eslint';
 
 export default [
+  // #if nx
   ...nx.configs['flat/base'],
   ...nx.configs['flat/typescript'],
   ...nx.configs['flat/javascript'],
+  // #endif
   prettierConfig,
   ...tseslint.configs.recommended.map((config) => ({
     ...config,
@@ -18,13 +22,16 @@ export default [
     },
   })),
   {
-    ignores: ['**/dist', '**/vite.config.*.timestamp*'],
+    ignores: ['**/dist', '**/coverage', '**/vite.config.*.timestamp*'],
   },
   {
     files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'],
+    // #if standalone
+    // Правила TypeScript ниже действуют и на JS-файлы, поэтому плагин нужен и им.
+    plugins: { '@typescript-eslint': tseslint.plugin },
+    // #endif
     rules: {
-      // Секцию @nx/enforce-module-boundaries имеет смысл держать только в Nx-монорепозитории с несколькими apps/libs.
-      // В standalone-проекте (без Nx) удалить это правило и сам импорт `nx` из @nx/eslint-plugin.
+      // #if nx
       '@nx/enforce-module-boundaries': [
         'error',
         {
@@ -38,6 +45,7 @@ export default [
           ],
         },
       ],
+      // #endif
       'no-console': ['error', { allow: ['error'] }],
       '@typescript-eslint/no-unused-vars': [
         'error',
@@ -65,7 +73,8 @@ export default [
     files: ['**/*.ts', '**/*.tsx', '**/*.cts', '**/*.mts'],
     languageOptions: {
       parserOptions: {
-        // В standalone-проекте оставить только './tsconfig.json' (без apps/*/libs/* glob-путей).
+        tsconfigRootDir: import.meta.dirname,
+        // #if nx
         project: [
           './tsconfig.base.json',
           './apps/*/tsconfig.json',
@@ -73,6 +82,10 @@ export default [
           './libs/*/tsconfig.json',
           './libs/*/tsconfig.*.json',
         ],
+        // #endif
+        // #if standalone
+        project: ['./tsconfig.json'],
+        // #endif
       },
     },
     rules: {

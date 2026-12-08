@@ -26,12 +26,12 @@ function assertParity(seed: Record<string, string>): { root: string; files: Reco
 test('I6 пустой проект: адаптер повторяет install-opencode.sh', () => {
   const config = JSON.parse(assertParity({}).files['opencode.jsonc'])
   assert.deepEqual(config.skills, [`./${KIT}/plugins/kit/skills`])
-  assert.deepEqual(config.plugins, [`./${KIT}/mods/quick-actions-opencode`, `./${KIT}/mods/pr-flow-opencode`])
+  assert.deepEqual(config.plugins, [`./${KIT}/mods/quick-actions-opencode`, `./${KIT}/mods/pr-flow-opencode`, `./${KIT}/mods/jira-guard-opencode`])
 })
 
 test('I3 проект с одними кнопками получает pr-flow', () => {
   const { files } = assertParity({ 'opencode.jsonc': `{ "plugins": ["./${KIT}/mods/quick-actions-opencode"] }\n` })
-  assert.deepEqual(JSON.parse(files['opencode.jsonc']).plugins, [`./${KIT}/mods/quick-actions-opencode`, `./${KIT}/mods/pr-flow-opencode`])
+  assert.deepEqual(JSON.parse(files['opencode.jsonc']).plugins, [`./${KIT}/mods/quick-actions-opencode`, `./${KIT}/mods/pr-flow-opencode`, `./${KIT}/mods/jira-guard-opencode`])
 })
 
 test('I7 свой JSONC с командой roadmap и источником скиллов сохраняется', () => {
@@ -96,7 +96,7 @@ test('U5 путь к киту и репозиторий берутся из па
   assert.ok(configFile, 'адаптер создаёт opencode.jsonc')
   const config = JSON.parse(configFile.content)
   assert.deepEqual(config.skills, ['./vendor/kit/plugins/kit/skills'])
-  assert.deepEqual(config.plugins, ['./vendor/kit/mods/quick-actions-opencode', './vendor/kit/mods/pr-flow-opencode'])
+  assert.deepEqual(config.plugins, ['./vendor/kit/mods/quick-actions-opencode', './vendor/kit/mods/pr-flow-opencode', './vendor/kit/mods/jira-guard-opencode'])
   assert.match(claude.find(a => a.path === 'CLAUDE.md')?.content ?? '', /@vendor\/kit\/rules\/RULES\.md/)
   assert.match(settingsFile.content, /vendor\/kit\/rules\/hooks\/enforce-commit-rules\.js/)
 })

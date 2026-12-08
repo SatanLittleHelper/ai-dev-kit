@@ -43,6 +43,17 @@
       }
     },
     {
+      "id": "jira-guard",
+      "kind": "mod",
+      "title": "Запрет Jira MCP",
+      "description": "Запрет Jira MCP-инструментов: агент работает с Jira через CLI кита",
+      "source": "./mods/jira-guard-opencode",
+      "delivery": {
+        "claude": false,
+        "codex": false
+      }
+    },
+    {
       "id": "angular-best-practices",
       "kind": "external-plugin",
       "description": "Angular best practices (сторонний плагин alfredoperez, закреплён по sha)",

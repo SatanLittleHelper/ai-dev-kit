@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Idempotently registers the task-flow hooks (rules/hooks/flow-guard.js: SessionStart, Stop, PreToolUse on Bash) in the
+# Idempotently registers the task-flow hooks (rules/hooks/flow-guard.js: SessionStart, Stop, PreToolUse on Bash) and the
+# Jira MCP ban (rules/hooks/jira-guard.js: PreToolUse on Jira MCP tools) in the
 # current project's committed .claude/settings.json; with --codex also in .codex/hooks.json (Codex then asks the
 # developer to approve the hooks once via /hooks). Same reasoning for the target files as install-kit-sync.sh.
 #
@@ -29,11 +30,18 @@ node "$MERGE_JS" "$PROJECT_ROOT/.claude/settings.json" "$CLAUDE_CMD" "flow-guard
 node "$MERGE_JS" "$PROJECT_ROOT/.claude/settings.json" "$CLAUDE_CMD" "flow-guard.js" --event Stop --timeout 10
 node "$MERGE_JS" "$PROJECT_ROOT/.claude/settings.json" "$CLAUDE_CMD" "flow-guard.js" --event PreToolUse --matcher Bash --timeout 10
 
+JIRA_REL=".claude/ai-dev-kit/rules/hooks/jira-guard.js"
+JIRA_MATCHER="mcp__.*__jira_.*"
+JIRA_CLAUDE_CMD="if [ -f \"\$CLAUDE_PROJECT_DIR/$JIRA_REL\" ]; then node \"\$CLAUDE_PROJECT_DIR/$JIRA_REL\"; fi"
+node "$MERGE_JS" "$PROJECT_ROOT/.claude/settings.json" "$JIRA_CLAUDE_CMD" "jira-guard.js" --event PreToolUse --matcher "$JIRA_MATCHER" --timeout 10
+
 if [ "$WITH_CODEX" -eq 1 ]; then
   CODEX_CMD="f=\"\$(git rev-parse --show-toplevel)/$REL\"; if [ -f \"\$f\" ]; then node \"\$f\"; fi"
   mkdir -p "$PROJECT_ROOT/.codex"
   node "$MERGE_JS" "$PROJECT_ROOT/.codex/hooks.json" "$CODEX_CMD" "flow-guard.js" --event SessionStart --matcher startup --timeout 10
   node "$MERGE_JS" "$PROJECT_ROOT/.codex/hooks.json" "$CODEX_CMD" "flow-guard.js" --event Stop --timeout 10
   node "$MERGE_JS" "$PROJECT_ROOT/.codex/hooks.json" "$CODEX_CMD" "flow-guard.js" --event PreToolUse --matcher Bash --timeout 10
-  echo "-- Codex: откройте проект в Codex и одобрите хуки task-flow через /hooks (один раз; после изменения скрипта — снова)"
+  JIRA_CODEX_CMD="f=\"\$(git rev-parse --show-toplevel)/$JIRA_REL\"; if [ -f \"\$f\" ]; then node \"\$f\"; fi"
+  node "$MERGE_JS" "$PROJECT_ROOT/.codex/hooks.json" "$JIRA_CODEX_CMD" "jira-guard.js" --event PreToolUse --matcher "$JIRA_MATCHER" --timeout 10
+  echo "-- Codex: откройте проект в Codex и одобрите хуки кита через /hooks (один раз; после изменения скрипта — снова)"
 fi
