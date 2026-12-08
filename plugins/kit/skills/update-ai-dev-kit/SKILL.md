@@ -11,6 +11,11 @@ description: Use when the user wants to bring this project's ai-dev-kit up to da
 
 ## Порядок
 
+0. Если нужно сначала показать, что изменится, без применения (`preview`: версии, диффы компонентов, существенный workflow, `nextCommand` — рабочее дерево и submodule не трогает):
+   ```
+   node <base>/../../tools/kit/cli/main.mts update --preview [--text]
+   ```
+   Отчёт `--preview` ничего не применяет; применение — пункт 1 ниже.
 1. Запустите из проекта, где `<base>` — «Base directory for this skill». Обновление идёт долго и печатает отчёт только в конце: дайте команде не меньше 10 минут.
    ```
    node <base>/../../tools/kit/cli/main.mts update

@@ -20,7 +20,7 @@ export function dispatch(argv: string[], cwd: string, runner: Runner = systemRun
   if (parsed.flags.help) return { code: 0, stdout: commandHelp(parsed.command), stderr: '' }
   const text = Boolean(parsed.flags['--text'])
   const agents = parsed.flags['--agents'] as string | undefined
-  if (parsed.command === 'update') return update({ cwd, text, agents, fromSha: parsed.flags['--from-sha'] as string | undefined }, runner)
+  if (parsed.command === 'update') return update({ cwd, text, agents, fromSha: parsed.flags['--from-sha'] as string | undefined, preview: Boolean(parsed.flags['--preview']) }, runner)
   if (parsed.command === 'doctor') return doctor({ cwd, text, agents }, runner)
   if (parsed.command === 'setup') return setup({ cwd, text }, runner)
   if (parsed.command === 'install') return install({ cwd, dryRun: Boolean(parsed.flags['--dry-run']), noButtons: Boolean(parsed.flags['--no-buttons']), bootstrap: Boolean(parsed.flags['--bootstrap']), agents, text, components: parsed.positionals }, runner)
