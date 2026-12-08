@@ -1,4 +1,7 @@
 {
+  "documents": {
+    "skipPlannotator": { "testPlan": true, "plan": true }
+  },
   "sidecar": {
     "profile": "codex",
     "profiles": {
