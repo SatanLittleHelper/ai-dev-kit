@@ -7,6 +7,7 @@ const HOOK_INSTALLERS: Record<string, string> = {
   'enforce-commit-rules.js': 'rules/hooks/install-hook.sh',
   'kit-sync.js': 'rules/hooks/install-kit-sync.sh',
   'flow-guard.js': 'rules/hooks/install-flow-guard.sh',
+  'jira-guard.js': 'rules/hooks/install-flow-guard.sh',
 }
 
 export function writtenFix(agent: Agent, item: string): string {

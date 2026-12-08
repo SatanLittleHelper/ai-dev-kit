@@ -55,9 +55,10 @@ export function requireKnown(entries: readonly Readonly<RegistryEntry>[], plugin
   if (unknown) throw new Error(`неизвестный плагин «${unknown}»`)
 }
 
-// Команды хуков kit-sync и flow-guard. Путь сабмодуля в них зашит так же, как в установщиках.
+// Команды хуков kit-sync, flow-guard и jira-guard. Путь сабмодуля в них зашит так же, как в установщиках.
 const SYNC = `${KIT_PATH}/rules/hooks/kit-sync.js`
 const GUARD = `${KIT_PATH}/rules/hooks/flow-guard.js`
+const JIRA = `${KIT_PATH}/rules/hooks/jira-guard.js`
 const MISSING = `{"systemMessage":"ai-dev-kit: submodule ${KIT_PATH} не инициализирован. Выполни: git submodule update --init ${KIT_PATH}"}`
 
 export function sessionHooks(agent: 'claude' | 'codex'): Hook[] {
@@ -68,11 +69,15 @@ export function sessionHooks(agent: 'claude' | 'codex'): Hook[] {
   const guard = agent === 'claude'
     ? `if [ -f "$CLAUDE_PROJECT_DIR/${GUARD}" ]; then node "$CLAUDE_PROJECT_DIR/${GUARD}"; fi`
     : `f="$(git rev-parse --show-toplevel)/${GUARD}"; if [ -f "$f" ]; then node "$f"; fi`
+  const jira = agent === 'claude'
+    ? `if [ -f "$CLAUDE_PROJECT_DIR/${JIRA}" ]; then node "$CLAUDE_PROJECT_DIR/${JIRA}"; fi`
+    : `f="$(git rev-parse --show-toplevel)/${JIRA}"; if [ -f "$f" ]; then node "$f"; fi`
   const flow = { command: guard, marker: 'flow-guard.js', timeout: 10 }
   return [
     { event: 'SessionStart', command: sync, marker: 'kit-sync.js', timeout: 10, ...startup },
     { ...flow, event: 'SessionStart', ...startup },
     { ...flow, event: 'Stop' },
     { ...flow, event: 'PreToolUse', matcher: 'Bash' },
+    { event: 'PreToolUse', command: jira, marker: 'jira-guard.js', matcher: 'mcp__.*__jira_.*', timeout: 10 },
   ]
 }

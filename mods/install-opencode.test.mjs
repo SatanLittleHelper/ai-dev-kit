@@ -50,7 +50,7 @@ test('O2: повтор идемпотентен', t => {
 test('I4: --no-buttons оставляет pr-flow', t => {
   const f = fixture(t)
   assert.equal(f.run(['--no-buttons']).status, 0)
-  assert.deepEqual(f.config().plugins, ['./.claude/ai-dev-kit/mods/pr-flow-opencode'])
+  assert.deepEqual(f.config().plugins, ['./.claude/ai-dev-kit/mods/pr-flow-opencode', './.claude/ai-dev-kit/mods/jira-guard-opencode'])
 })
 
 test('O4: путь к скиллам остаётся относительным при запуске установщика через симлинк', t => {

@@ -25,6 +25,7 @@
   // пойдёт не так — убери строку quick-actions из "plugins".
   "plugins": [
     "./mods/quick-actions-opencode",
-    "./mods/pr-flow-opencode"
+    "./mods/pr-flow-opencode",
+    "./mods/jira-guard-opencode"
   ]
 }
