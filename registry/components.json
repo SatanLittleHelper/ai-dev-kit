@@ -177,6 +177,11 @@
       "source": "./plugins/kit/tools/sidecar"
     },
     {
+      "id": "tool:split-pr",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/split-pr"
+    },
+    {
       "id": "tool:kit",
       "kind": "tool",
       "source": "./plugins/kit/tools/kit"
