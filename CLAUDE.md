@@ -13,6 +13,8 @@ Personal dev-conventions repo (`ai-dev-kit`), consumed by other projects three d
 - `plugins/kit/tools/` — TypeScript tools with a CLI that skills call; the source of each tool lives inside the `kit` plugin (no dependencies in the repo; Node 24 runs the `.mts` files directly). A skill calls a tool in place: `node <base>/../../tools/<name>/cli/main.mts`, where `<base>` is its «Base directory for this skill». Currently `flow/` (state machine and CLI of the task flow: stage order, `tmp/flow/<id>.json` state, transition timestamps and commands including `start`, `status`, `skip`, `time`, `forget`; no dependencies), `forgejo/` (Forgejo/Gitea API and CLI for the `forgejo-pr-dashboard`, `forgejo-pr-feedback` skills), `sidecar/` (a shared CLI for the `doc-review` and `sidecar-implement` skills: the `review` and `implement` groups drive the configured sidecar agent — `codex`/`claude`/`opencode` — with profile resolution from the `sidecar` dev-conventions block, checkpoint/resume state and a `hint` error envelope; no dependencies) and `jira/` (Playwright CLI `login` / `status` / `create` / `get` / `comment` / `edit` / `transition` and file-only `draft split|lint` for `jira-writer`; `playwright-core` is installed at runtime into `~/.config/ai-dev-kit/jira/`, in the repo it is only a dev-dependency for the tests). The shared `pr-flow/` core also lives here. The Claude Code and Codex PR-flow plugins get generated copies of the core and the Forgejo CLI, and Codex gets a generated `SKILL.md`. OpenCode imports the core and CLI from the kit.
 - `plugins/kit/tools/nest-scaffold/` — CLI of the `scaffolding-nestjs-app` skill (`detect`, `create`): environment detection, the official Nest/Nx generator, baseline dependencies and files. Node 24, no dependencies; the generated apps' templates are in its `templates/`.
 - `plugins/kit/tools/roadmap/` — roadmap CLI (`validate`, `init`, `estimate`, `status`, `pick`, `close`, `mark`, `finish`). Node 24, no dependencies.
+- `plugins/kit/tools/changes/` — `scope`: the comparison base and the changed files of the current branch, for `simplify` and `test-run`. Node 24, no dependencies.
+- `plugins/kit/tools/test-run/` — deterministic part of `testing-changes` (`preflight`, `inspect`, `start`, `stop`, `browser-check`, `summary`, `cleanup`). Node 24, no dependencies; macOS and Linux.
 - `plugins/kit/tools/split-pr/` — splits an uncommitted diff into a stacked chain of blocks for `splitting-pr` (`init`, `plan`, `approve`, `commit`, `reviewed`, `record-pr`, `status`). Node 24, no dependencies.
 
 There is no application build or lint step here — the repo is markdown content, bash and Node scripts (`setup.sh`, `rules/build-agents-md.sh`, `rules/hooks/*`, `mods/*.sh`, `mods/*.js`, `defaults/install-dev-conventions.sh`) and the mods in `mods/`. The scripts have tests (`node --test`, see Commands). A mod's tests run with `claude plugin test mods/<name>`; validate with `claude plugin validate mods/<name>` and `claude plugin validate .` (marketplace).
@@ -70,6 +72,11 @@ node --test 'plugins/kit/tools/nest-scaffold/test/*.test.mts'
 Run the tests of the roadmap tool:
 ```bash
 node --test 'plugins/kit/tools/roadmap/test/*.test.mts'
+```
+
+Run the tests of the changes and test-run tools (test-run starts real child processes and local ports):
+```bash
+node --test 'plugins/kit/tools/changes/test/*.test.mts' 'plugins/kit/tools/test-run/test/*.test.mts'
 ```
 
 Run the tests of the split-pr tool:

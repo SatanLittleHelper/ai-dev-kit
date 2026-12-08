@@ -1,17 +1,14 @@
 # Test Plan
 
-## 1. Find the base and the diff
+## 1. Collect the inputs
 
-- Base: the branch this branch was created from in this session, if known; otherwise `main`. Several candidates and no way to tell: ask once with `AskUserQuestion`.
-- Diff: `git diff <base>...HEAD` plus uncommitted work (`git diff HEAD` and `git status --short` for untracked files). Read the changed files, not just the stat.
+Run `inspect` (with `--base <ref>` when you know the branch was created from another branch). It returns the changed files (`scope`), the ticket and task documents, e2e suites, the surface of each file, the run id and the paths for the plan, the report and the evidence.
 
-## 2. Find the task documents
+Read the changed files and their diff against `scope.base`, not just the list.
 
-1. Ticket id: the first match of `[A-Z]+-[0-9]+` in the branch name (`git branch --show-current`).
-2. Roadmap step: `docs/*/roadmap-state.json` and step folders `docs/*/steps/*/` that mention the ticket. Read the step design and plan there.
-3. Otherwise search `docs/` for the ticket id.
+## 2. Read the task documents
 
-No documents is fine: say so in the plan. Take expected results from the design's requirements and success criteria and the plan's checks. Where a document and the code disagree, record it under "Open questions" in the plan instead of choosing silently.
+Read `documents`. No documents is fine: say so in the plan. Take expected results from the design's requirements and success criteria and the plan's checks. Where a document and the code disagree, record it under "Open questions" in the plan instead of choosing silently.
 
 ## 3. Turn changes into tests
 
@@ -28,7 +25,7 @@ Unit tests, lint and build are not part of this plan: they belong to the project
 
 If an automated e2e suite already covers a changed behavior, it goes into the plan as a test of kind `e2e`, next to the manual ones.
 
-1. Find the suites: `testing.e2e` from the config; otherwise `npx nx show projects --with-target e2e`, folders and projects named `*-e2e` or `e2e`, `playwright.config.*`, `cypress.config.*`, and `test:e2e` scripts in `package.json`.
+1. The suites are in `e2e` of the `inspect` answer.
 2. Pick the specs: read the spec files and titles, and match them against the changed behaviors (endpoints, routes, components, messages). Select only the specs that exercise a changed behavior.
 3. Write each selection as a test: steps are the exact command, narrowed to the selected specs when the runner allows it; the expected result is "all selected specs pass", with the behaviors they cover named.
 4. A manual test that an e2e spec fully covers may be dropped; say so in the plan.
@@ -36,7 +33,7 @@ If an automated e2e suite already covers a changed behavior, it goes into the pl
 
 ## 4. Classify every test
 
-Match each changed path against `testing.surfaces` (glob → kind). Without config, infer from the code (HTTP controllers → `api`, Angular/React app → `web`, Max bot or mini app → `max-bot` / `max-miniapp`); unsure: ask.
+`surfaces` of the `inspect` answer groups the changed files by kind. For `unclassified` files infer from the code (HTTP controllers → `api`, Angular/React app → `web`, Max bot or mini app → `max-bot` / `max-miniapp`); unsure: ask. Files with no observable behavior need no kind.
 
 | Kind | Tool | Rule |
 |---|---|---|
@@ -83,7 +80,4 @@ Write the plan in Russian with the template below. Every test has preconditions 
 
 ## 6. Save the plan
 
-- Task belongs to a roadmap step: `docs/<feature-slug>/steps/<step-slug>/YYYY-MM-DD-<ticket>-test-plan.md`.
-- Otherwise: `tmp/test-plans/YYYY-MM-DD-<branch>-test-plan.md`.
-
-Never commit the plan unless the user asks.
+Save it to `planPath` of the `inspect` answer. Never commit the plan unless the user asks.
