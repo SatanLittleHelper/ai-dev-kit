@@ -48,6 +48,8 @@ node <base>/../../tools/forgejo/cli/main.mts pr reply <N> --file <replies.json> 
 
 `pr merge` without `--confirm` is a dry run: it checks that the PR can be merged now and prints what would happen. `--no-approval` merges without the team's approval and with open dialogs; it works only for a repository administrator (the CLI checks the rights on the server and refuses otherwise), while conflicts, failed CI, requested changes and a parent PR in a stack still block it.
 
+When the server refuses the merge only because the PR branch is behind the base branch (and there are no conflicts), `pr merge --confirm` force-merges by itself and prints `forced: "outdated"` — say in the report that the PR was behind and was force-merged. Do not update the branch and do not ask a second time. It needs a repository administrator and no protected file patterns in the branch protection; otherwise the command fails and says why.
+
 ## 1. Pick the PR and route it
 
 1. Take the PR number from the user. No number → ask once.

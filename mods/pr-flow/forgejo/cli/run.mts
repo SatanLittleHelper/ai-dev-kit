@@ -2,7 +2,7 @@ import { resolveConfig, TOKEN_ENV } from '../src/config.mts'
 import type { Config } from '../src/config.mts'
 import { groupRows, intakeItems, loadPr, pullRows, routeOf, stackDescendantsOf } from '../src/status.mts'
 import { renderDashboard } from '../src/dashboard.mts'
-import { PublishUnknownError } from '../src/types.mts'
+import { OutdatedBranchError, PublishUnknownError } from '../src/types.mts'
 import type { ForgeProvider, PullDraft, MergeMethod } from '../src/types.mts'
 import { CliError, parseDraft, parsePullDraft, parseReplies } from './draft.mts'
 import { digestOf, renderPreview } from './preview.mts'
@@ -156,12 +156,28 @@ async function execute(argv: string[], io: Io): Promise<void> {
     if (!confirm) return print(io, { dryRun: true, action: 'merge', pull: number, base: route.baseRef, method, ci: route.ci, ...(noApproval ? { noApproval: true } : {}) })
     // Дети считаем до слияния: после него Forgejo перенацеливает их на основную ветку и связь теряется.
     const stackOpen = stackDescendantsOf((await provider.getPull(number)), await provider.listPulls('open'))
-    await provider.mergePull(number, method as MergeMethod, route.headSha, noApproval)
-    return print(io, { merged: true, pull: number, method, stackOpen })
+    const forced = await merge(provider, number, method as MergeMethod, route.headSha, noApproval)
+    return print(io, { merged: true, pull: number, method, ...(forced ? { forced } : {}), stackOpen })
   }
   if (draft) return print(io, { published: true, ...(await provider.publishReview(number, draft)) })
   await provider.publishReplies(number, replies ?? [])
   return print(io, { published: true, count: replies?.length ?? 0 })
+}
+
+// Отставание от базовой ветки — единственный отказ сервера, который обходим сами: остальные условия к этому моменту уже пройдены.
+async function merge(provider: ForgeProvider, number: number, method: MergeMethod, headSha: string, force: boolean): Promise<'outdated' | undefined> {
+  try {
+    await provider.mergePull(number, method, headSha, force)
+    return undefined
+  } catch (error) {
+    if (!(error instanceof OutdatedBranchError)) throw error
+    const blocked = !(await provider.isRepoAdmin()) ? 'влить принудительно может только администратор репозитория'
+      : await provider.hasProtectedFiles() ? 'в репозитории настроены защищённые файлы, принудительное слияние обошло бы и эту проверку'
+        : null
+    if (blocked) throw new CliError(`PR ${number} отстаёт от базовой ветки: ${blocked}`, FAILURE_CODE)
+    await provider.mergePull(number, method, headSha, true)
+    return 'outdated'
+  }
 }
 
 function exitCodeOf(error: unknown): number {

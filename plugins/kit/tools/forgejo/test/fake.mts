@@ -1,3 +1,4 @@
+import { OutdatedBranchError } from '../src/types.mts'
 import type { MergeMethod, CiStatus, Comment, ForgeProvider, PullRequest, Reply, Review, ReviewDraft, Thread } from '../src/types.mts'
 
 export interface FakeData {
@@ -9,6 +10,8 @@ export interface FakeData {
   threads?: Record<number, { threads: Thread[]; general: Comment[] }>
   publishReviewError?: Error
   mergeError?: Error
+  outdated?: boolean
+  protectedFiles?: boolean
   publishRepliesError?: Error
   admin?: boolean
 }
@@ -29,6 +32,7 @@ export function fakeProvider(data: FakeData): FakeProvider {
     replied,
     currentUser: async () => data.me,
     isRepoAdmin: async () => data.admin ?? false,
+    hasProtectedFiles: async () => data.protectedFiles ?? false,
     listPulls: async state => data.pulls.filter(item => item.state === state),
     findOpenPull: async head => data.pulls.find(item => item.state === 'open' && item.headRef === head) ?? null,
     createPull: async () => ({ number: 1, url: 'fake://1' }),
@@ -52,6 +56,7 @@ export function fakeProvider(data: FakeData): FakeProvider {
     },
     mergePull: async (number, method, headSha, force) => {
       if (data.mergeError) throw data.mergeError
+      if (data.outdated && !force) throw new OutdatedBranchError('ветка отстаёт')
       merged.push({ number, method, headSha, ...(force ? { force: true as const } : {}) })
     },
     pullRef: number => `refs/pull/${number}/head`,

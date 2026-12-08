@@ -288,3 +288,23 @@ test('U118: pr merge --no-approval по-прежнему блокируют ко
     assert.deepEqual(h.fake.merged, [], name)
   }
 })
+
+test('U122: pr merge --confirm вливает принудительно, если мешает только отставшая ветка', async () => {
+  const h = harness({ admin: true, outdated: true, pulls: [pull({ number: 42 })], reviews: { 42: [review()] } })
+  assert.equal(await h.exec('pr', 'merge', '42', '--confirm'), 0)
+  assert.deepEqual(h.fake.merged, [{ number: 42, method: 'merge', headSha: 'h2', force: true }])
+  assert.deepEqual(JSON.parse(h.out.join('\n')), { merged: true, pull: 42, method: 'merge', forced: 'outdated', stackOpen: [] })
+})
+
+test('U123: отставшую ветку не вливают принудительно не-администратору и при защищённых файлах', async () => {
+  const cases: Array<[Partial<FakeData>, RegExp]> = [
+    [{ admin: false }, /администратор/],
+    [{ admin: true, protectedFiles: true }, /защищённые файлы/],
+  ]
+  for (const [data, message] of cases) {
+    const h = harness({ outdated: true, pulls: [pull({ number: 42 })], reviews: { 42: [review()] }, ...data })
+    assert.equal(await h.exec('pr', 'merge', '42', '--confirm'), 1)
+    assert.match(h.err.join('\n'), message)
+    assert.deepEqual(h.fake.merged, [])
+  }
+})

@@ -3,11 +3,14 @@ import {
   EVENTS, REVIEW_STATES, login, parseThreadKey, toCiStatus, toGeneralComment, toPull, toReview, toThreads,
 } from './mappers.mts'
 import type { RawCombinedStatus, RawIssueComment, RawPull, RawReview, RawReviewComment } from './mappers.mts'
-import { PublishUnknownError } from './types.mts'
+import { OutdatedBranchError, PublishUnknownError } from './types.mts'
 import type { ForgeProvider, ProviderDeps, Review } from './types.mts'
 
 const RECONCILE_ATTEMPTS = 3
 const RECONCILE_PAUSE_MS = 5000
+// Forgejo проверяет защиту ветки по порядку: статус-чеки, апрувы, запрошенные изменения, запросы ревью, затем отставание.
+// Значит, этот текст отказа гарантирует, что всё перед ним пройдено (дальше только защищённые файлы).
+const OUTDATED_REASON = 'The head branch is behind the base branch'
 
 // Сервер явно отклонил запрос (4xx кроме 408): ничего не применено, ошибку можно показать как есть.
 function rejectedByServer(error: unknown): boolean {
@@ -116,10 +119,13 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
         }
       }
     },
+    hasProtectedFiles: async () => ((await call('GET', `${repoPath}/branch_protections`)) as Array<{ protected_file_patterns?: string }>)
+      .some(rule => Boolean(rule.protected_file_patterns)),
     mergePull: async (number, method, headSha, force = false) => {
       try {
         await call('POST', `${repoPath}/pulls/${number}/merge`, { Do: method, head_commit_id: headSha, delete_branch_after_merge: true, ...(force ? { force_merge: true } : {}) })
       } catch (error) {
+        if (!force && rejectedByServer(error) && (error as Error).message.includes(OUTDATED_REASON)) throw new OutdatedBranchError((error as Error).message)
         if (rejectedByServer(error)) throw error
         throw new PublishUnknownError(`${(error as Error).message}; статус слияния неизвестен — проверьте PR ${number} через pr get перед повтором`)
       }
