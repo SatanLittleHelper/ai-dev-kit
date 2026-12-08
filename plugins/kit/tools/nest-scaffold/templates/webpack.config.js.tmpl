@@ -1,0 +1,44 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { NxAppWebpackPlugin } = require('@nx/webpack/app-plugin');
+const { ExternalsPlugin } = require('webpack');
+const { dependencies = {} } = JSON.parse(
+  readFileSync(new URL('__ROOT_MANIFEST__', import.meta.url), 'utf8'),
+);
+
+// Пакеты из dependencies подключаются через import, библиотеки workspace попадают в бандл.
+const external = ({ request }, callback) => {
+  const name = request.split('/').slice(0, request.startsWith('@') ? 2 : 1).join('/');
+  const version = dependencies[name];
+  return version && !/^(\*$|workspace:|file:)/.test(version) ? callback(null, request) : callback();
+};
+
+export default {
+  output: {
+    path: join(import.meta.dirname, '__OUTPUT_PATH__'),
+    clean: true,
+    module: true,
+    chunkFormat: 'module',
+    library: { type: 'module' },
+  },
+  experiments: { outputModule: true },
+  resolve: { extensionAlias: { '.js': ['.ts', '.js'] } },
+  plugins: [
+    new NxAppWebpackPlugin({
+      target: 'node',
+      compiler: 'tsc',
+      main: './src/main.ts',
+      tsConfig: './tsconfig.app.json',
+      assets: ['./src/assets'],
+      optimization: false,
+      outputHashing: 'none',
+      generatePackageJson: false,
+      sourceMap: true,
+      externalDependencies: 'none',
+    }),
+    new ExternalsPlugin('module-import', external),
+  ],
+};

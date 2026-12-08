@@ -2,7 +2,7 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nes
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
-import { ApiResponse } from '../types/api.types'; // TODO: точный относительный путь зависит от места файла
+import { ApiResponse } from '../types/api.types.js'; // TODO: точный относительный путь зависит от места файла
 
 @Injectable()
 export class ApiResponseInterceptor implements NestInterceptor {

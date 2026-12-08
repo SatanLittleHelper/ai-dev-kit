@@ -1,7 +1,7 @@
 import type { Options } from 'pino-http';
 import type { Params } from 'nestjs-pino';
-import { REDACT_AUTH_HEADER_PATHS } from './pino-config.constants';
-import type { AppLoggerOptions, PinoConfig } from './pino-config.types';
+import { REDACT_AUTH_HEADER_PATHS } from './pino-config.constants.js';
+import type { AppLoggerOptions, PinoConfig } from './pino-config.types.js';
 
 function isBlacklistedLogEntry(data: unknown, blacklist: string[]): boolean {
   return (

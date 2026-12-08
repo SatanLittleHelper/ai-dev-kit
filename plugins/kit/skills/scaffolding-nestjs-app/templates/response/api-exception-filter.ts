@@ -2,7 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from
 import { isAxiosError } from 'axios';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 
-import { ApiResponse } from '../types/api.types'; // TODO: точный относительный путь зависит от места файла
+import { ApiResponse } from '../types/api.types.js'; // TODO: точный относительный путь зависит от места файла
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
