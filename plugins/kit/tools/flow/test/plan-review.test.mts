@@ -99,9 +99,9 @@ test('U5: показывает выборку на стабильном пути
 
   const updated = content.replace('Изменить рабочий код.', 'Добавить рабочий код.').replace('testFixture = 1', 'testFixture = 2')
   writeFileSync(draft, updated)
-  const second = stubRunners({ review: [REVIEW], result: { decision: 'approved' } })
+  const second = stubRunners({ result: { decision: 'approved' } })
   assert.equal(submit(second.runners).result, 'pending')
-  assert.equal(second.calls.review[0].draft, draft)
+  assert.equal(second.calls.review.length, 0, 'в цикле с человеком ревью не перезапускается')
   assert.equal(second.calls.plannotator[0].draft, shown)
   assert.match(readFileSync(shown, 'utf8'), /Добавить рабочий код/)
   assert.equal(wait().result, 'approved')

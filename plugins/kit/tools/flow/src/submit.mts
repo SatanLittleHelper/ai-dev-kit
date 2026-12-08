@@ -75,6 +75,7 @@ function submit({ root, cwd, id, draft, runners, now, agent, reviewJobId }: Subm
   const sameManualStage = session?.stage === stage
   let skipPlannotator = false
   let skipDocReview = false
+  let humanLoop = false
   if (isReviewedStage(stage)) {
     let policy
     try {
@@ -84,10 +85,15 @@ function submit({ root, cwd, id, draft, runners, now, agent, reviewJobId }: Subm
     }
     // Открытая или отклонённая ручная сессия продолжает ручной маршрут; незавершённое фоновое ревью не отменяется настройкой.
     skipPlannotator = policy.skipPlannotator && !sameManualStage
-    skipDocReview = policy.skipDocReview && !reviewJobId && state.reviews?.[stage]?.status !== 'waiting'
+    if (!reviewJobId && state.reviews?.[stage]?.status !== 'waiting') {
+      skipDocReview = policy.skipDocReview
+      // Человек уже работает с документом (показ возвращал замечания): до approved повторное
+      // ревью агентом не запускается — правки после его замечаний идут сразу на новый показ.
+      humanLoop = !skipDocReview && (state.annotated?.includes(stage) ?? false)
+    }
   }
 
-  return submitDocument({ root, state, stage, draftFile, targetFile, target, runners, now, session, skipPlannotator, skipDocReview })
+  return submitDocument({ root, state, stage, draftFile, targetFile, target, runners, now, session, skipPlannotator, skipDocReview: skipDocReview || humanLoop, docReviewSkipped: skipDocReview })
 }
 
 interface DocumentFlow {
@@ -102,9 +108,11 @@ interface DocumentFlow {
   session?: Session
   skipPlannotator: boolean
   skipDocReview: boolean
+  // Пропуск по настройке documents.skipDocReview (в отличие от человеческого цикла) помечает закрытие стадии docReviewSkipped.
+  docReviewSkipped: boolean
 }
 
-function submitDocument({ root, state, stage, draftFile, target, targetFile, runners, now, session, skipPlannotator, skipDocReview }: DocumentFlow): FlowResponse {
+function submitDocument({ root, state, stage, draftFile, target, targetFile, runners, now, session, skipPlannotator, skipDocReview, docReviewSkipped }: DocumentFlow): FlowResponse {
   const reviewedHash = isReviewedStage(stage) && !skipDocReview ? fileHash(root, draftFile) : null
   let review: ReviewSummary | undefined
   if (isReviewedStage(stage) && !skipDocReview) {
@@ -132,7 +140,7 @@ function submitDocument({ root, state, stage, draftFile, target, targetFile, run
     if (draftHash === null) return blocked(`Черновик не найден: ${draftFile}.`)
     return finalizeDocument(root, state, {
       stage, draft: draftFile, draftHash, target,
-      ...(skipDocReview ? { docReviewSkipped: true as const } : {}),
+      ...(docReviewSkipped ? { docReviewSkipped: true as const } : {}),
     })
   }
 
@@ -157,7 +165,7 @@ function submitDocument({ root, state, stage, draftFile, target, targetFile, run
 
     mkdirSync(dirname(resultFile), { recursive: true })
     const reviewView = view ? { path: view.path, hash: view.reviewHash } : undefined
-    state.session = { stage, draft: draftFile, ...(reviewView ? { reviewView } : {}), target, resultFile, draftHash, status: 'open', startedAt: now.toISOString(), ...(skipDocReview ? { docReviewSkipped: true as const } : {}) }
+    state.session = { stage, draft: draftFile, ...(reviewView ? { reviewView } : {}), target, resultFile, draftHash, status: 'open', startedAt: now.toISOString(), ...(docReviewSkipped ? { docReviewSkipped: true as const } : {}) }
     writeState(root, state)
     try {
       runners.plannotator.start({ draft: view?.path ?? draftFile, resultFile, cwd: root })
