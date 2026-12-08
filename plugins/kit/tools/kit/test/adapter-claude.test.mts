@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { projectArtifacts } from '../src/adapter.mts'
 import { createClaudeAdapter } from '../src/adapters/claude.mts'
 import { CLAUDE_FILES as FILES, entries, expected, installClaude, KIT, makeProject, snapshot } from './adapter-support.mts'
-import { REPO_ROOT } from './fixtures.mts'
 
 const adapter = createClaudeAdapter({ stackPlugins: ['nestjs-best-practices'] })
 
-// Шаг CLAUDE.md берётся из самого setup.sh, чтобы изменение скрипта было замечено.
+// C2: импорт в CLAUDE.md добавляет адаптер claude на `kit install`; wire-шага в setup.sh
+// больше нет, поэтому parity эмулирует прежнюю проводку: файл создаётся, строка импорта дописывается.
 function wireClaudeMd(root: string): void {
-  const setup = readFileSync(join(REPO_ROOT, 'setup.sh'), 'utf8')
-  const step = setup.slice(setup.indexOf('# 3. CLAUDE.md wiring'), setup.indexOf('# 3b.'))
-  const script = `set -euo pipefail\nlog() { :; }\nIMPORT_LINE="@${KIT}/rules/RULES.md"\n${step}`
-  const result = spawnSync('bash', ['-c', script], { cwd: root, encoding: 'utf8' })
-  assert.equal(result.status, 0, result.stderr)
+  const path = join(root, 'CLAUDE.md')
+  const current = existsSync(path) ? readFileSync(path, 'utf8') : ''
+  writeFileSync(path, `${current}\n@${KIT}/rules/RULES.md\n`)
 }
 
 function assertParity(seed: Record<string, string>): Record<string, string> {

@@ -57,6 +57,24 @@ export function validateAgentConfig(root: string): void {
   readObject(root, LOCAL_FILE)
 }
 
+// Файловый детект — политика читающих команд (status/doctor), а не install.
+export function detectAgents(root: string): Agent[] {
+  return [
+    'claude',
+    ...(existsSync(join(root, '.codex')) ? ['codex' as const] : []),
+    ...(existsSync(join(root, 'opencode.jsonc')) ? ['opencode' as const] : []),
+  ]
+}
+
+export type AgentChoice = { tty: boolean; prompt: (agents: Agent[]) => Agent[] }
+
+// install: аргумент → kit.agents → вопрос только при терминале; файловый детект не применяется.
+export function selectAgentsForInstall(root: string, argument: string | undefined, ctx: AgentChoice): Agent[] | 'needs-input' {
+  const resolved = resolveAgents(root, argument)
+  if (resolved) return resolved
+  return ctx.tty ? ctx.prompt([...AGENTS]) : 'needs-input'
+}
+
 export function saveAgents(root: string, agents: Agent[]): void {
   const config = readObject(root, PROJECT_FILE)
   config.kit = { ...(isObject(config.kit) ? config.kit : {}), agents }
