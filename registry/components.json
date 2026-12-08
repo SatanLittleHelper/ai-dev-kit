@@ -158,6 +158,11 @@
       "source": "./plugins/kit/skills/update-ai-dev-kit"
     },
     {
+      "id": "tool:changes",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/changes"
+    },
+    {
       "id": "tool:flow",
       "kind": "tool",
       "source": "./plugins/kit/tools/flow"
@@ -191,6 +196,11 @@
       "id": "tool:split-pr",
       "kind": "tool",
       "source": "./plugins/kit/tools/split-pr"
+    },
+    {
+      "id": "tool:test-run",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/test-run"
     },
     {
       "id": "tool:kit",

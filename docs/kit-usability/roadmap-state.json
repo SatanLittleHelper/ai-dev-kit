@@ -1,7 +1,7 @@
 {
   "feature": "kit-usability",
   "roadmapPath": "docs/kit-usability/2026-12-03-kit-usability-roadmap.md",
-  "updatedAt": "2026-12-08T09:50:09.360Z",
+  "updatedAt": "2026-12-08T10:16:24.681Z",
   "steps": [
     {
       "id": "A1",
@@ -510,19 +510,19 @@
       ],
       "estimate": {
         "manual": {
+          "min": 2,
+          "max": 4
+        },
+        "agent": {
           "min": 1,
           "max": 2.5
         },
-        "agent": {
-          "min": 0.5,
-          "max": 1.5
-        },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.1
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/simplify-testing-cli/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/simplify-testing-cli/2026-12-08-simplify-testing-cli-design.md",
       "testPlanPath": null,
       "planPath": null
     },

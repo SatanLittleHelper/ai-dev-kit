@@ -4,6 +4,10 @@ Written after the tests while the apps are still running, in Russian, from the r
 
 **Evidence goes into the report itself, as data.** The report is read in Plannotator, where file links cannot be opened. For every test (passed or failed) paste the actual data in a code block: the DB query output, the `curl` status and response body, the script output, a snapshot or console excerpt. Trim long output to the lines that prove the result and say it was trimmed. A path under `tmp/reports/<run>/` may be added next to the data, never instead of it. Screenshots are the only evidence that stays a path: describe in words what the screenshot shows.
 
+## Summary
+
+Write the results to `<evidenceDir>results.json` as `[{ "id": "T1", "status": "passed | notes | failed | skipped", "reason": "<for skipped>" }]` and run `summary --plan <plan> --results <that file>`. Insert its `markdown` (verdict, summary, results, skipped tests) into the report as is; follow `detailsOrder` in «Подробности». `failed`: fix the results file or run the missing test — never edit the counts by hand.
+
 ## Template
 
 ```markdown
@@ -14,21 +18,8 @@ Written after the tests while the apps are still running, in Russian, from the r
 **Дата:** YYYY-MM-DD
 **Ветка:** `<ветка>`
 **Тест-план:** `<путь>`
-**Вердикт:** ПРОЙДЕНО | ЕСТЬ ОШИБКИ | ЕСТЬ ПРОПУСКИ
 
-## Сводка
-
-| Всего | Пройдено | Пройдено с замечаниями | Провалено | Пропущено |
-|---|---|---|---|---|
-| N | N | N | N | N |
-
-## Результаты
-
-| ID | Тест | Статус |
-|---|---|---|
-| T1 | <название> | пройден с замечаниями |
-| T2 | <название> | провален |
-| T3 | <название> | пройден |
+<markdown из `summary`>
 
 ## Подробности
 
@@ -56,10 +47,6 @@ Written after the tests while the apps are still running, in Russian, from the r
 - **Доказательства:** <ответ curl, фрагмент лога и вывод скрипта прямо в блоке кода; для скриншота путь и описание словами>
 - **Предположительная причина:** <если ясна по логам, иначе «не установлена»>
 
-## Пропущенные тесты
-
-<ID, причина, или «нет»>
-
 ## Побочные эффекты после тестов
 
 <что осталось и что сделать вручную, или «нет»>
@@ -71,13 +58,10 @@ Written after the tests while the apps are still running, in Russian, from the r
 
 Status `пройден с замечаниями`: the expected result is met, but something worth the reader's attention was seen (warning in logs, slow response, UI glitch, deviation from the plan that is not a failure). Such tests count as passed in the verdict, and their details come first in «Подробности», before plain passed tests.
 
-Verdict: `ПРОЙДЕНО` only when every test passed; any failed test gives `ЕСТЬ ОШИБКИ`; skipped tests without failures give `ЕСТЬ ПРОПУСКИ`.
-
 ## Save
 
-- Roadmap step: `docs/<feature-slug>/steps/<step-slug>/YYYY-MM-DD-<ticket>-test-report.md`.
-- Otherwise: `tmp/reports/YYYY-MM-DD-<branch>-test-report.md`.
+Save the report to `reportPath` of the `inspect` answer (`cleanup` expects it there).
 
 ## Show
 
-Show the saved report with Plannotator: invoke the `plannotator-annotate` skill on the report file (`plannotator annotate <path>`). Keep the turn open until it returns a final result; an empty poll is not a result. Outcomes: approved ("Done") → Teardown, then Cleanup of documents: delete the test plan and the report (`references/environment.md`). Annotations → handle each one; the apps keep running, so a re-check is possible; show the updated report again. Dismissed → Teardown only (plan and report stay). Then process every annotation before continuing. Fix code only if the user asks. Never commit the report unless the user asks.
+Show the saved report with Plannotator: invoke the `plannotator-annotate` skill on the report file. Keep the turn open until it returns a final result; an empty poll is not a result. Outcomes: approved ("Done") → Teardown, then `cleanup` (`references/environment.md` § Teardown). Annotations → handle each one; the apps keep running, so a re-check is possible; show the updated report again. Dismissed → Teardown only (plan and report stay). Then process every annotation before continuing. Fix code only if the user asks. Never commit the report unless the user asks.
