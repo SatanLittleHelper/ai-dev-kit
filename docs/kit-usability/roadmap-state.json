@@ -249,7 +249,7 @@
         "actualDays": null
       },
       "stepFolder": "docs/kit-usability/steps/install-final-report/",
-      "status": "not-started",
+      "status": "closed",
       "specPath": "docs/kit-usability/steps/install-final-report/2026-12-07-install-final-report-design.md",
       "testPlanPath": null,
       "planPath": null
@@ -273,9 +273,9 @@
         "basis": "initial",
         "actualDays": null
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/update-preview/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/update-preview/2026-12-08-update-preview-design.md",
       "testPlanPath": null,
       "planPath": null
     },
@@ -298,10 +298,10 @@
         "basis": "initial",
         "actualDays": null
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
-      "testPlanPath": null,
+      "stepFolder": "docs/kit-usability/steps/update-report/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/update-report/2026-12-08-update-report-design.md",
+      "testPlanPath": "docs/kit-usability/steps/update-report/2026-12-08-C5-update-report-tests.md",
       "planPath": null
     },
     {
@@ -323,10 +323,10 @@
         "basis": "initial",
         "actualDays": null
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
-      "testPlanPath": null,
+      "stepFolder": "docs/kit-usability/steps/update-rollback/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/update-rollback/2026-12-08-update-rollback-design.md",
+      "testPlanPath": "docs/kit-usability/steps/update-rollback/2026-12-08-C6-update-rollback-tests.md",
       "planPath": null
     },
     {
@@ -348,9 +348,9 @@
         "basis": "initial",
         "actualDays": null
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/kit-usability/steps/machine-bootstrap/",
+      "status": "closed",
+      "specPath": "docs/kit-usability/steps/machine-bootstrap/2026-12-08-machine-bootstrap-design.md",
       "testPlanPath": null,
       "planPath": null
     },
@@ -571,7 +571,7 @@
         "actualDays": null
       },
       "stepFolder": null,
-      "status": "not-started",
+      "status": "closed",
       "specPath": null,
       "testPlanPath": null,
       "planPath": null,
