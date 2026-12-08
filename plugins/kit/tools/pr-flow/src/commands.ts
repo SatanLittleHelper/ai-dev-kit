@@ -10,7 +10,7 @@ const PR_REQUESTS = [
   /(?<![\p{L}])(сделай|создай|открой|оформи|подготовь)\s+(мне\s+|нам\s+)?(пр|pr|pull\s*request|пулл?-?реквест)(?![\p{L}])/iu,
   /(?<![\p{L}])(open|create|make)\s+(a\s+)?(pr|pull\s*request)(?![\p{L}])/iu,
 ]
-const GIT_COMMIT = /(?:^|[;&|(]\s*)git\s+((?:-[Cc]\s+\S+\s+)*)commit(?![\w-])/g
+export const GIT_COMMIT = /(?:^|[;&|(\n])[ \t]*(?:(?:then|do|else|\{|!)[ \t]+)*(?:\w+=\S+[ \t]+)*git[ \t]+((?:-[Cc][ \t]+\S+[ \t]+)*)commit(?![\w-])/g
 const OTHER_DIR = /(?:^|\s)-C\s+(?!\s|(?:""|'')\s)/
 const GH_PR_CREATE = /(?:^|[;&|(]\s*)gh\s+pr\s+create(?![\w-])/
 const FORGEJO_PULLS = /\/api\/v1\/repos\/[^/\s'"]+\/[^/\s'"]+\/pulls(?:[?'"\s]|$)/

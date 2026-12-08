@@ -95,10 +95,14 @@ function main() {
   const event = readEvent();
   if (!event || typeof event !== 'object') return;
 
+  const name = event.hook_event_name;
+  const command = name === 'PreToolUse' && event.tool_input && event.tool_input.command;
+  const found = typeof command === 'string' ? classify(command) : null;
+  if (name === 'PreToolUse' && !found) return;
+
   const root = repoRoot(typeof event.cwd === 'string' && event.cwd ? event.cwd : process.cwd());
   if (!root) return;
 
-  const name = event.hook_event_name;
   if (name === 'SessionStart') {
     const answer = guard(root, ['session-start']);
     if (answer && answer.message) print({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: answer.message } });
@@ -106,10 +110,6 @@ function main() {
     const answer = guard(root, event.stop_hook_active ? ['stop', '--stop-active'] : ['stop']);
     if (answer && answer.decision === 'deny') print({ decision: 'block', reason: answer.message });
   } else if (name === 'PreToolUse') {
-    const command = event.tool_input && event.tool_input.command;
-    const found = typeof command === 'string' ? classify(command) : null;
-    if (!found) return;
-
     const reasons = new Set();
     for (const branch of found.branches) {
       const answer = guard(root, branch ? [found.kind, '--branch', branch] : [found.kind]);

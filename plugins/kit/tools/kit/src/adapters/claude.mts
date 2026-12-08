@@ -2,7 +2,7 @@ import type { Adapter } from '../adapter.mts'
 import type { RegistryEntry } from '../types.mts'
 import { projectBasePlugins } from '../project.mts'
 import {
-  addHook, edited, KIT_PATH, MARKETPLACE, parseJson, REPO, requireKnown, sessionHooks, type AdapterOptions, type Settings,
+  addHook, edited, removeHook, KIT_PATH, MARKETPLACE, parseJson, REPO, requireKnown, sessionHooks, type AdapterOptions, type Settings,
 } from './shared.mts'
 
 const SETTINGS = '.claude/settings.json'
@@ -21,26 +21,19 @@ function enablePlugins(settings: Settings, repo: string, plugins: readonly strin
   }
 }
 
-export function claudeHooks(kitPath = KIT_PATH) {
-  return [{
-    event: 'PreToolUse',
-    matcher: 'Bash',
-    marker: 'enforce-commit-rules.js',
-    command: `node "$CLAUDE_PROJECT_DIR/${kitPath}/rules/hooks/enforce-commit-rules.js"`,
-  }, ...sessionHooks('claude')]
-}
 
 export const claudeImport = (kitPath = KIT_PATH): string => `@${kitPath}/rules/RULES.md`
 
 export function projectClaudeSettings(
   entries: readonly RegistryEntry[],
   existing: Readonly<Record<string, string>>,
-  { kitPath = KIT_PATH, repo = REPO, stackPlugins = [] }: AdapterOptions = {},
+  { repo = REPO, stackPlugins = [] }: AdapterOptions = {},
 ) {
   requireKnown(entries, stackPlugins)
   const settings = parseJson(SETTINGS, existing[SETTINGS])
   return edited(existing, SETTINGS, settings, () => {
-    for (const hook of claudeHooks(kitPath)) addHook(settings, hook)
+    removeHook(settings, 'PreToolUse', 'enforce-commit-rules.js')
+    for (const hook of sessionHooks('claude')) addHook(settings, hook)
     enablePlugins(settings, repo, [...projectBasePlugins(entries), ...stackPlugins])
   })
 }

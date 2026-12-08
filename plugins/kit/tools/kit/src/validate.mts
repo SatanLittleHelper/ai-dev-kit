@@ -1,7 +1,9 @@
 import { renderRuleImports } from './generate.mts'
-import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { checkInventory, checkPaths } from './checks/fs.mts'
+import { sessionHooks } from './adapters/shared.mts'
+import { checkGuards } from './checks/guards.mts'
 import { checkDependencies, checkSetup, parseBasePlugins } from './checks/installers.mts'
 import { checkClaude, checkCodex, checkOpenCode } from './checks/parity.mts'
 import { stripJsonc } from './jsonc.mts'
@@ -163,6 +165,17 @@ export function validate(root: string): Report {
     return stop({ check: 'parity-dependencies', message: 'dependencies/plugins.json: ожидался массив объектов' })
   }
   findings.push(...checkDependencies(entries, dependencies.value))
+
+  // Репозиторий с хуками обязан иметь таблицу: иначе её удаление прошло бы незамеченным.
+  const has = (path: string) => existsSync(join(root, path))
+  if (has('registry/guards.json') || has('rules/hooks')) {
+    const guards = readDocument({ root, path: 'registry/guards.json', check: 'guards' })
+    if ('error' in guards) return stop(guards.error)
+    findings.push(...checkGuards(entries, guards.value, has, {
+      claude: sessionHooks('claude').map(hook => hook.marker),
+      codex: sessionHooks('codex').map(hook => hook.marker),
+    }))
+  }
 
   return { ok: findings.length === 0, code: findings.length ? 1 : 0, findings }
 }

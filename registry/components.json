@@ -54,6 +54,17 @@
       }
     },
     {
+      "id": "flow-guard",
+      "kind": "mod",
+      "title": "Защиты task-flow",
+      "description": "Защиты task-flow и проверка отставания кита там, где нет хуков проекта",
+      "source": "./mods/flow-guard-opencode",
+      "delivery": {
+        "claude": false,
+        "codex": false
+      }
+    },
+    {
       "id": "angular-best-practices",
       "kind": "external-plugin",
       "description": "Angular best practices (сторонний плагин alfredoperez, закреплён по sha)",

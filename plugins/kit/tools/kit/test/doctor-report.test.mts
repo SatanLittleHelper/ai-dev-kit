@@ -32,8 +32,8 @@ describe('doctor: действия и чтение', () => {
     assert.match(doctorRun(missingFile).find('claude:confirmed:file:rules/base/naming.md').fix, /rules\/base\/naming\.md/)
     for (const [breakIt, id, fix] of [
       [(root: string) => editText(root, 'CLAUDE.md', IMPORT), 'claude:written:import', `bash ${KIT}/setup.sh`],
-      [(root: string) => removeHook(root, '.claude/settings.json', 'PreToolUse', 'enforce-commit-rules.js'),
-        'claude:written:hook:PreToolUse:enforce-commit-rules.js', `bash ${KIT}/rules/hooks/install-hook.sh`],
+      [(root: string) => removeHook(root, '.claude/settings.json', 'SessionStart', 'kit-sync.js'),
+        'claude:written:hook:SessionStart:kit-sync.js', `bash ${KIT}/rules/hooks/install-kit-sync.sh`],
       [(root: string) => removeHook(root, '.codex/hooks.json', 'Stop', 'flow-guard.js'),
         'codex:written:hook:Stop:flow-guard.js', `bash ${KIT}/rules/hooks/install-flow-guard.sh --codex`],
       [(root: string) => write(root, 'AGENTS.md', '# x\n'), 'codex:written:agents-md', `bash ${KIT}/rules/build-agents-md.sh`],

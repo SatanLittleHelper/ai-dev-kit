@@ -122,7 +122,7 @@ function buildUnitKit(root: string) {
   write(root, `${KIT}/rules/base/naming.md`, '# rules/base/naming.md\n')
   write(root, `${KIT}/rules/codex.md`, '# rules/codex.md\n')
   write(kit, 'rules/RULES.md', '@core.md\n@base/naming.md\n')
-  for (const path of ['rules/hooks/enforce-commit-rules.js', 'rules/hooks/flow-guard.js', 'rules/hooks/kit-sync.js',
+  for (const path of ['rules/hooks/flow-guard.js', 'rules/hooks/kit-sync.js',
     'rules/hooks/jira-guard.js',
     'plugins/kit/skills/roadmap/SKILL.md', 'mods/quick-actions-opencode/index.js']) write(kit, path, 'fixture\n')
   return entries
@@ -147,7 +147,7 @@ export function buildUnitFixture(): string {
   write(root, '.claude/settings.json', JSON.stringify({
     extraKnownMarketplaces: { 'ai-dev-kit': { source: { source: 'github', repo: REPO }, autoUpdate: true } },
     enabledPlugins: Object.fromEntries(PLUGINS.map(id => [id, true])),
-    hooks: { ...hooks('$CLAUDE_PROJECT_DIR/'), PreToolUse: [...hooks('$CLAUDE_PROJECT_DIR/').PreToolUse, { ...hook('$CLAUDE_PROJECT_DIR/', 'enforce-commit-rules.js'), matcher: 'Bash' }] },
+    hooks: hooks('$CLAUDE_PROJECT_DIR/'),
   }, null, 2))
   write(root, '.codex/hooks.json', JSON.stringify({ hooks: hooks('./', true) }, null, 2))
   write(root, '.codex/config.toml', CODEX_PLUGINS.map(id => `[plugins."${id}"]\nenabled = true\n`).join('\n'))

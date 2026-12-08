@@ -101,7 +101,7 @@ if (stage === 'implement' && method !== undefined) {
       ...(testPlan ? { testPlan } : {}),
       rulesDir: loadedRules.dir,
       rules: loadedRules.rules,
-      instructions: instructionsFor(stage, stacks, { testPlan, bug: state.type === 'bug', jira: state.tracker === 'jira' }),
+      instructions: instructionsFor(stage, stacks, { testPlan, bug: state.type === 'bug', jira: state.tracker === 'jira', agent }),
     },
     ...(reset ? { reset } : {}),
   }

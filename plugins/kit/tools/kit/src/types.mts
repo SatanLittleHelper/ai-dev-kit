@@ -1,5 +1,5 @@
 export type Agent = 'claude' | 'codex' | 'opencode'
-export type Check = 'registry-schema' | 'parity-claude' | 'parity-codex' | 'parity-opencode' | 'fs-paths' | 'fs-inventory' | 'parity-setup' | 'parity-dependencies' | 'parity-rules' | 'parity-forgejo' | 'parity-pr-flow'
+export type Check = 'registry-schema' | 'parity-claude' | 'parity-codex' | 'parity-opencode' | 'fs-paths' | 'fs-inventory' | 'parity-setup' | 'parity-dependencies' | 'parity-rules' | 'parity-forgejo' | 'parity-pr-flow' | 'guards'
 export type Finding = { check: Check; message: string; channel?: Agent; expected?: string; actual?: string }
 export type Report = { ok: boolean; code: 0 | 1 | 2; findings: Finding[] }
 export type RegistryEntry = { id: string; kind: string; title?: string; description?: string; imports?: unknown; source?: unknown; delivery?: Record<string, unknown> }

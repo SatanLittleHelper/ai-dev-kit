@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { join } from 'node:path'
-import { claudeHooks, claudeImport, projectClaudeImport, projectClaudeSettings } from '../adapters/claude.mts'
+import { claudeImport, projectClaudeImport, projectClaudeSettings } from '../adapters/claude.mts'
 import { appendCodexPlugin, CodexConfigMergeBlocked, codexPluginHeader, codexPluginNames, projectCodexConfig, projectCodexHooks } from '../adapters/codex.mts'
 import { parseOpenCodeConfig, projectOpenCodeConfig } from '../adapters/opencode.mts'
 import { MARKETPLACE, parseJson, sessionHooks, type Hook } from '../adapters/shared.mts'
@@ -75,6 +75,14 @@ function checkToggles(states: Doc, keys: string[], field: string): void {
   }
 }
 
+// Проверка коммита живёт в ядре pr-flow: выключенный мод выключает и её, молчать об этом нельзя.
+function commitGuard(agent: 'claude' | 'codex', path: string, states: Doc): DoctorCheck[] {
+  const key = pluginKey('pr-flow')
+  return states[key] === false
+    ? [check(agent, 'written', 'guard:commit-message', 'warning', `${path}: проверка сообщения коммита не работает, отключён мод pr-flow`, `включите ${key} в ${path}`)]
+    : []
+}
+
 function claudeSettings(doc: Doc, existing: Record<string, string>, context: Context, state: WrittenState): DoctorCheck[] {
   if (doc.enabledPlugins !== undefined && !isObject(doc.enabledPlugins)) throw new Error('enabledPlugins должен быть объектом')
   const states = object(doc.enabledPlugins)
@@ -90,7 +98,7 @@ function claudeSettings(doc: Doc, existing: Record<string, string>, context: Con
   const nextMarketplace = object(next.extraKnownMarketplaces)[MARKETPLACE]
   const checks = [
     confirmRecord('claude', SETTINGS, 'marketplace', isObject(marketplace) && isDeepStrictEqual(marketplace, nextMarketplace)),
-    ...hookChecks('claude', SETTINGS, doc, next, claudeHooks()),
+    ...hookChecks('claude', SETTINGS, doc, next, sessionHooks('claude')),
     ...plugins.map(key => pluginCheck('claude', SETTINGS, `plugin:${key}`, states[key])),
     ...dependencies.map(key => pluginCheck('claude', SETTINGS, `dependency:${key}`, states[key], script('dependencies/install.sh'))),
   ]
@@ -99,6 +107,7 @@ function claudeSettings(doc: Doc, existing: Record<string, string>, context: Con
     checks.push(check('claude', 'written', `config:${SETTINGS}:enabledPlugins.${legacy}`, 'error',
       `${SETTINGS}: устаревшая запись enabledPlugins.${legacy}`, `удалите enabledPlugins.${legacy} из ${SETTINGS}`))
   }
+  checks.push(...commitGuard('claude', SETTINGS, states))
   state.enabled.set('claude', managed.filter(key => states[key] === true))
   return checks
 }
@@ -136,6 +145,7 @@ function codexSettings(doc: Doc, existing: Record<string, string>, context: Cont
     }
     return pluginCheck('codex', CODEX_CONFIG, item, toggles[key], fix)
   })
+  checks.push(...commitGuard('codex', CODEX_CONFIG, toggles))
   state.enabled.set('codex', keys.filter(key => toggles[key] === true))
   return checks
 }
@@ -173,7 +183,9 @@ function openCodeChecks(doc: Doc, existing: Record<string, string>, context: Con
     for (const path of configuredPaths(desired, field)) {
       const item = `${field}:${path}`
       checks.push(field === 'plugins' && !current.includes(path)
-        ? check('opencode', 'written', item, 'warning', `${OPENCODE_CONFIG}: не подключены кнопки ${path}`, writtenFix('opencode', item))
+        ? check('opencode', 'written', item, 'warning',
+            `${OPENCODE_CONFIG}: ${path.endsWith('quick-actions-opencode') ? `не подключены кнопки ${path}` : `не подключён ${path}, его защиты не работают`}`,
+            writtenFix('opencode', item))
         : confirmRecord('opencode', OPENCODE_CONFIG, item, current.includes(path)))
     }
   }

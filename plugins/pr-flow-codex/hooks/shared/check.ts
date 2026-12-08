@@ -1,4 +1,5 @@
 import { validateBody } from './body.ts'
+import { commitProblem } from './commit.ts'
 import { commitsHere, detectPrCreate, extractPr } from './commands.ts'
 import { MIGRATION_PATH, classify } from './severity.ts'
 import type { ChangedFile, Severity } from './severity.ts'
@@ -52,6 +53,9 @@ export async function checkBody(ports: Ports, body: string, base?: string): Prom
 export async function checkCommand(ports: Ports, raw: string): Promise<Verdict> {
   const command = raw.replace(RTK, '$1')
   if (commitsHere(command) && (await isTrunk(ports))) return { problem: TRUNK }
+
+  const message = commitProblem(command)
+  if (message) return { problem: message }
 
   const pr = detectPrCreate(command)
   if (!pr) return {}

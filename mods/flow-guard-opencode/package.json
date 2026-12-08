@@ -1,0 +1,12 @@
+{
+  "name": "ai-dev-kit-flow-guard-opencode",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Защиты task-flow и проверка отставания кита для OpenCode: те же rules/hooks, что в Claude Code и Codex.",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  }
+}

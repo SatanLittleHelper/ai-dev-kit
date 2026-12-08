@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "guards": [
+    {
+      "id": "flow-session-status",
+      "title": "Статус задачи в начале сессии",
+      "agents": {
+        "claude": {
+          "hook": "rules/hooks/flow-guard.js"
+        },
+        "codex": {
+          "hook": "rules/hooks/flow-guard.js"
+        },
+        "opencode": {
+          "plugin": "flow-guard"
+        }
+      }
+    },
+    {
+      "id": "flow-stop",
+      "title": "Не закончить ход посреди стадии",
+      "agents": {
+        "claude": {
+          "hook": "rules/hooks/flow-guard.js"
+        },
+        "codex": {
+          "hook": "rules/hooks/flow-guard.js"
+        },
+        "opencode": {
+          "plugin": "flow-guard"
+        }
+      }
+    },
+    {
+      "id": "flow-push-pr",
+      "title": "Push и PR только после пройденных стадий",
+      "agents": {
+        "claude": {
+          "hook": "rules/hooks/flow-guard.js"
+        },
+        "codex": {
+          "hook": "rules/hooks/flow-guard.js"
+        },
+        "opencode": {
+          "plugin": "flow-guard"
+        }
+      }
+    },
+    {
+      "id": "kit-sync",
+      "title": "Предупреждение об отставшем ките",
+      "agents": {
+        "claude": {
+          "hook": "rules/hooks/kit-sync.js"
+        },
+        "codex": {
+          "hook": "rules/hooks/kit-sync.js"
+        },
+        "opencode": {
+          "plugin": "flow-guard"
+        }
+      }
+    },
+    {
+      "id": "commit-message",
+      "title": "Сообщение коммита: одна строка, без подписей",
+      "agents": {
+        "claude": {
+          "core": "plugins/kit/tools/pr-flow/src/commit.ts",
+          "mod": "pr-flow"
+        },
+        "codex": {
+          "core": "plugins/kit/tools/pr-flow/src/commit.ts",
+          "mod": "pr-flow"
+        },
+        "opencode": {
+          "core": "plugins/kit/tools/pr-flow/src/commit.ts",
+          "mod": "pr-flow"
+        }
+      }
+    },
+    {
+      "id": "jira-mcp",
+      "title": "Запрет Jira MCP",
+      "agents": {
+        "claude": {
+          "hook": "rules/hooks/jira-guard.js"
+        },
+        "codex": {
+          "hook": "rules/hooks/jira-guard.js"
+        },
+        "opencode": {
+          "plugin": "jira-guard"
+        }
+      }
+    }
+  ]
+}
