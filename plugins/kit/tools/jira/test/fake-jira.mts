@@ -18,7 +18,10 @@ interface FakeIssue {
   reporter?: string
   created?: string
   keepDetails?: boolean
+  attachments?: FakeAttachment[]
 }
+// url задаётся, когда вложение должно ссылаться не на саму тестовую Jira.
+interface FakeAttachment { id: string; filename: string; mimeType: string; body: string; url?: string; status?: number }
 export interface FakeState {
   homeStatus: number
   loggedIn: boolean
@@ -116,6 +119,21 @@ export async function startFakeJira(): Promise<FakeJira> {
       const data = JSON.stringify(state).replace(/</g, '\\u003c')
       send(res, 200, 'text/html', (state.flavor === 'server' ? SERVER_APP_HTML : APP_HTML).replace('__DATA__', () => data))
       return
+    }
+    const rest = url.pathname.match(/^\/rest\/api\/2\/issue\/([A-Z0-9_]+-\d+)$/)
+    if (req.method === 'GET' && rest) {
+      const issue = state.issues.find(candidate => candidate.key === rest[1])
+      const attachment = (issue?.attachments ?? []).map(file => ({
+        id: file.id, filename: file.filename, mimeType: file.mimeType, size: Buffer.byteLength(file.body),
+        content: file.url ?? `http://${req.headers.host}/secure/attachment/${file.id}`,
+      }))
+      send(res, 200, 'application/json', JSON.stringify({ fields: { description: issue?.description ?? null, attachment } }))
+      return
+    }
+    const download = url.pathname.match(/^\/secure\/attachment\/(\d+)$/)
+    if (req.method === 'GET' && download) {
+      const file = state.issues.flatMap(issue => issue.attachments ?? []).find(candidate => candidate.id === download[1])
+      if (file) { send(res, file.status ?? 200, file.mimeType, file.body); return }
     }
     if (req.method === 'GET' && url.pathname === '/login') {
       send(res, 200, 'text/html', '<!doctype html><meta charset="utf-8"><h1>Login</h1>')

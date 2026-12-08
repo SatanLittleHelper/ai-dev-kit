@@ -1,11 +1,12 @@
 import type { Page } from 'playwright-core'
+import { downloadAttachments } from '../attachments.mts'
+import type { Attachment } from '../attachments.mts'
 import { issueUrl } from '../config.mts'
 import type { JiraConfig } from '../config.mts'
-import { transitionSel as sel } from '../selectors.mts'
-import { editSel } from '../selectors.mts'
+import { editSel, transitionSel as sel } from '../selectors.mts'
 import { readDetails } from '../issue-details.mts'
 import type { IssueDetails } from '../issue-details.mts'
-import { closeEditDialog, openEditDialog } from './issue-fields.mts'
+import { readFields } from '../issue-rest.mts'
 import { readIssue } from './transition-issue.mts'
 
 const UNASSIGNED = ['unassigned', 'не назначен', 'не назначена', 'неназначен', 'неназначена']
@@ -15,6 +16,8 @@ interface GetRequest {
   config: JiraConfig
   timeoutMs: number
   withDescription?: boolean
+  // Папка проекта, в tmp/jira которой сохраняются картинки; без неё вложения не запрашиваются.
+  attachmentsCwd?: string
 }
 
 interface GetResult extends IssueDetails {
@@ -22,6 +25,7 @@ interface GetResult extends IssueDetails {
   url: string
   title: string
   description?: string
+  attachments?: Attachment[]
   issueStatus: string
   assignee: string | null
 }
@@ -38,10 +42,12 @@ export async function getIssue(page: Page, request: GetRequest): Promise<GetResu
   const assignee = raw && !UNASSIGNED.includes(raw.toLowerCase()) ? raw : null
   const title = (await editSel.title(page).innerText().catch(() => '')).trim()
   const result: GetResult = { key, url, title, issueStatus: status, assignee, ...await readDetails(page, config.bugTypes) }
-  if (request.withDescription) {
-    await openEditDialog(page)
-    result.description = await editSel.descriptionField(page).inputValue()
-    await closeEditDialog(page)
+  const { withDescription, attachmentsCwd } = request
+  if (withDescription || attachmentsCwd) {
+    const rest = { baseUrl: config.baseUrl, key, timeoutMs }
+    const fields = await readFields(page, rest, [...(withDescription ? ['description' as const] : []), ...(attachmentsCwd ? ['attachment' as const] : [])])
+    if (withDescription) result.description = (fields.description ?? '').replace(/\r\n/g, '\n')
+    if (attachmentsCwd) result.attachments = await downloadAttachments(page, fields.attachment ?? [], { ...rest, cwd: attachmentsCwd })
   }
   return result
 }

@@ -123,7 +123,17 @@
     event.preventDefault()
     const dialog = newElement('div', { id: 'edit-issue-dialog' }, document.body)
     const title = newElement('input', { id: 'summary', value: document.querySelector('#summary-val').textContent }, dialog)
-    const text = newElement('textarea', { id: 'description', value: currentDescription }, dialog)
+    // Как в настоящей Jira: вкладка Text есть у каждого wiki-поля диалога, не только у описания.
+    const wikiField = (id, value) => {
+      const group = newElement('div', { className: 'field-group' }, dialog)
+      const area = newElement('textarea', { id, value }, group)
+      const tab = newElement('div', {}, group)
+      tab.dataset.mode = 'source'
+      newElement('button', { type: 'button', textContent: 'Text' }, tab)
+      return area
+    }
+    const text = wikiField('description', currentDescription)
+    wikiField('comment', '')
     newElement('a', { className: 'cancel', href: '#', textContent: 'Cancel' }, dialog).addEventListener('click', e => {
       e.preventDefault()
       dialog.remove()

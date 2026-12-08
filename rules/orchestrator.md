@@ -24,6 +24,7 @@ This file is always in context through `rules/RULES.md`. It routes work to detai
 | Angular code | Read `rules/angular/index.md`, then the relevant topic file(s) |
 | Write a Jira task ("напиши задачу", "сделай задачу") | Invoke `jira-writer` |
 | Read or change Jira (a ticket key or link, status, comment, description) | Use only the kit `jira` CLI (`jira-writer` → "Creating the issue in Jira" has the invocation), never Jira MCP tools. If the CLI has no command for the action, say so |
+| Work on a task that has a Jira ticket (with or without `task-flow`) | Before starting, read it with its images, once per session (`jira-writer` → "Reading an issue") |
 | Roadmap work | Invoke `roadmap` |
 | Shared vs personal file | Read `rules/base/local-vs-shared.md` |
 | Artifact or temp-file location | Read `rules/base/artifacts-and-tmp.md` |

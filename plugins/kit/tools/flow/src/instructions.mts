@@ -13,10 +13,12 @@ const COMMON = [
   'Если по ходу выяснилось, что документ не соответствует задаче в целом (задача другая), остановитесь, сообщите пользователю и по его решению выполните flow restart <стадия> --reason "<причина>": латать документ не нужно.',
 ]
 
+const READ_TICKET = 'Прочитайте тикет (если в этой сессии ещё не читали): jira get <ключ> --with-description --with-attachments. Откройте каждую скачанную картинку (attachments[].path); про вложения без path скажите пользователю, если они нужны для задачи.'
+
 const BY_STAGE: Record<DocumentStageName, string[]> = {
   diagnosis: [
     'Это баг. Вызовите skill superpowers:systematic-debugging и разберите причину по порядку, код продукта на этой стадии не меняйте.',
-    '1. Прочитайте тикет: jira get <ключ> --with-description. Выпишите шаги, ожидаемый и фактический результат, дату создания.',
+    `1. ${READ_TICKET} Выпишите шаги, ожидаемый и фактический результат, дату создания.`,
     '2. Пройдите путь данных от интерфейса до хранилища.',
     '3. Посмотрите историю участка (git log) и сравните дату тикета с временем мерджей.',
     '4. Воспроизведите баг временным тестом на текущем main. Если симптома нет, проверьте, что старый код давал именно его. Временный тест удалите.',
@@ -55,7 +57,11 @@ function testPlanLine(testPlan: TestPlanMode): string {
   return 'Тест-плана нет: добавьте в план строку «План тестов не требуется: <причина>».'
 }
 
-export function instructionsFor(stage: DocumentStageName, stacks: Stack[], testPlan?: TestPlanMode, bug = false): string[] {
+interface StageContext { testPlan?: TestPlanMode; bug?: boolean; jira?: boolean }
+
+export function instructionsFor(stage: DocumentStageName, stacks: Stack[], { testPlan, bug, jira }: StageContext = {}): string[] {
   const forPlan = stage !== 'plan' ? [] : [...stackLines(stacks), ...(bug ? BUG_PLAN : testPlan ? [testPlanLine(testPlan)] : [])]
-  return [...BY_STAGE[stage], ...forPlan, ...COMMON]
+  // Диагноз читает тикет своим первым шагом.
+  const ticket = jira && stage === 'spec' ? [READ_TICKET] : []
+  return [...ticket, ...BY_STAGE[stage], ...forPlan, ...COMMON]
 }

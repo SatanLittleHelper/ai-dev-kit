@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import * as argsModule from '../cli/args.mts'
+import { parseGetArgs } from '../cli/args.mts'
 import { CliError } from '../src/errors.mts'
 import { sandbox, useFakeJira } from './support.mts'
 
@@ -13,9 +15,7 @@ function issue(extra: { status?: string; assignee?: string; description?: string
 }
 
 test('G1 U1: ключ разбирается, лишнее отклоняется', () => {
-  const parseGetArgs = (argsModule as typeof argsModule & { parseGetArgs?: (argv: string[]) => { key: string; withDescription: boolean } }).parseGetArgs
-  assert.ok(parseGetArgs, 'Разбор аргументов get должен существовать')
-  assert.deepEqual(parseGetArgs(['ABC-1']), { key: 'ABC-1', withDescription: false })
+  assert.deepEqual(parseGetArgs(['ABC-1']), { key: 'ABC-1', withDescription: false, withAttachments: false })
   for (const args of [[], ['no-key'], ['ABC-1', 'ABC-2'], ['ABC-1', '--dry-run']]) {
     assert.throws(() => parseGetArgs(args), CliError)
   }
@@ -49,17 +49,65 @@ test('G1 I3: карточка не найдена — код 3', async () => {
 })
 
 test('G2 U1: флаг --with-description', () => {
-  const parseGetArgs = (argsModule as typeof argsModule & { parseGetArgs: (argv: string[]) => { key: string; withDescription: boolean } }).parseGetArgs
-  assert.deepEqual(parseGetArgs(['ABC-1', '--with-description']), { key: 'ABC-1', withDescription: true })
+  assert.deepEqual(parseGetArgs(['ABC-1', '--with-description']), { key: 'ABC-1', withDescription: true, withAttachments: false })
 })
 
 test('G2 I1: --with-description отдаёт описание и ничего не сохраняет', async () => {
-  issue({ description: 'Текст *жирный*' })
+  issue({ description: 'Текст *жирный*\r\nвторая строка' })
   const response = await sandbox(fake).run(['get', KEY, '--with-description'])
 
   assert.equal(response.code, 0, response.stderr)
   const result = JSON.parse(response.stdout)
-  assert.equal(result.description, 'Текст *жирный*')
+  assert.equal(result.description, 'Текст *жирный*\nвторая строка')
   assert.equal(result.title, 'Задача')
   assert.equal(fake.state.editSaves, 0)
+})
+
+type Attachment = NonNullable<(typeof fake.state.issues)[number]['attachments']>[number]
+
+async function getAttachments(files: Attachment[]) {
+  issue()
+  fake.state.issues[0]!.attachments = files
+  const box = sandbox(fake)
+  const response = await box.run(['get', KEY, '--with-attachments'])
+  assert.equal(response.code, 0, response.stderr)
+  return { box, attachments: JSON.parse(response.stdout).attachments }
+}
+
+const png = (id: string, filename = 'shot.png'): Attachment => ({ id, filename, mimeType: 'image/png', body: `png-${id}` })
+
+test('G3 I1: картинки скачиваются в tmp/jira/<ключ>, одинаковые имена не затирают друг друга', async () => {
+  const { box, attachments } = await getAttachments([png('1'), png('2')])
+
+  assert.deepEqual(attachments.map((file: { filename: string }) => file.filename), ['shot.png', 'shot.png'])
+  assert.deepEqual(attachments.map((file: { path: string }) => file.path), [`tmp/jira/${KEY}/1-shot.png`, `tmp/jira/${KEY}/2-shot.png`])
+  assert.equal(readFileSync(join(box.cwd, attachments[1].path), 'utf8'), 'png-2')
+})
+
+test('G3 I2: не-картинка перечислена без скачивания', async () => {
+  const { box, attachments } = await getAttachments([{ id: '3', filename: 'app.log', mimeType: 'text/plain', body: 'log' }])
+
+  assert.deepEqual(attachments, [{ filename: 'app.log', mimeType: 'text/plain', size: 3 }])
+  assert.equal(existsSync(join(box.cwd, 'tmp', 'jira')), false)
+})
+
+test('G3 I3: имя с путём не выводит файл из папки тикета', async () => {
+  const { box, attachments } = await getAttachments([png('4', '../../evil.png')])
+
+  assert.equal(attachments[0].path, `tmp/jira/${KEY}/4-.._.._evil.png`)
+  assert.deepEqual(readdirSync(join(box.cwd, 'tmp', 'jira', KEY)), ['4-.._.._evil.png'])
+})
+
+test('G3 I4: чужой адрес и ошибка скачивания помечены, остальное отдаётся', async () => {
+  const { attachments } = await getAttachments([
+    { ...png('5'), url: 'http://example.invalid/shot.png' },
+    { ...png('6'), status: 500 },
+    png('7'),
+  ])
+
+  assert.equal(attachments[0].path, undefined)
+  assert.match(attachments[0].error, /чужой адрес/)
+  assert.equal(attachments[1].path, undefined)
+  assert.match(attachments[1].error, /HTTP 500/)
+  assert.equal(attachments[2].path, `tmp/jira/${KEY}/7-shot.png`)
 })
