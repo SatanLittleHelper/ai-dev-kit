@@ -6,15 +6,17 @@ import {
   marketplaceNames, readText, resolveAgents, saveAgents, selectPlugins, usesPrettier, validateAgentConfig,
 } from './update-config.mts'
 import { AGENTS, type Agent } from './types.mts'
+import { KIT_CLI } from './install/confirm.mts'
 import { componentRows, remainingActions, type ComponentRow, type Ran } from './update-components.mts'
 import { previewUpdate, renderPreviewText, workflowOf, type PreviewReport } from './update-preview.mts'
+import { appendAfter, rollback, writeBefore, type RollbackReport } from './update-rollback.mts'
 
 export type RunResult = { code: number; stdout: string; stderr: string }
 export type Runner = {
   run(command: string, args: string[], cwd: string, options?: { input?: string; timeout?: number; readOnly?: boolean }): RunResult
   has(command: string): boolean
 }
-export type UpdateOptions = { cwd: string; text: boolean; agents?: string; fromSha?: string; preview?: boolean }
+export type UpdateOptions = { cwd: string; text: boolean; agents?: string; fromSha?: string; preview?: boolean; rollback?: boolean }
 export type Step = {
   id: string
   status: 'ok' | 'skipped' | 'failed'
@@ -97,6 +99,24 @@ const finishPreview = (r: PreviewReport, text: boolean): { code: 0 | 2; stdout: 
   stdout: text ? renderPreviewText(r) : `${JSON.stringify(r, null, 2)}\n`,
   stderr: '',
 })
+
+function renderRollbackText(r: RollbackReport): string {
+  const lines = [`результат: ${r.result}${r.preview ? ' (план, без применения)' : ''}`]
+  if (r.reason) lines.push(r.reason)
+  if (r.beforeSha) lines.push(`подоткатно: ${r.beforeSha} (после прогона ${r.afterSha ?? '?'})`)
+  if (r.plan.unsupported.length) lines.push('не поддерживается (до отката):', ...r.plan.unsupported.map(x => `  - ${x}`))
+  for (const b of r.boundaries) lines.push(`  ${b.kind}${b.path ? ` ${b.path}` : ''}: ${b.status}${b.reason ? ` (${b.reason})` : ''}`)
+  if (r.remaining.length) lines.push('осталось сделать:', ...r.remaining.map(x => `  - ${x}`))
+  return `${lines.join('\n')}\n`
+}
+
+const finishRollback = (r: RollbackReport, text: boolean, code: 0 | 1 | 2): { code: 0 | 1 | 2; stdout: string; stderr: string } =>
+  ({ code, stdout: text ? renderRollbackText(r) : `${JSON.stringify(r, null, 2)}\n`, stderr: '' })
+
+const rollbackBlocked = (reason: string, text: boolean) => finishRollback({
+  result: 'blocked', reason: `${reason}; откат не начинался; вручную: git -C ${SUBMODULE} checkout <sha> и ${KIT_CLI} install`,
+  plan: { unsupported: [], affected: [] }, boundaries: [], remaining: [],
+}, text, 2)
 
 function report(result: UpdateReport['result'], extra: Partial<UpdateReport> = {}): UpdateReport {
   return { result, steps: [], addedPlugins: [], changedFiles: [], restartRequired: false, ...extra }
@@ -212,6 +232,7 @@ function apply(root: string, agents: Agent[], before: string, after: string, run
   const ran: Ran[] = []
   for (const plan of stepPlans(root, agents, runner)) steps.push(execute(plan, runner, root, ran))
   steps.push(execute(formatPlan(root, agentsMd), runner, root))
+  try { appendAfter(root, before, after) } catch { /* журнал best-effort: его сбой не роняет обновление */ }
   const status = runner.run('git', ['status', '--short'], root).stdout
   const components = componentRows(root, agents, runner, steps, ran)
   const restartAgents = agents.filter(agent => agent !== 'opencode' && components.some(row => row.channel === agent && row.status === 'updated'))
@@ -266,11 +287,19 @@ export function update(options: UpdateOptions, runner: Runner): { code: 0 | 1 | 
     if (options.preview && options.fromSha !== undefined) {
       return finishPreview({ result: 'blocked', reason: '--preview несовместим с --from-sha (контракт re-exec); применение не начиналось' }, options.text)
     }
+    if (options.rollback && options.fromSha !== undefined) {
+      return rollbackBlocked('--rollback несовместим с --from-sha (контракт re-exec)', options.text)
+    }
     const top = runner.run('git', ['rev-parse', '--show-toplevel'], options.cwd)
     if (top.code !== 0) throw new UpdateBlocked('это не git-репозиторий')
     const root = top.stdout.trim()
     const kit = join(root, SUBMODULE)
     if (!existsSync(kit)) throw new UpdateBlocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`)
+    // откат — до сетевого preview и до выбора агентов (агенты берутся из журнала)
+    if (options.rollback) {
+      const { report, code } = rollback(root, runner, { preview: Boolean(options.preview) })
+      return finishRollback(report, options.text, code)
+    }
     if (options.preview) return finishPreview(previewUpdate(root, runner), options.text)
     if (options.agents !== undefined) validateAgentConfig(root)
     const agents = resolveAgents(root, options.agents)
@@ -285,6 +314,7 @@ export function update(options: UpdateOptions, runner: Runner): { code: 0 | 1 | 
 
     if (options.fromSha === undefined) {
       const before = head()
+      try { writeBefore(root, before, agents) } catch { /* журнал best-effort */ }
       const pull = execute({
         id: 'submodule',
         commands: () => [['git', 'submodule', 'update', '--init', '--remote', SUBMODULE]],
