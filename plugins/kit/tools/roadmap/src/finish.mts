@@ -34,7 +34,7 @@ interface FinishResult {
 type Git = (...args: string[]) => ReturnType<Runner>
 
 const paths = (text: string): string[] => text.split('\0').filter(Boolean)
-const knownArtifact = (path: string): boolean =>
+export const knownArtifact = (path: string): boolean =>
   /^(?:[^/]+-roadmap\.md|roadmap-state\.json|steps\/[^/]+\/[^/]+-design\.md)$/.test(path)
 
 function differs(git: Git, args: string[], operation: string): boolean {
@@ -53,7 +53,7 @@ function treeFiles(git: Git, commit: string, dir: string): Map<string, { mode: s
   }))
 }
 
-function workingFiles(root: string, dir: string) {
+export function workingFiles(root: string, dir: string) {
   const files: string[] = []
   const dirs: string[] = []
   function walk(path: string): void {
@@ -70,7 +70,7 @@ function workingFiles(root: string, dir: string) {
   return { files, dirs }
 }
 
-function forget({ root, run, dir, check }: { root: string; run: Runner; dir: string; check: boolean }): string | undefined {
+export function forget({ root, run, dir, check }: { root: string; run: Runner; dir: string; check: boolean }): string | undefined {
   const args = [FLOW_CLI, 'forget', '--step-dir', dir, ...(check ? ['--check'] : [])]
   const reply = run(process.execPath, args, { cwd: root })
   const invalid = new Error(`flow forget вернул неожиданный ответ для ${dir}.`)

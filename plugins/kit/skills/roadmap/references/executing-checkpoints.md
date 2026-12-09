@@ -38,10 +38,10 @@ Follow the current `flow` package. When `review` is done and `pr` is pending, cl
 
 ### 6. Close out the checkpoint
 
-Run `close <id> --roadmap <slug>` before creating the PR. The command checks review and document evidence, archives the plans with SHA-256 files, ticks the checkbox, updates the estimate, removes the original plans and any empty step folder, releases isolation created by `pick` and records `closed`. Design documents stay in the roadmap until `finish`. Use `--dry-run` to preview. If the command asks for `--days`, obtain the actual value from the user.
+Run `close <id> --roadmap <slug>` before creating the PR. The command checks review and document evidence, archives the plans with SHA-256 files, ticks the checkbox, updates the estimate, removes the original plans and any empty step folder, releases isolation created by `pick` and records `closed`. When it closes the last step of the roadmap, it also deletes the whole `docs/<slug>/` (roadmap, state, design documents) in the working tree instead of writing the state, so the removal goes into the same PR, and it forgets the finished local flow tasks of the other steps; the current task's flow state stays. Review the deletion with `--dry-run`. If the roadmap folder holds files the tool does not know, it stays and `close` warns. Otherwise design documents stay in the roadmap until the last step. Use `--dry-run` to preview. If the command asks for `--days`, obtain the actual value from the user.
 
 Include the «оценка/факт» line from `close --text` in the PR description. Report the archive paths and any warnings to the user. Commit or publish changes only on explicit request.
 
 ### Finish the roadmap
 
-After the PR closing the last step merges, run `finish <slug> --dry-run` to review the cleanup on the checked-out branch. Run `finish <slug>` on a branch that contains the verified commit. It rechecks the default branch, reports estimates and actuals, and removes the finished local flow state and roadmap artifacts.
+Normally there is nothing to do: `close` of the last step already removed the roadmap in the same PR. Use `finish` only when a roadmap was closed without it (for example with foreign files, or by an older version) and the closure has merged: run `finish <slug> --dry-run` to review the cleanup on the checked-out branch. Run `finish <slug>` on a branch that contains the verified commit. It rechecks the default branch, reports estimates and actuals, and removes the finished local flow state and roadmap artifacts.

@@ -400,3 +400,47 @@ test('I18 (U18): пустой blockedBy закрытию не мешает', () 
   assert.equal(closed(root, hashes).result, 'ok')
   assertClosed(root, hashes, 1.2)
 })
+
+function withB2Closed(root: string): void {
+  const state = stateOf(root)
+  state.steps.find(step => step.id === 'B2')!.status = 'closed'
+  write(root, 'docs/rm/roadmap-state.json', serializeState(state))
+}
+
+test('I-last: закрытие последнего шага удаляет роадмап целиком в том же рабочем дереве', () => {
+  const { root, hashes } = closeRepo()
+  withB2Closed(root)
+  const result = closed(root, hashes)
+  assert.equal(result.result, 'ok')
+  assert.ok(result.removed?.includes('docs/rm/roadmap-state.json'))
+  assert.equal(existsSync(join(root, 'docs/rm')), false)
+  assert.equal(read(root, `${ARCHIVE}/2026-12-02-KEY-7-b1.md`), PLAN_TEXT) // архив планов остаётся
+})
+
+test('I-last: --dry-run ничего не удаляет и показывает удаление роадмапа', () => {
+  const { root, hashes } = closeRepo()
+  withB2Closed(root)
+  const before = snapshot(root)
+  const result = closed(root, hashes, 1.2, { dryRun: true })
+  assert.equal(result.result, 'ok')
+  assert.ok(result.actions.some((action: string) => /Удалить роадмап docs\/rm/.test(action)))
+  assert.equal(snapshot(root), before)
+})
+
+test('I-last: посторонний файл — роадмап остаётся, шаг закрыт, есть предупреждение', () => {
+  const { root, hashes } = closeRepo()
+  withB2Closed(root)
+  write(root, 'docs/rm/notes.txt', 'x')
+  const result = closed(root, hashes)
+  assert.equal(result.result, 'ok')
+  assert.match(JSON.stringify(result.warnings), /notes\.txt/)
+  assert.equal(stepIn(root, 'B1').status, 'closed')
+})
+
+test('I-last: не последний шаг роадмап не удаляет', () => {
+  const { root, hashes } = closeRepo()
+  const result = closed(root, hashes)
+  assert.equal(result.result, 'ok')
+  assert.equal(result.removed, undefined)
+  assert.equal(existsSync(join(root, 'docs/rm/roadmap-state.json')), true)
+})

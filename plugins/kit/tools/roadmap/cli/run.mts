@@ -58,6 +58,7 @@ function renderText(response: Response): string {
     if ('batch' in response) lines.push(`На согласование: ${response.batch.map(task => task.id).join(', ') || 'нечего'}`)
   } else if ('actions' in response) {
     lines.push(...response.actions, `Оценка/факт: ${formatEstimate(response.estimate)} / ${response.actualDays}д`)
+    if ('removed' in response && response.removed) lines.push(`Роадмап удалён целиком (последний шаг): ${response.removed.length} файл(ов). Закоммитьте удаление вместе с PR.`)
   } else if ('summary' in response) {
     lines.push(`Коммит: ${response.commit}`)
     if (response.note) lines.push(response.note, renderSummary(response.summary))
