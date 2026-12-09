@@ -2,7 +2,7 @@
 
 Front door for an ambiguous "let's continue the roadmap" request. Reads the roadmap's actual state, rechecks any logged blockers, then decides — with the user, never alone — whether the next move is documentation (`references/batch-plan-validate.md`) or implementation (`references/executing-checkpoints.md`). Does no drafting or implementation itself.
 
-**REQUIRED BACKGROUND:** `roadmap/SKILL.md` (file locations, state file schema, the three-phase workflow). Hands off to `references/batch-plan-validate.md` (Phase 2) or `references/executing-checkpoints.md` (Phase 3).
+**REQUIRED BACKGROUND:** `roadmap/SKILL.md` (file locations, the three-phase workflow) and `references/state-dependencies-estimates.md` (state file schema). Hands off to `references/batch-plan-validate.md` (Phase 2) or `references/executing-checkpoints.md` (Phase 3).
 
 Use this reference for a generic "продолжим роадмап"-style request. Not for a request that already names the phase (writing specs → `references/batch-plan-validate.md`; taking the next checkpoint → `references/executing-checkpoints.md`).
 

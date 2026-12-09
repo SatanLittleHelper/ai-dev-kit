@@ -1,6 +1,10 @@
 import { resolveConfig, TOKEN_ENV } from '../src/config.mts'
 import type { Config } from '../src/config.mts'
 import { groupRows, intakeItems, loadPr, pullRows, routeOf, stackDescendantsOf } from '../src/status.mts'
+import { PlanError, renderPlan, validateAssessments } from '../src/plan.mts'
+import type { Assessment } from '../src/plan.mts'
+import { nextOf, renderOverview } from '../src/next.mts'
+import { buildContext, localState } from './context.mts'
 import { renderDashboard } from '../src/dashboard.mts'
 import { OutdatedBranchError, PublishUnknownError } from '../src/types.mts'
 import type { ForgeProvider, PullDraft, MergeMethod } from '../src/types.mts'
@@ -13,7 +17,7 @@ const UNKNOWN_STATUS_CODE = 3
 const FAILURE_CODE = 1
 const MERGE_METHODS: readonly MergeMethod[] = ['merge', 'squash', 'rebase']
 const isMergeMethod = (value: unknown): value is MergeMethod => MERGE_METHODS.includes(value as MergeMethod)
-const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest']
+const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out']
 const BOOLEAN_FLAGS: readonly string[] = ['confirm', 'no-approval']
 const USAGE = `Использование:
   whoami
@@ -24,6 +28,10 @@ const USAGE = `Использование:
   pr get <N> | pr ci <N> | pr reviews <N> | pr threads <N> | pr feedback <N>
   pr dashboard [--format markdown|json]
   pr route <N>
+  pr context <N>
+  pr plan <N> --file assessments.json [--out plan.md]
+  pr next <N>
+  pr overview <N>
   pr merge <N> [--method merge|squash|rebase] [--no-approval] [--confirm]
   pr review <N> --file draft.json [--confirm --digest <отпечаток из dry-run>]
   pr reply <N> --file replies.json [--confirm --digest <отпечаток из dry-run>]
@@ -33,6 +41,9 @@ export interface Io {
   env(name: string): string | undefined
   remoteUrl(): string
   readFile(path: string): string
+  writeFile?(path: string, text: string): void
+  git?(args: string[]): { code: number; stdout: string }
+  listDir?(path: string): string[]
   out(text: string): void
   err(text: string): void
   createProvider(config: Config): ForgeProvider
@@ -98,7 +109,7 @@ async function execute(argv: string[], io: Io): Promise<void> {
   const confirm = args.flags.confirm === true
 
   const isWhoami = group === 'whoami'
-  const known = ['list', 'find', 'create', 'get', 'files', 'ci', 'reviews', 'threads', 'feedback', 'dashboard', 'route', 'merge', 'review', 'reply']
+  const known = ['list', 'find', 'create', 'get', 'files', 'ci', 'reviews', 'threads', 'feedback', 'dashboard', 'route', 'merge', 'review', 'reply', 'context', 'plan', 'next', 'overview']
   if (!isWhoami && !(group === 'pr' && known.includes(command))) throw usageError('неизвестная команда')
   const number = ['list', 'find', 'create', 'dashboard'].includes(command) || isWhoami ? 0 : numberArg(target)
   const head = args.flags.head
@@ -143,6 +154,16 @@ async function execute(argv: string[], io: Io): Promise<void> {
     return format === 'json' ? print(io, result) : io.out(renderDashboard(result))
   }
   if (command === 'route') return print(io, await routeOf(provider, number))
+  if (command === 'context') return print(io, await buildContext(provider, number, io))
+  if (command === 'plan') return print(io, await planCommand(provider, number, args, io))
+  if (command === 'next') {
+    const [route, discussion, pull] = await Promise.all([routeOf(provider, number), provider.listThreads(number), provider.getPull(number)])
+    return print(io, nextOf(route, pull.title, discussion.threads, localState(io, pull.headRef)))
+  }
+  if (command === 'overview') {
+    const [data, files, route] = await Promise.all([loadPr(provider, number), provider.listPullFiles(number), routeOf(provider, number)])
+    return io.out(renderOverview(data, files, data.reviews, { threads: data.threads, general: data.general }, route.isOwn && route.status === 'ждём ревью'))
+  }
   if (command === 'merge') {
     const noApproval = args.flags['no-approval'] === true
     if (noApproval && !(await provider.isRepoAdmin())) {
@@ -162,6 +183,36 @@ async function execute(argv: string[], io: Io): Promise<void> {
   if (draft) return print(io, { published: true, ...(await provider.publishReview(number, draft)) })
   await provider.publishReplies(number, replies ?? [])
   return print(io, { published: true, count: replies?.length ?? 0 })
+}
+
+function parseAssessments(text: string): Assessment[] {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new CliError('файл оценок: не JSON', USAGE_CODE)
+  }
+  if (!Array.isArray(parsed) || parsed.some(item => typeof item !== 'object' || item === null || typeof (item as Assessment).id !== 'string' || typeof (item as Assessment).class !== 'string')) {
+    throw new CliError('файл оценок: нужен массив объектов { id, class, ... }', USAGE_CODE)
+  }
+  return parsed as Assessment[]
+}
+
+async function planCommand(provider: ForgeProvider, number: number, args: Args, io: Io): Promise<unknown> {
+  const assessments = parseAssessments(fileArg(args, io))
+  const context = await buildContext(provider, number, io)
+  let plan: string
+  try {
+    plan = renderPlan(context, validateAssessments(context, assessments))
+  } catch (error) {
+    if (error instanceof PlanError) throw new CliError(`оценки не подходят к замечаниям PR ${number}:\n${error.message}`, USAGE_CODE)
+    throw error
+  }
+  const out = args.flags.out
+  if (typeof out !== 'string') return { plan }
+  if (!io.writeFile) throw new CliError('запись файла недоступна', USAGE_CODE)
+  io.writeFile(out, plan)
+  return { written: out, items: context.items.length, ci: context.ci.failed.length, conflict: context.conflict !== null, branch: context.branch }
 }
 
 // Отставание от базовой ветки — единственный отказ сервера, который обходим сами: остальные условия к этому моменту уже пройдены.

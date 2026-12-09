@@ -160,7 +160,9 @@ test('U8: отклонённая ручная сессия продолжает 
   const { root, id, runners, calls, submit } = fixture()
   assert.equal(submit().result, 'pending')
   writeFileSync(calls.plannotator[0].resultFile, JSON.stringify({ decision: 'dismissed' }))
-  assert.equal(waitForDecision({ root, id, timeoutMs: 0, runners, now }).result, 'dismissed')
+  const dismissed = waitForDecision({ root, id, timeoutMs: 0, runners, now })
+  assert.equal(dismissed.result, 'dismissed')
+  assert.match((dismissed as { instruction?: string }).instruction ?? '', /стадия остаётся открытой/)
 
   config(root, { skipPlannotator: { spec: true } })
   const target = join(root, targetPath(readState(root, id)!, 'spec', now))

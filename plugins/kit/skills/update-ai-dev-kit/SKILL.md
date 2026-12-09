@@ -1,6 +1,7 @@
 ---
 name: update-ai-dev-kit
-description: Use when the user wants to bring this project's ai-dev-kit up to date — rules (the .claude/ai-dev-kit submodule and its generated AGENTS.md), the kit plugins (skills, mods, stack best-practices) including newly published ones, and workflow dependencies. Explicit triggers include «обнови скиллы» / «обнови правила» / «обнови кит» / "update skills" / "update rules" / "update ai-dev-kit".
+description: >-
+  Use when the user wants to update ai-dev-kit (rules, kit plugins, workflow dependencies) — «обнови скиллы», «обнови правила», «обнови кит», "update ai-dev-kit".
 ---
 
 # Update AI Dev Kit

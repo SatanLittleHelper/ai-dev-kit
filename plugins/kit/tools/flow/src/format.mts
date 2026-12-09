@@ -35,7 +35,7 @@ function renderResponse(response: FlowResponse): string {
     return `Согласовано: ${response.target}.${basis}${response.feedback ? `\n${response.feedback}` : ''}${response.instruction ? `\n${response.instruction}` : ''}`
   }
   if (response.result === 'annotated') return `Замечания${response.annotationCount === undefined ? '' : ` (${response.annotationCount})`}: ${response.feedback}${response.instruction ? `\n${response.instruction}` : ''}`
-  if (response.result === 'dismissed') return 'Согласование отклонено.'
+  if (response.result === 'dismissed') return `Согласование отклонено.${response.instruction ? `\n${response.instruction}` : ''}`
   if (response.result === 'review-feedback') return `Ревью, итерация ${response.iter} из ${response.max}: ${response.verdict}, отчёт ${response.reportPath}. ${response.instruction}`
   if (response.result === 'review-handoff') return `Ревью субагентом, итерация ${response.iter}: промпт ${response.promptPath}, отчёт ${response.reportPath}. ${response.instruction}`
 

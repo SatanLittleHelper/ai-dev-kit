@@ -1,6 +1,6 @@
 # Default Branch, Open PRs and Isolation
 
-**Required background:** `roadmap/SKILL.md`, especially "Инструмент" and "Dependencies".
+**Required background:** `roadmap/SKILL.md`, especially "Инструмент", and `references/state-dependencies-estimates.md` ("Dependencies").
 
 ## Status
 

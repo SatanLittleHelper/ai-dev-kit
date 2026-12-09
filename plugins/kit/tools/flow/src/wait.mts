@@ -56,7 +56,7 @@ export function waitForDecision({ root, id, timeoutMs, sleep = sleepSync, runner
 
   const deadline = Date.now() + timeoutMs
   while (session.status !== 'closed' && !existsSync(session.resultFile)) {
-    if (Date.now() >= deadline) return { result: 'pending', task, stage: session.stage, draft: session.draft }
+    if (Date.now() >= deadline) return { result: 'pending', task, stage: session.stage, draft: session.draft, instruction: 'Это таймаут, а не решение: сразу выполните flow wait снова. Комментарии пользователя сами не придут.' }
 
     sleep(Math.min(500, Math.max(1, deadline - Date.now())))
   }
@@ -99,7 +99,7 @@ function consumeDecision(root: string, id: string, resultFile: string): FlowResp
   if (decision.kind === 'nothing-to-send') {
     return { result: 'needs-input', question: 'Plannotator вернул «нет замечаний» без решения. Документ согласован? Для согласования нужно нажать Approve.', options: ['Да, согласован', 'Нет, жду замечаний'] }
   }
-  if (decision.kind === 'dismissed') return { result: 'dismissed', task: state.id, stage: session.stage }
+  if (decision.kind === 'dismissed') return { result: 'dismissed', task: state.id, stage: session.stage, instruction: 'Согласование отклонено: стадия остаётся открытой. Сообщите пользователю, что согласования нет, и дальше не продолжайте.' }
   if (decision.kind === 'annotated') {
     markAnnotated(root, state, session)
     return { result: 'annotated', task: state.id, stage: session.stage, feedback: decision.feedback, ...(decision.annotationCount === undefined ? {} : { annotationCount: decision.annotationCount }), ...annotatedInstruction(session.stage) }

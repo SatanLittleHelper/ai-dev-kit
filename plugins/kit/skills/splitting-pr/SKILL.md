@@ -1,15 +1,7 @@
 ---
 name: splitting-pr
 description: >-
-  Use when a large uncommitted diff has piled up on a branch and needs to be split into a chain
-  of small, safe, sequential PRs — explicit triggers include "разбей PR", "слишком большой PR",
-  "раздели изменения на несколько PR", "split this PR", "too many files in one PR". Retroactive
-  only: it acts on a diff that already exists, never on work not yet started. Splits the diff
-  into stacked branches/PRs, each capped at 15 business-logic files (assets/docs excluded from
-  the cap) unless breaking the cap is the only way to keep coupled files together. Does not run
-  its own build/lint/test — that's left to the project's own pre-push hook. Tracks progress in a
-  JSON state file (deleted automatically once the split completes) so the split survives session
-  restarts and no file from the original diff is ever silently dropped.
+  Use when a large uncommitted diff must be split into a chain of small stacked PRs — «разбей PR», «слишком большой PR», "split this PR". Acts only on a diff that already exists.
 ---
 
 # Splitting PR

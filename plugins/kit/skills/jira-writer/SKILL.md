@@ -1,11 +1,7 @@
 ---
 name: jira-writer
 description: >-
-  Prepares concise Jira-ready Russian issue drafts (title, structured description,
-  acceptance criteria). Use when the user asks for a Jira task, backlog item, bug,
-  spike, technical task, acceptance criteria, or a paste-ready issue before implementation.
-  After approval it can also create the issue in Jira through the `jira` CLI of the kit.
-  It can also add a comment to an existing issue and edit the title and description of an existing issue through the `jira` CLI.
+  Use when the user asks for a Jira task, bug, spike or acceptance criteria as a Russian draft, or to create, comment on or edit an issue through the `jira` CLI.
 ---
 
 # Jira Writer
@@ -133,49 +129,8 @@ Approval flow (no native Plan Mode; see `rules/skills/document-approval.md`):
 
 ## Creating the issue in Jira
 
-CLI: `node <base>/../../tools/jira/cli/main.mts <command>`, where `<base>` is this skill's «Base directory for this skill» (the tool lives in the same plugin, there is no copy in the skill). It reads `.claude/dev-conventions.json` of the current project: `jira.baseUrl` (required), `jira.defaultIssueType`, `jira.dryRun` and `ticketPrefix` as the Jira project key. If `jira.baseUrl` is missing, ask the user for it once and save it under `jira.baseUrl`; never invent it.
+After approval offer to create the issue. Before the first `create` read `references/creating.md`: the session check, the explicit confirmation, `draft split`, the `create` flags, the assignee rules and the exit codes. Creating is visible to other people: never create without an explicit yes.
 
-The browser profile with the user's Jira session lives in `~/.config/ai-dev-kit/jira/<host>/` and is shared by all projects of this developer. Nothing from it is committed.
+## Other operations on an existing issue
 
-1. **Check the session:** `node <base>/../../tools/jira/cli/main.mts status`. Exit code `2` means the user must sign in once: tell them to run `! node <base>/../../tools/jira/cli/main.mts login` (it installs `playwright-core` on first use and opens Chrome; they sign in via SSO/2FA and close the window), then repeat `status`.
-2. **Ask before creating.** Creating an issue is visible to other people and cannot be undone by the CLI. Ask «Создать задачу в Jira сейчас?» and run `create` only after an explicit yes. Never create automatically after approval.
-3. **Split the approved draft:** `node <base>/../../tools/jira/cli/main.mts draft split tmp/drafts/<issue-slug>.md` writes `<issue-slug>.title.txt` (title) and `<issue-slug>.body.txt` (body, Jira Wiki Markup) next to the draft and prints their paths as JSON. Do not cut the fenced blocks by hand.
-4. **Create:**
-   `node <base>/../../tools/jira/cli/main.mts create --title-file tmp/drafts/<issue-slug>.title.txt --body-file tmp/drafts/<issue-slug>.body.txt [--type <тип>] [--assignee me|<логин>] [--parent <KEY-N>] [--sprint "<имя>"] [--project <код>]`
-   Pass optional flags only when the user named the value — except `--assignee`, which depends on the context of the call (see «Assignee by context» below). stdout is one line `{"key","url"}`; show the user the key and the link.
-**Assignee by context.** Decide who the issue is assigned to from the situation the skill was called in, before running `create`:
-
-- **Work on one concrete task** (the user is about to implement it, or is describing the work they are doing now: a bug found while working, a follow-up, «заведи задачу на то, что делаем») → add `--assignee me`, unless the user named another assignee (then pass that login) or said not to assign.
-- **Batch creation from a roadmap** (the issues are checkpoints of a roadmap, drafted several at a time, the `roadmap` skill or `references/writing.md` is in play) → do NOT pass `--assignee`: the issues stay unassigned until someone picks them up. Pass it only if the user explicitly named an assignee.
-- **Unclear which of the two it is** → ask once together with the confirmation of step 2.
-
-5. **Exit codes:** `0` created; `1` configuration or usage error or markup validation failed (`create` checks title and markup; read stderr, fix the input); `2` sign in required; `3` a field value was not found in Jira (the issue was NOT created: name the field and ask for another value); `4` the browser profile is busy with another run (wait and retry); `5` the state after pressing Create is unknown — **do not retry**, ask the user to check Jira for the issue before doing anything else.
-6. Delete the `*.title.txt` and `*.body.txt` temporary files from the `draft split` output after a successful run.
-
-**Dry run for debugging the scenario.** Add `--dry-run` to `create`: Chrome opens with a visible window, the form is filled in front of the user, Create is not pressed and nothing is saved; the command ends when the user closes the window and prints `{"dryRun":true,…}`. Use it when checking the CLI against a real project (or after a Jira update); never use it as a substitute for the explicit confirmation in step 2. `jira.dryRun: true` in `.claude/dev-conventions.json` makes every `create` a dry run by default (stderr says so); `--no-dry-run` overrides it for one real creation, and the command-line flag always wins over the setting. With `jira.dryRun` on, ask for the explicit «да» of step 2 and only then add `--no-dry-run`.
-
-## Commenting on an existing issue
-
-Use when the user asks to leave a comment on a Jira issue («оставь комментарий в ABC-123», «напиши в тикет»). Session check: step 1 of «Creating the issue in Jira».
-
-1. Write the comment in Russian, Jira Wiki Markup (same formatting rules as the issue body; no `h2.`, no headings unless needed). Keep it short.
-2. Save it to `tmp/drafts/<issue-key>.comment.txt` and run `node <base>/../../tools/jira/cli/main.mts draft lint tmp/drafts/<issue-key>.comment.txt --kind markup`. Exit code `1` — fix the listed errors and repeat.
-3. Show the text in chat and ask «Добавить комментарий в <KEY>?». Run the command only after an explicit yes — a comment is visible to other people and the CLI cannot take it back.
-4. `node <base>/../../tools/jira/cli/main.mts comment <KEY> --body-file tmp/drafts/<issue-key>.comment.txt` (add `--no-dry-run` when `jira.dryRun` is on and the user said yes). stdout: `{"key","url","result"}` — tell the user the link.
-5. Exit code `5` — the comment may or may not have been added: **do not retry**, ask the user to check the issue. Other codes — as in «Creating the issue in Jira». Delete the temporary file after a successful run.
-
-## Reading an issue
-
-`node <base>/../../tools/jira/cli/main.mts get <KEY> --with-description --with-attachments` returns the card, the raw description and `attachments`. Images are saved to `tmp/jira/<KEY>/` of the project (`attachments[].path`): open them, the description refers to them as `!<filename>!`. Other files are only listed.
-
-## Editing an existing issue (title and description)
-
-Use when the user asks to change the title or description of an existing Jira issue («поправь описание ABC-123», «переименуй задачу»). Only these two fields; nothing else is editable through the CLI.
-
-1. Read the current state: `node <base>/../../tools/jira/cli/main.mts get <KEY> --with-description` → `title`, `description` (raw Wiki Markup).
-2. Write the new version into `tmp/drafts/<KEY>-edit.md` in the same two-fenced-blocks format as a new issue (title, then body), changing only what the user asked for; keep the rest of the text as it was. Run `draft lint` on it (as in «After output» step 2) and approve it in Plannotator (`--gate`, version history on). If the user asked to change only one field, still show both blocks, but pass only that field to the CLI.
-3. After `approved`, ask «Записать изменения в <KEY>?»; run `edit` only after an explicit yes.
-4. `draft split tmp/drafts/<KEY>-edit.md`, then `node <base>/../../tools/jira/cli/main.mts edit <KEY> [--title-file <title.txt>] [--body-file <body.txt>]` — pass only the files of the fields that changed. stdout: `{"key","url","result","changed"}`; `unchanged` means Jira already had these values.
-5. Exit code `5` — do not retry, ask the user to check the issue. Delete the temporary files after a successful run.
-
-Both commands accept `--dry-run` (visible window, nothing saved) and honour `jira.dryRun` exactly like `create`.
+Commenting («оставь комментарий в ABC-123»), reading (`get <KEY> --with-description --with-attachments`) and editing the title or description of an existing issue: read `references/other-operations.md` first. Each of them goes through `draft lint`, an explicit yes from the user and the same exit codes as `create`; code `5` means do not retry.

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createForgejo } from '../src/provider.mts'
 import type { Http } from '../src/types.mts'
@@ -35,6 +36,19 @@ export function main(argv = process.argv.slice(2), beforeCreate?: Io['beforeCrea
     env: name => process.env[name],
     remoteUrl,
     readFile: path => readFileSync(path, 'utf8'),
+    writeFile: (path, text) => {
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, text)
+    },
+    git: args => {
+      try {
+        return { code: 0, stdout: execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024 }) }
+      } catch (error) {
+        const failure = error as { status?: number; stdout?: string }
+        return { code: failure.status ?? 1, stdout: failure.stdout ?? '' }
+      }
+    },
+    listDir: path => readdirSync(path),
     out: text => process.stdout.write(`${text}\n`),
     err: text => process.stderr.write(`${text}\n`),
     createProvider: ({ repo, token }) => createForgejo({ repo, token, http, sleep, timeoutMs: HTTP_TIMEOUT_MS }),
