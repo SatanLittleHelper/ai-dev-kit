@@ -22,6 +22,7 @@ export interface ParsedArgs {
   until?: string
   gap?: string
   check?: boolean
+  byStage?: boolean
   error?: string
 }
 
@@ -37,6 +38,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (arg === '--stop-active') parsed.stopActive = true
     else if (arg === '--confirm-jira') parsed.confirmJira = true
     else if (arg === '--check') parsed.check = true
+    else if (arg === '--by-stage') parsed.byStage = true
     else if (arg === '--comment-posted') parsed.commentState = 'posted'
     else if (arg === '--comment-missing') parsed.commentState = 'missing'
     else if (arg === '--no-dry-run') parsed.noDryRun = true

@@ -153,6 +153,7 @@ export interface UsageResponse {
   task: string
   usage: Partial<Record<DocumentStageName, unknown>>
   main: unknown
+  byStage?: { stage: string | null; event: string; since: string; until: string; minutes: number; main: unknown }[]
 }
 
 export type FlowResponse = UsageResponse | GuardResponse | OkResponse | AgentPackageResponse | PackageResponse | ValidResponse | BlockedResponse | NeedsInputResponse | PendingResponse | DecisionResponse | ReviewFeedbackResponse | ReviewHandoffResponse | TimeResponse | { result: 'ok'; forgotten: string[] }

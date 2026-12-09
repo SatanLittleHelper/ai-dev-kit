@@ -39,7 +39,7 @@ function renderResponse(response: FlowResponse): string {
   if (response.result === 'review-feedback') return `Ревью, итерация ${response.iter} из ${response.max}: ${response.verdict}, отчёт ${response.reportPath}. ${response.instruction}`
   if (response.result === 'review-handoff') return `Ревью субагентом, итерация ${response.iter}: промпт ${response.promptPath}, отчёт ${response.reportPath}. ${response.instruction}`
 
-  if ('usage' in response) return JSON.stringify({ stages: response.usage, main: response.main }, null, 2)
+  if ('usage' in response) return JSON.stringify({ stages: response.usage, main: response.main, ...(response.byStage ? { byStage: response.byStage } : {}) }, null, 2)
   if ('hours' in response) {
     const { hours, days, intervals, task } = response
     return `Время: ${hours} ч (${days} д), приближённо. Интервалов учтено ${intervals.counted}, пропущено ${intervals.skipped}. Готовность к закрытию: ${task.closeReady ? 'да' : 'нет'}.`

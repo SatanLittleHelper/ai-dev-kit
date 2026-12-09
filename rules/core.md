@@ -25,6 +25,8 @@ When you invoke a skill by the name written in a rule or work package and your a
 
 Apply the imported naming, class-structure, file-structure, and workflow rules to TypeScript work. Apply the router for Angular/NestJS rules, roadmap work, codebase exploration, plan execution, subagents, and Plannotator.
 
+Do not run broad code searches in the main chat: every call re-reads the whole context, so search results left there make everything after them dearer. Delegate them per the routing table.
+
 When a task matches a situation in the routing table, apply its rule or skill, and follow the checklist of any skill you invoke. Inside a task, document approval is run by `flow` (`flow submit` / `flow wait`). A document outside a task is approved through Plannotator **without native Plan Mode** and with the mandatory sidecar review before the first show — both in one rule: `rules/skills/document-approval.md`: draft in `tmp/drafts/<slug>.md`, run the rule's «Автоматическое ревью перед показом» (unless `documents.skipDocReview.<ключ>` disables it), open with `plannotator-annotate`, iterate user feedback without a new agent review until `approved` (offer a re-review only after it), save to the target path only after `approved`. Once a Plannotator show is started, wait for its decision before ending the turn. Do not call `EnterPlanMode`/`ExitPlanMode` for this, even if a global instruction says so. After approval, ask before starting implementation; moving to the next planning document is not implementation and starts automatically.
 
 ## Autonomy
