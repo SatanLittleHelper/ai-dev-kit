@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { delimiter, join, resolve, sep } from 'node:path'
 import {
-  MARKETPLACE, STACK_PLUGINS, SUBMODULE, UpdateBlocked, claudePlugins, codexPlugins,
+  MARKETPLACE, STACK_PLUGINS, SUBMODULE, UpdateBlocked, claudePlugins, codexPlugins, kitMissingDiagnosis,
   marketplaceNames, readText, resolveAgents, saveAgents, selectPlugins, usesPrettier, validateAgentConfig,
 } from './update-config.mts'
 import { AGENTS, type Agent } from './types.mts'
@@ -295,7 +295,15 @@ export function update(options: UpdateOptions, runner: Runner): { code: 0 | 1 | 
     if (top.code !== 0) throw new UpdateBlocked('это не git-репозиторий')
     const root = top.stdout.trim()
     const kit = join(root, SUBMODULE)
-    if (!existsSync(kit)) throw new UpdateBlocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`)
+    // update читает с диска только манифест маркетплейса submodule'а, поэтому требуем инициализированный gitlink,
+    // а не реестр: отсутствие реестра на диске объяснит install (он его и применяет).
+    // rollback не гейтим: у него собственный guard с ручным маршрутом (`git -C ... checkout`),
+    // и он работает по журналу, а не по дереву submodule'а.
+    if (!options.rollback && (!existsSync(kit) || !existsSync(join(kit, '.git')))) {
+      const index = runner.run('git', ['ls-files', '--stage', '--', SUBMODULE], root)
+      const diagnosis = kitMissingDiagnosis(root, index.stdout)
+      throw new UpdateBlocked(`${diagnosis.reason}: выполните ${diagnosis.fix}`)
+    }
     // откат — до сетевого preview и до выбора агентов (агенты берутся из журнала)
     if (options.rollback) {
       const { report, code } = rollback(root, runner, { preview: Boolean(options.preview) })

@@ -13,7 +13,8 @@ describe('kit update: предусловия и выбор агентов', () =
     const r = update(root, ['--agents', 'claude'])
     assert.equal(r.code, 2)
     assert.match(r.report().reason, /ai-dev-kit/)
-    assert.deepEqual(r.calls, ROOT_ONLY)
+    // диагностика отсутствия кита — тоже только чтения git
+    assert.deepEqual(r.calls, [...ROOT_ONLY, 'git ls-files --stage -- .claude/ai-dev-kit'])
     assert.deepEqual(readdirSync(root), [])
   })
 

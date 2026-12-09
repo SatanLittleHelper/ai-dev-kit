@@ -5,7 +5,7 @@ import { confirmedChecks } from '../doctor/installed.mts'
 import { writtenChecks, type Context } from '../doctor/written.mts'
 import type { DoctorCheck } from '../doctor/report.mts'
 import { checkSchema, loadRegistry } from '../registry.mts'
-import { SUBMODULE, UpdateBlocked, detectAgents, resolveAgents } from '../update-config.mts'
+import { SUBMODULE, UpdateBlocked, detectAgents, resolveAgents, kitMissingDiagnosis } from '../update-config.mts'
 import type { Runner } from '../update.mts'
 import type { Agent, RegistryEntry } from '../types.mts'
 import { renderStatusText } from './render.mts'
@@ -54,10 +54,8 @@ function inventory(options: StatusOptions, runner: Runner): StatusReport {
   if (!existsSync(join(kit, 'registry/components.json'))) {
     const index = runner.run('git', ['ls-files', '--stage', '--', SUBMODULE], root, { timeout: GIT_TIMEOUT })
     if (index.code !== 0) return blocked(`не удалось проверить индекс git: ${index.stderr.trim()}`)
-    if (index.stdout.startsWith('160000 ') && !existsSync(join(kit, '.git'))) {
-      return blocked(`submodule ${SUBMODULE} не инициализирован`, `git submodule update --init ${SUBMODULE}`)
-    }
-    return blocked(existsSync(kit) ? `нет ${SUBMODULE}/registry/components.json` : `проект не использует ai-dev-kit: нет ${SUBMODULE}`)
+    const diagnosis = kitMissingDiagnosis(root, index.stdout)
+    return blocked(diagnosis.reason, diagnosis.fix)
   }
   // Состав без вопросов: аргумент → kit.agents → детект по файлам (цепочка читающих команд).
   const chosen = resolveAgents(root, options.agents)

@@ -4,7 +4,8 @@ import { checkSchema, loadRegistry } from '../registry.mts'
 import { projectBasePlugins } from '../project.mts'
 import { AGENTS, type Agent, type RegistryEntry } from '../types.mts'
 import {
-  STACK_PLUGINS, SUBMODULE, UpdateBlocked, claudePlugins, codexPlugins, selectAgentsForInstall,
+  STACK_PLUGINS, SUBMODULE, UpdateBlocked, claudePlugins, codexPlugins, kitMissingDiagnosis,
+  selectAgentsForInstall,
   selectPlugins, validateAgentConfig,
 } from '../update-config.mts'
 import { QUESTION, type Runner } from '../update.mts'
@@ -125,7 +126,11 @@ export function install(
     const root = top.stdout.trim()
     if (!root) throw new UpdateBlocked('git не вернул корень репозитория')
     const kit = join(root, SUBMODULE)
-    if (!existsSync(kit)) throw new UpdateBlocked(`проект не использует ai-dev-kit: нет ${SUBMODULE}`)
+    if (!existsSync(join(kit, 'registry', 'components.json'))) {
+      const index = runner.run('git', ['ls-files', '--stage', '--', SUBMODULE], root, { timeout: GIT_TIMEOUT })
+      const diagnosis = kitMissingDiagnosis(root, index.stdout)
+      throw new UpdateBlocked(`${diagnosis.reason}: выполните ${diagnosis.fix}`)
+    }
     const registry = loadRegistry(kit)
     if (!registry.ok) throw new UpdateBlocked(registry.message)
     const schema = checkSchema(registry.entries)
