@@ -1,6 +1,7 @@
 ---
 name: simplify
-description: Use when the work is implemented and the changes need a simplification and reuse pass before review — "упрости изменения", "проверь на переиспользование", "simplify the changes", or when the task-flow stage `simplify` is reached in an agent that has no native /simplify (Codex, opencode). In Claude Code run the native /simplify instead. Fixes findings silently, saves a short summary to a file, never commits.
+description: >-
+  Use before review to simplify the implemented changes and find reuse — «упрости изменения», "simplify the changes", or at the task-flow stage `simplify` in an agent without native /simplify (Codex, opencode). In Claude Code run the native /simplify.
 ---
 
 # Simplify

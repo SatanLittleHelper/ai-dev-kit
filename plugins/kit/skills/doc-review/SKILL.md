@@ -1,6 +1,7 @@
 ---
 name: doc-review
-description: "Automated sidecar review loop (backend agent from dev-conventions: codex | claude | opencode; a host subagent when none is installed) for design proposals and implementation plans. Warms a single sidecar agent session across iterations, applies edits directly to the doc without touching git, and converges on `VERDICT NO_MAJOR_ISSUES`. Git is only touched if the user opts in (pre-flight warning + optional single post-loop commit). Invoke as `/doc-review <doc-path> [focus]`."
+description: >-
+  Use to review a design proposal or implementation plan with a sidecar agent in a loop until no major issues remain. Invoke as `/doc-review <doc-path> [focus]`.
 ---
 
 # Doc Review Loop

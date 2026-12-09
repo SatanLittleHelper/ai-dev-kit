@@ -207,7 +207,7 @@ interface DecisionContext {
 export type DecisionResponse = DecisionContext & (
   | { result: 'approved'; target: string; feedback?: string; instruction?: string; plannotatorSkipped?: true; docReviewSkipped?: true }
   | { result: 'annotated'; feedback: string; annotationCount?: number; instruction?: string }
-  | { result: 'dismissed' }
+  | { result: 'dismissed'; instruction?: string }
 )
 
 export interface ReviewHandoffResponse {

@@ -1,6 +1,7 @@
 ---
 name: sidecar-implement
-description: "Delegates implementation of an already-approved plan (from writing-plans) to a single long-running sidecar agent session (backend from dev-conventions: codex | claude | opencode; workspace-write-equivalent permissions, never git). The sidecar agent chooses and drives its own superpowers:subagent-driven-development or superpowers:executing-plans to work the plan end to end, including tests. Never touches git — the agent may not commit, and the skill never offers to. Always runs in the current working directory / current branch — there is no worktree mode and no mode choice. The agent runs in a sandbox-equivalent that cannot install dependencies, use Docker or reliably run tests, so it hands those steps back to the host agent via an IMPLEMENTATION_HANDOFF sentinel; the host executes them (install, confirm tests are red, confirm green), reports the results into the same session and resumes it — this keeps the plan's TDD order intact. Only when everything is green does the host finish and clean up all service artifacts; the code review is a separate step after implementation (the `check` stage of the task flow), not part of this skill. Invoke as `/sidecar-implement <plan-path>`."
+description: >-
+  Use to delegate implementation of an already-approved plan to a sidecar agent session (it never touches git). Invoke as `/sidecar-implement <plan-path>`.
 ---
 
 # Sidecar Implement

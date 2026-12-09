@@ -1,11 +1,7 @@
 ---
 name: forgejo-pr-dashboard
 description: >-
-  Use when the user asks which pull requests of the current project are open and what each one waits for —
-  «покажи PR», «какие PR открыты», «что ждёт моего ревью», «статусы PR», «что ждёт автора», "list open PRs",
-  "what is waiting for my review". Read-only dashboard for Forgejo/Gitea: every open PR with a status relative
-  to the user (needs my review, needs re-review, review comments on my PR, conflict, failed CI, waiting for the author,
-  ready to merge). Does not change anything.
+  Use when the user asks which pull requests are open and what each one waits for — «покажи PR», «какие PR открыты», «что ждёт моего ревью», "list open PRs". Read-only, changes nothing.
 ---
 
 # Forgejo PR Dashboard
