@@ -24,10 +24,15 @@ MARKETPLACE_JSON="$SCRIPT_DIR/../.claude-plugin/marketplace.json"
 if [ -f "$MARKETPLACE_JSON" ]; then
   KNOWN_MODS="$(node -e 'for (const p of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).plugins) console.log(p.name)' "$MARKETPLACE_JSON")"
   for MOD in "$@"; do
-    if ! printf '%s\n' "$KNOWN_MODS" | grep -Fxq -- "$MOD"; then
-      echo "Error: unknown mod '$MOD' (pass each mod name as a separate argument). Known mods: $(printf '%s' "$KNOWN_MODS" | tr '\n' ' ')" >&2
-      exit 1
-    fi
+    # Без пайпа в grep -q: при pipefail ранний выход grep давал SIGPIPE у printf и ложное «unknown mod».
+    NL=$'\n'
+    case "$NL$KNOWN_MODS$NL" in
+      *"$NL$MOD$NL"*) ;;
+      *)
+        echo "Error: unknown mod '$MOD' (pass each mod name as a separate argument). Known mods: $(printf '%s' "$KNOWN_MODS" | tr '\n' ' ')" >&2
+        exit 1
+        ;;
+    esac
   done
 fi
 
