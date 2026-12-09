@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { dirname, join, posix } from 'node:path'
+import { stripJsonc } from '../../kit/src/jsonc.mts'
 
 export type Result = 'ok' | 'failed' | 'blocked' | 'needs-input'
 export type Response = { result: Result } & Record<string, unknown>
@@ -63,10 +64,11 @@ export async function withRunLock(root: string, operation: () => Response | Prom
   }
 }
 
+// Всегда как JSONC (project.json в Nx допускает комментарии): на обычном JSON stripJsonc ничего не меняет.
 export const readJson = (file: string): any => {
   if (!existsSync(file)) return undefined
   try {
-    return JSON.parse(readFileSync(file, 'utf8'))
+    return JSON.parse(stripJsonc(readFileSync(file, 'utf8')))
   } catch (error) {
     throw new Error(`Не читается ${file}: ${(error as Error).message}`)
   }

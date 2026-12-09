@@ -100,6 +100,22 @@ test('inspect распознаёт Nx target e2e независимо от им�
   assert.deepEqual(body.e2e, [{ path: 'apps/shop', command: 'npx nx run shop:e2e' }])
 })
 
+test('inspect читает project.json с комментариями и хвостовыми запятыми', async () => {
+  const root = project()
+  write(root, 'nx.json', '{}')
+  write(root, 'apps/admin-app/project.json', `{
+  // имя проекта; "url": "http://x" в строке не комментарий
+  "name": "admin-app", /* блок */
+  "targets": { "e2e": { "options": { "url": "http://localhost//app" }, }, },
+}
+`)
+
+  const { code, body } = await cli(root, 'inspect')
+
+  assert.equal(code, 0)
+  assert.deepEqual(body.e2e, [{ path: 'apps/admin-app', command: 'npx nx run admin-app:e2e' }])
+})
+
 test('неизвестная команда даёт код 2', async () => {
   assert.equal((await cli(project(), 'nope')).code, 2)
   assert.ok(await freePort())
