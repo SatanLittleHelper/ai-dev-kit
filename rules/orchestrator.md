@@ -26,6 +26,7 @@ This file is always in context through `rules/RULES.md`. It routes work to detai
 | Read or change Jira (a ticket key or link, status, comment, description) | Use only the kit `jira` CLI (`jira-writer` → "Creating the issue in Jira" has the invocation), never Jira MCP tools. If the CLI has no command for the action, say so |
 | Work on a task that has a Jira ticket (with or without `task-flow`) | Before starting, read it with its images, once per session (`jira-writer` → "Reading an issue") |
 | Roadmap work | Invoke `roadmap` |
+| Find or explore code: unknown location, sweep over names or usages, 3+ files to scan | Delegate the search to a read-only search subagent if your agent has one (Claude Code: `explore-haiku`, or `Explore` when the question needs reasoning; Codex/OpenCode: their read-only/explore agent). State in the prompt what to return: `path:line` references and a short conclusion, no file contents. Read files yourself only once you know which ones to change |
 | Shared vs personal file | Read `rules/base/local-vs-shared.md` |
 | Artifact or temp-file location | Read `rules/base/artifacts-and-tmp.md` |
 

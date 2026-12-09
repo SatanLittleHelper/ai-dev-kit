@@ -12,3 +12,15 @@ test('тикет Jira: спека и диагноз требуют прочит�
 test('задача без Jira: читать тикет не требуется', () => {
   assert.ok(!readsAttachments(instructionsFor('spec', [])))
 })
+
+const delegatesSearch = (lines: string[]): boolean => lines.some(line => line.includes('поиск по коду'))
+
+test('диагноз и план: широкий поиск по коду просят вынести в субагента', () => {
+  assert.ok(delegatesSearch(instructionsFor('diagnosis', [], { bug: true })))
+  assert.ok(delegatesSearch(instructionsFor('plan', [])))
+})
+
+test('спека и тест-план: подсказки про делегирование поиска нет', () => {
+  assert.ok(!delegatesSearch(instructionsFor('spec', [])))
+  assert.ok(!delegatesSearch(instructionsFor('test-plan', [])))
+})

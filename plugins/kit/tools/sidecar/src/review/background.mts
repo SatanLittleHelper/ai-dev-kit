@@ -136,6 +136,9 @@ export function readSessionUsage({ path, since, until }: { path: string; since?:
   let previous = 0
   let firstLimit: any
   let lastLimit: any
+  let recognised = false
+  // Claude Code пишет один вызов несколькими записями с общим message.id; считаем последнюю (в ней итоговый output).
+  const claudeCalls = new Map<string, { time: number; usage: any }>()
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (!line) continue
     let event: any
@@ -145,7 +148,14 @@ export function readSessionUsage({ path, since, until }: { path: string; since?:
       continue
     }
     const payload = event.payload
+    if (event.type === 'assistant' && event.message?.usage) {
+      recognised = true
+      const time = Date.parse(event.timestamp)
+      if (Number.isFinite(time) && time >= start && time <= end) claudeCalls.set(event.message.id ?? event.uuid ?? `line-${claudeCalls.size}`, { time, usage: event.message.usage })
+      continue
+    }
     if (event.type !== 'event_msg' || payload?.type !== 'token_count') continue
+    recognised = true
     const time = Date.parse(event.timestamp)
     const count = payload.info?.total_token_usage?.total_tokens
     const usage = count > previous ? payload.info.last_token_usage : undefined
@@ -163,6 +173,16 @@ export function readSessionUsage({ path, since, until }: { path: string; since?:
     totals.cachedInput += usage.cached_input_tokens ?? 0
     totals.output += usage.output_tokens
   }
+  for (const { usage } of claudeCalls.values()) {
+    const cached = usage.cache_read_input_tokens ?? 0
+    const input = (usage.input_tokens ?? 0) + cached + (usage.cache_creation_input_tokens ?? 0)
+    if (!Number.isFinite(input) || !Number.isFinite(usage.output_tokens)) continue
+    totals.calls++
+    totals.input += input
+    totals.cachedInput += cached
+    totals.output += usage.output_tokens
+  }
+  if (!recognised) throw new Error('session log has no known token usage events (expected Codex token_count or Claude Code assistant usage)')
   totals.uncachedInput = totals.input - totals.cachedInput
   return { totals, accountLimit: firstLimit ? { first: firstLimit, last: lastLimit } : null }
 }

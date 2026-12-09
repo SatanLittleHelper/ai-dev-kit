@@ -75,7 +75,17 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
           return [stage, null]
         }
       })
+      if (args.byStage && !args.sessionLog) return blocked('--by-stage требует --session-log <путь к логу сессии основного чата>.')
       try {
+        if (args.byStage) {
+          const history = loaded.state.history ?? []
+          const byStage = history.slice(1).map((entry, index) => {
+            const since = history[index]!.at
+            const main = runner.sessionUsage?.({ cwd: root, sessionLog: args.sessionLog!, since, until: entry.at })?.main ?? null
+            return { stage: entry.stage ?? null, event: entry.event, since, until: entry.at, minutes: Math.round((Date.parse(entry.at) - Date.parse(since)) / 6000) / 10, main }
+          })
+          return { result: 'ok', task: loaded.state.id, usage: Object.fromEntries(entries), main: null, byStage }
+        }
         const main = args.sessionLog ? runner.sessionUsage?.({ cwd: root, sessionLog: args.sessionLog, since: args.since, until: args.until })?.main ?? null : null
         return { result: 'ok', task: loaded.state.id, usage: Object.fromEntries(entries), main }
       } catch (error) {

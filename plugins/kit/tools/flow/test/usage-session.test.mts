@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { run } from '../cli/run.mts'
 import { initTestRepository, tempRoot } from './support.mts'
@@ -8,7 +8,7 @@ import { stubRunners } from './runners-support.mts'
 import { defaultRunners } from '../src/runners.mts'
 import type { Runners } from '../src/runners.mts'
 
-function flow(root: string, runners: Runners, ...args: string[]): { code: number; json: { result: string; main?: unknown } } {
+function flow(root: string, runners: Runners, ...args: string[]): { code: number; json: { result: string; reason?: string; main?: unknown; byStage?: any[] } } {
   let out = ''
   const code = run(args, { cwd: root, out: text => { out += text }, runners, now: () => new Date(2026, 10, 23) })
   return { code, json: JSON.parse(out) }
@@ -101,4 +101,51 @@ test('U42: flow usage --session-log разворачивает main через �
   assert.ok(main.accountLimit, 'accountLimit присутствует')
   assert.ok(main.accountLimit!.first, 'у accountLimit есть first (контракт прежнего readSessionUsage)')
   assert.ok(main.accountLimit!.last, 'у accountLimit есть last')
+})
+
+// flow usage --by-stage: расход основного чата по интервалам между переходами из history, в одном вызове.
+function startedTask(history: { at: string; event: string; stage?: string }[]) {
+  const root = tempRoot()
+  initTestRepository(root)
+  flow(root, stubRunners().runners, 'start', 'A2', '--no-tracker')
+  const file = join(root, 'tmp', 'flow', 'A2.json')
+  const state = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify({ ...state, history }))
+  return root
+}
+
+const claudeCall = (time: string, id: string, input: number, cacheRead: number, output: number) => JSON.stringify({
+  timestamp: time, type: 'assistant', message: { id, usage: { input_tokens: input, cache_read_input_tokens: cacheRead, output_tokens: output } },
+})
+
+test('U43: flow usage --by-stage раскладывает расход основного чата по стадиям из history', () => {
+  const root = startedTask([
+    { at: '2026-12-09T10:00:00.000Z', event: 'start' },
+    { at: '2026-12-09T10:10:00.000Z', event: 'done', stage: 'spec' },
+    { at: '2026-12-09T10:30:00.000Z', event: 'skip', stage: 'plan' },
+  ])
+  const log = join(root, 'claude.jsonl')
+  writeFileSync(log, [
+    claudeCall('2026-12-09T10:05:00.000Z', 'a', 10, 90, 5),
+    claudeCall('2026-12-09T10:20:00.000Z', 'b', 20, 180, 7),
+    claudeCall('2026-12-09T10:25:00.000Z', 'c', 30, 270, 9),
+    claudeCall('2026-12-09T11:00:00.000Z', 'd', 1, 1, 1),
+  ].join('\n'))
+
+  const response = flow(root, defaultRunners, 'usage', '--by-stage', '--session-log', log)
+
+  assert.equal(response.code, 0, response.json.reason)
+  assert.deepEqual(response.json.byStage!.map(row => [row.stage, row.event, row.minutes, row.main.totals.calls, row.main.totals.output]), [
+    ['spec', 'done', 10, 1, 5],
+    ['plan', 'skip', 20, 2, 16],
+  ])
+  assert.deepEqual(response.json.byStage![1].main.totals, { calls: 2, input: 500, cachedInput: 450, output: 16, uncachedInput: 50 })
+})
+
+test('U44: flow usage --by-stage без --session-log отказывает с подсказкой', () => {
+  const root = startedTask([{ at: '2026-12-09T10:00:00.000Z', event: 'start' }])
+  const response = flow(root, defaultRunners, 'usage', '--by-stage')
+
+  assert.equal(response.json.result, 'blocked')
+  assert.match(response.json.reason!, /--session-log/)
 })
