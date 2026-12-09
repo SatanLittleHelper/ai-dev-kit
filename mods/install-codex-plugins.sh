@@ -43,7 +43,9 @@ if ! command -v codex >/dev/null 2>&1; then
   exit 0
 fi
 
-if codex plugin marketplace list --json 2>/dev/null | grep -q "\"$MARKETPLACE\""; then
+# Без пайпа в grep -q: при pipefail ранний выход grep давал SIGPIPE и ложное «не добавлен».
+MARKETPLACES="$(codex plugin marketplace list --json 2>/dev/null || true)"
+if [[ "$MARKETPLACES" == *"\"$MARKETPLACE\""* ]]; then
   echo "-- Codex marketplace $MARKETPLACE already added"
 else
   codex plugin marketplace add "$SOURCE" || echo "-- could not add the Codex marketplace; run: codex plugin marketplace add $SOURCE" >&2
