@@ -4,6 +4,7 @@ import { archiveCopy, assertInside, classifyArchive, isInside, removeEmpty, sha2
 import { renderEstimate } from './estimate.mts'
 import { isolationPlan, releaseIsolation } from './isolation.mts'
 import { FLOW_CLI } from './flow-cli.mts'
+import { forget, knownArtifact, workingFiles } from './finish.mts'
 import { locateStep } from './locate.mts'
 import { parseRoadmap } from './parse.mts'
 import { serializeState, writeIfUnchanged } from './state.mts'
@@ -183,6 +184,7 @@ export function closeStep(root: string, id: string, options: CloseOptions): Comm
   actualDays: number
   archive: string[]
   estimate: Estimate | null
+  removed?: string[]
   warnings?: string[]
 }> {
   const { roadmap, noFlow, dryRun, run, gap, days, hooks, io } = options
@@ -253,6 +255,13 @@ export function closeStep(root: string, id: string, options: CloseOptions): Comm
     const isolation = isolationPlan(run, root)
     const warning = isolation.warning
     const warnings = step.estimate ? [] : ['У шага нет оценки, калибровка пропущена.']
+    // Последний шаг: роадмап удаляется в том же PR, поэтому состояние не пишется, а уходит вместе с остальными артефактами.
+    const roadmapDir = `docs/${ref.slug}`
+    const tree = state.steps.every(candidate => candidate.status === 'closed') ? workingFiles(root, roadmapDir) : undefined
+    const archived = new Set(items.map(item => relative(root, item.source)))
+    const foreign = tree?.files.filter(path => !archived.has(path) && !knownArtifact(path.slice(roadmapDir.length + 1))) ?? []
+    if (foreign.length) warnings.push(`Роадмап не удалён, посторонние файлы: ${foreign.join(', ')}. Удалите их и выполните finish <slug> после мержа.`)
+    const sweep = tree && !foreign.length ? tree : undefined
     if (dryRun && warning) warnings.push(warning)
     const fromRoot = (path: string): string => relative(root, path)
     const archive = items.map(item => fromRoot(item.target))
@@ -262,7 +271,7 @@ export function closeStep(root: string, id: string, options: CloseOptions): Comm
       ...items.filter(item => item.exists).map(item => `Удалить ${fromRoot(item.source)}`),
       `Удалить папку ${fromRoot(folder)}, если она пуста`,
       ...(isolation.state === 'release' ? ['снять изоляцию (git sparse-checkout disable)'] : []),
-      `Записать состояние closed для шага ${id}`,
+      ...(sweep ? [`Удалить роадмап ${roadmapDir}: закрыт последний шаг`] : [`Записать состояние closed для шага ${id}`]),
     ]
     if (!dryRun) {
       publishArchive({ root, dest, items, hooks })
@@ -287,12 +296,22 @@ export function closeStep(root: string, id: string, options: CloseOptions): Comm
       const released = releaseIsolation(run, root, isolation)
       if (released.warning) warnings.push(released.warning)
       interrupt(hooks, 'isolation')
-      hooks?.beforeWrite?.(ref.stateFile)
-      writeIfUnchanged(ref.stateFile, stateText, serializeState(state), io)
+      if (sweep) {
+        for (const other of state.steps) {
+          if (other.id === id || !other.stepFolder) continue
+          const reason = forget({ root, run, dir: other.stepFolder.replace(/\/+$/, ''), check: false })
+          if (reason !== undefined) warnings.push(`${other.stepFolder}: ${reason}`)
+        }
+        for (const path of sweep.files) rmSync(join(root, path), { force: true })
+        for (const path of sweep.dirs) removeEmpty(join(root, path))
+      } else {
+        hooks?.beforeWrite?.(ref.stateFile)
+        writeIfUnchanged(ref.stateFile, stateText, serializeState(state), io)
+      }
     }
 
     const estimate = step.estimate ? { manual: step.estimate.manual, agent: step.estimate.agent } : null
-    return ok({ actions, actualDays, archive, estimate, ...(warnings.length ? { warnings } : {}) })
+    return ok({ actions, actualDays, archive, estimate, ...(sweep ? { removed: sweep.files } : {}), ...(warnings.length ? { warnings } : {}) })
   } catch (error) {
     return blocked(errorMessage(error))
   }

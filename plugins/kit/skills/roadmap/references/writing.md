@@ -28,7 +28,7 @@ Concretely this usually means: additive changes (new module, new table, dual-wri
    - **Estimate:** give each checkpoint a coarse range in two flavours — `manual` (one developer, no AI) and `agent` (with an agent, including human review) — as an `(est: 1–3д / agent: 0.5–1д)` tag (`references/state-dependencies-estimates.md` → `## Estimates`). If `agent.max` goes past 7д, the step is too big: cut it into several steps (each still leaving the app working) instead of keeping or rounding the range. State the estimating assumptions in `Context`.
    - **Dependencies:** for each checkpoint, decide which other checkpoints must be closed before it can start — ids from this same roadmap, or `<feature-slug>:<id>` for a checkpoint in a neighbouring roadmap under `docs/` — and tag it `(depends: <id>[, <slug>:<id>...])` at the end of its checklist line (`references/state-dependencies-estimates.md` → `## Dependencies`); omit the tag when there's no dependency. Before writing a cross-roadmap id, check that `docs/<slug>/roadmap-state.json` exists and has that step. Don't mark every checkpoint as depending on the one before it "to be safe" — that defeats the point, which is showing which checkpoints can actually be worked in parallel.
 7. Present the decomposition → open the draft for approval (`rules/skills/document-approval.md`) (same gate as `brainstorming`).
-8. Save the roadmap and any step folders under `docs/<feature-slug>/`. Run `init <slug>`, then `estimate <slug>` and `validate <slug>` using the CLI described in `roadmap/SKILL.md`. Keep the roadmap and state Git-tracked until `finish` cleans up the completed roadmap.
+8. Save the roadmap and any step folders under `docs/<feature-slug>/`. Run `init <slug>`, then `estimate <slug>` and `validate <slug>` using the CLI described in `roadmap/SKILL.md`. Keep the roadmap and state Git-tracked until `close` of the last step deletes the completed roadmap.
 9. Self-review pass (placeholders, internal contradictions, the Core Principle check on step ordering, ambiguous checkpoints, `Context` actually states goals and constraints) — fix inline, no separate round.
 10. Ask the user to review the written roadmap before proceeding.
 11. After approval, ask the user (don't auto-start) how to continue. Offer, alongside "just save it for later": **running ticket-drafting and plan-drafting in parallel** — a Jira-drafting skill (e.g. `jira-writer`) producing one paste-ready draft per ticket, and `references/batch-plan-validate.md` drafting/validating each checkpoint's implementation plan — both fed from the same roadmap checklist. Note explicitly that a Jira-drafting skill typically only *drafts* text for the user to paste into Jira's UI; it does not create tickets via API, so real ticket IDs come back from the user afterward and replace the `TBD` placeholders in the roadmap doc.
@@ -78,7 +78,7 @@ A roadmap carries no code — verification happens per-checkpoint, in that check
 | Ticket granularity | Per-step judgment call, annotated inline, not silently assumed |
 | Dependencies | `(depends: <id>, <slug>:<id>...)` — `<slug>:` points into a neighbouring roadmap — only when truly needed — lets `references/executing-checkpoints.md` offer parallel checkpoints instead of forcing document order |
 | Estimates | `(est: <min>–<max>д / agent: <min>–<max>д)` per step; `agent.max ≤ 7д`, otherwise cut the step; totals in `## Оценка` |
-| Save location | `docs/<feature-slug>/`, Git-tracked until `finish` |
+| Save location | `docs/<feature-slug>/`, Git-tracked until `close` of the last step |
 | After approval | Ask before starting ticket-drafting/plan-drafting — never auto-start |
 
 ## Common Mistakes
@@ -89,7 +89,7 @@ A roadmap carries no code — verification happens per-checkpoint, in that check
 - **Writing a PRD anyway.** The flow has no PRD documents — put goals and constraints in `Context`, step requirements in the step's design doc.
 - **Nesting every step into its own folder "to be safe."** Most steps are simple enough to stay a flat checklist line; over-nesting produces a pile of near-empty step folders nobody reads.
 - **Inventing Jira ticket numbers.** A ticket-drafting skill produces text to paste, not a created ticket — use `TBD` until the user reports back a real id.
-- **Cleaning up the roadmap before the last PR merges.** Use `finish` after the closure reaches the default branch.
+- **Deleting the roadmap by hand.** `close` of the last step removes it in the same PR; `finish` is only for roadmaps that were closed without that.
 - **Auto-starting ticket/plan drafting right after `approved`.** Design approval isn't "start coding" — ask how to proceed, same reasoning as after any other Plan Mode exit.
 - **A single number instead of a range.** Gives false precision; always `min–max`, in both flavours (manual and agent).
 - **Leaving a step with `agent.max > 7д` uncut.** The ceiling is a decomposition check, not a suggestion — split the step (and keep every piece shippable) rather than keep or round the range.

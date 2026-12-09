@@ -37,9 +37,9 @@ Run `node <base>/../../tools/roadmap/cli/main.mts <команда>`, where `<bas
 | `estimate [<slug>]` | Recompute estimate tags and totals from state |
 | `status [<slug>]` | Find ready, blocked, in-flight and stackable checkpoints |
 | `pick <id>` | Create the work branch, isolate the roadmap and print the `flow start` command |
-| `close <id>` | Archive plans and close the checkpoint before creating its PR |
+| `close <id>` | Archive plans and close the checkpoint before creating its PR; on the last step it also deletes the roadmap in the same working tree |
 | `mark <id> --roadmap <slug>` | Register documents, record revised estimates, and set or clear external blockers (`--blocked-by`, `--unblock`) |
-| `finish <slug>` | Remove the completed roadmap and its finished local tasks after the last PR merges |
+| `finish <slug>` | Fallback: remove a completed roadmap that is already on the default branch (it was closed without the in-PR cleanup) |
 
 The agent decides how to decompose the work, sets estimate ranges, and writes the specs, test plans and implementation plans.
 
@@ -55,7 +55,7 @@ Do not write every step's implementation plan upfront in Phase 2 — that is wha
 
 ## Storage
 
-- Location: `docs/<feature-slug>/` at the repo root. Keep it Git-tracked until `finish` cleans up the completed roadmap.
+- Location: `docs/<feature-slug>/` at the repo root. Keep it Git-tracked until `close` of the last step deletes the completed roadmap.
 - Writing here uses Plannotator approval without native Plan Mode, same as `brainstorming`/`writing-plans` (`rules/skills/document-approval.md`).
 
 ## Storage Precedence
@@ -88,4 +88,4 @@ Never commit roadmap/spec/plan files automatically — commit only on the user's
 
 ## When a roadmap is fully checked off
 
-After the PR closing the last checkpoint merges into the default branch, run `finish <slug>` on a branch containing that commit. See "Finish the roadmap" in `references/executing-checkpoints.md`.
+`close` of the last checkpoint deletes the roadmap in the same working tree, so the removal goes into the same PR; nothing more to run after the merge. `finish <slug>` is only a fallback. See "Finish the roadmap" in `references/executing-checkpoints.md`.

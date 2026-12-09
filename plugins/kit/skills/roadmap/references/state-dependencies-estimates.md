@@ -2,7 +2,7 @@
 
 ## State File
 
-`docs/<feature-slug>/roadmap-state.json` tracks progress across the whole roadmap — which checkpoints have a spec, a validated spec, a plan, are implemented, or are closed — so progress doesn't rely on markdown checkboxes alone. Keep the state file Git-tracked until `finish` cleans up the roadmap.
+`docs/<feature-slug>/roadmap-state.json` tracks progress across the whole roadmap — which checkpoints have a spec, a validated spec, a plan, are implemented, or are closed — so progress doesn't rely on markdown checkboxes alone. Keep the state file Git-tracked until `close` of the last step deletes the roadmap.
 
 ```json
 {
@@ -46,8 +46,8 @@ Who updates the file, and when:
 - `init` creates the state from the roadmap checklist with dependencies, status and initial estimates.
 - `mark` records draft and approved statuses through `plan-drafted`, registers saved documents and writes estimate revisions. Drafts stay in the local queue until approved.
 - `flow`, started with `--step-dir`, registers approved document paths and advances the step through `implemented`.
-- `close` ticks the checkbox, archives the plans, records the actual time and sets `closed`.
-- `finish` removes the roadmap artifacts and finished local tasks after the PR closing the last step merges.
+- `close` ticks the checkbox, archives the plans, records the actual time and sets `closed`; on the last step it deletes the roadmap artifacts instead of writing the state, in the same PR.
+- `finish` is a fallback that removes the roadmap artifacts and finished local tasks of a roadmap already closed on the default branch.
 
 ## Dependencies
 
