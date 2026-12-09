@@ -9,6 +9,7 @@ import { timeOf } from '../src/time.mts'
 import { getStatus, skipStage, startTask } from '../src/flow.mts'
 import { syncDrift } from '../src/drift.mts'
 import { restartStage } from '../src/restart.mts'
+import { upgradeTask } from '../src/upgrade.mts'
 import { nextPackage } from '../src/next.mts'
 import type { JiraTransition } from '../src/jira-transition.mts'
 import type { JiraComment } from '../src/handoff.mts'
@@ -35,7 +36,7 @@ export interface Io {
   sleep?(ms: number): void
 }
 
-const COMMANDS = ['usage', 'start', 'status', 'time', 'forget', 'skip', 'sync', 'restart', 'next', 'validate', 'submit', 'wait', 'done', 'guard']
+const COMMANDS = ['usage', 'start', 'status', 'time', 'forget', 'skip', 'sync', 'restart', 'upgrade', 'next', 'validate', 'submit', 'wait', 'done', 'guard']
 
 // Команды, принимающие один позиционный аргумент: ключ, стадия или событие.
 const POSITIONAL_COMMANDS = ['start', 'skip', 'restart', 'done', 'guard']
@@ -92,12 +93,13 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
         return blocked((error as Error).message)
       }
     }
-    case 'start': return startTask({ root, id: first, noTracker: args.noTracker, stepDir: args.stepDir, type: args.type })
+    case 'start': return startTask({ root, id: first, noTracker: args.noTracker, stepDir: args.stepDir, type: args.type, reason: args.reason })
     case 'time': return timeOf({ root, id: args.task, stepDir: args.stepDir, gapHours: args.gap === undefined ? undefined : Number(args.gap) })
     case 'forget': return args.stepDir?.trim() ? forgetTasks({ root, stepDir: args.stepDir, check: args.check }) : blocked('Укажите --step-dir.')
     case 'skip': return skipStage({ root, id: args.task, stage: first ?? '', reason: args.reason })
     case 'sync': return syncDrift({ root, id: args.task })
     case 'restart': return restartStage({ root, id: args.task, stage: first ?? '', reason: args.reason, now })
+    case 'upgrade': return upgradeTask({ root, id: args.task, reason: args.reason })
     case 'next': return nextPackage({
       root, id: args.task, now, jiraTransition: io.jiraTransition, jiraComment: io.jiraComment, commentState: args.commentState, confirmJira: args.confirmJira, noDryRun: args.noDryRun, method: args.method, agent: args.agent,
     })

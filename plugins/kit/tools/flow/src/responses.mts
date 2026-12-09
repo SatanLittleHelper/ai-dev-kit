@@ -8,5 +8,5 @@ export const currentStage = (state: TaskState): StageName | null => state.stages
 
 export function ok(state: TaskState, reset?: ResetNotice): OkResponse {
   const current = currentStage(state)
-  return { result: 'ok', task: state.id, stages: state.stages, current, completed: current === null, ...(state.type === 'bug' ? { type: 'bug' as const } : {}), ...(reset ? { reset } : {}), ...(state.drift?.length ? { drift: state.drift.map(entry => ({ stage: entry.stage, file: entry.path })) } : {}) }
+  return { result: 'ok', task: state.id, stages: state.stages, current, completed: current === null, ...(state.type === 'bug' || state.type === 'quick' ? { type: state.type } : {}), ...(reset ? { reset } : {}), ...(state.drift?.length ? { drift: state.drift.map(entry => ({ stage: entry.stage, file: entry.path })) } : {}) }
 }

@@ -121,14 +121,17 @@ export function advanceJiraStage({
     const reply = run(root, key, noDryRun, state.jiraInstance)
     const url = verifiedIssueUrl(reply, key, state.jiraInstance)
     if (typeof url !== 'string') return url
-    if (state.detectType && (JSON.parse(reply.stdout) as { isBug?: unknown }).isBug === true) becomeBug(state)
+    const wasQuick = state.type === 'quick'
+    const isBug = Boolean(state.detectType) && (JSON.parse(reply.stdout) as { isBug?: unknown }).isBug === true
+    if (isBug) becomeBug(state)
+    const lost = isBug && wasQuick ? 'Тикет оказался багом: лёгкий маршрут потерян, задача идёт по маршруту bug (диагноз вместо спеки). Сообщите об этом пользователю.' : undefined
 
     delete state.detectType
     const stage = state.stages.find(stage => stage.name === 'in-progress')!
     stage.status = 'done'
     mark(state, 'done', 'in-progress')
     stage.evidence = url
-    return save(root, state) ?? ok(state, reset ?? priorReset)
+    return save(root, state) ?? { ...ok(state, reset ?? priorReset), ...(lost ? { instruction: lost } : {}) }
   })
 }
 

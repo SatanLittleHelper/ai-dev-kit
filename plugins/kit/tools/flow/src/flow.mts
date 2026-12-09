@@ -6,7 +6,7 @@ import { fileHash, repoRelative } from './evidence.mts'
 import { mark } from './history.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { blocked, currentStage, ok } from './responses.mts'
-import { DOCUMENT_STAGES, stageNamesFor } from './stages.mts'
+import { DOCUMENT_STAGES, TASK_TYPES, stageNamesFor } from './stages.mts'
 import type { StageName, TaskType } from './stages.mts'
 import { CorruptedState, isValidId, readState, writeState } from './store.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
@@ -15,11 +15,14 @@ import type { BlockedResponse, FlowResponse, ResetNotice, Stage, TaskState } fro
 
 const isValidStepDir = (dir: string): boolean => dir !== '' && !isAbsolute(dir) && !dir.split(/[\\/]/).includes('..')
 
-export function startTask({ root, id, noTracker = false, stepDir, type }: { root: string; id?: string; noTracker?: boolean; stepDir?: string; type?: string }): FlowResponse {
+export function startTask({ root, id, noTracker = false, stepDir, type, reason }: { root: string; id?: string; noTracker?: boolean; stepDir?: string; type?: string; reason?: string }): FlowResponse {
   const selected = noTracker ? { key: id?.trim(), jiraInstance: undefined } : resolveTrackedTicket(root, id)
   if ('result' in selected) return selected
   const { key: taskId, jiraInstance } = selected
-  if (type !== undefined && type !== 'bug' && type !== 'task') return blocked('--type принимает: bug, task.')
+  if (type !== undefined && !(TASK_TYPES as readonly string[]).includes(type)) return blocked(`--type принимает: ${TASK_TYPES.join(', ')}.`)
+  const why = reason?.trim()
+  if (type === 'quick' && !why) return blocked('Для --type quick нужен --reason: почему задача простая и что пользователь согласился на лёгкий маршрут.')
+  if (type === 'quick' && stepDir !== undefined) return blocked('Маршрут quick не поддерживает --step-dir: закрытие шага роадмапа требует спеки, плана и тест-плана.')
   if (!taskId) return blocked('id не указан. Использование: flow start <id>.')
   if (!isValidId(taskId)) return blocked(`Недопустимый id «${taskId}»: допустимы латинские буквы, цифры, точка, дефис и подчёркивание.`)
 
@@ -42,13 +45,14 @@ export function startTask({ root, id, noTracker = false, stepDir, type }: { root
 
   const state: TaskState = {
     id: taskId,
-    ...(type ? { type: type as TaskType } : noTracker ? {} : { detectType: true as const }),
+    ...(type ? { type: type as TaskType } : {}),
+    ...((!type || type === 'quick') && !noTracker ? { detectType: true as const } : {}),
     ...(!noTracker ? { tracker: 'jira' as const } : {}),
     ...(jiraInstance ? { jiraInstance } : {}),
     ...(dir ? { stepDir: dir } : {}),
     stages: stageNamesFor(type as TaskType | undefined).map(initial),
   }
-  mark(state, 'start')
+  mark(state, 'start', undefined, undefined, type === 'quick' ? why : undefined)
   writeState(root, state)
 
   return ok(state)
