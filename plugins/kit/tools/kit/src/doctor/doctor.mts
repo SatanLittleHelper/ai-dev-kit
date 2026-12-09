@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Runner } from '../update.mts'
-import { resolveAgents, SUBMODULE, UpdateBlocked, detectAgents } from '../update-config.mts'
+import { resolveAgents, SUBMODULE, UpdateBlocked, detectAgents, kitMissingDiagnosis } from '../update-config.mts'
 import type { Agent, RegistryEntry } from '../types.mts'
 import { checkSchema, loadRegistry } from '../registry.mts'
 import { agentsMdCheck } from './agents-md.mts'
@@ -39,10 +39,8 @@ function diagnose(options: DoctorOptions, runner: Runner, nodeVersion: string): 
   if (!existsSync(join(kit, 'registry/components.json'))) {
     const index = runner.run('git', ['ls-files', '--stage', '--', SUBMODULE], root, { timeout: 5_000 })
     if (index.code !== 0) return blocked(`не удалось проверить индекс git: ${index.stderr.trim()}`)
-    if (index.stdout.startsWith('160000 ') && !existsSync(join(kit, '.git'))) {
-      return blocked(`submodule ${SUBMODULE} не инициализирован`, `git submodule update --init ${SUBMODULE}`)
-    }
-    return blocked(existsSync(kit) ? `нет ${SUBMODULE}/registry/components.json` : `проект не использует ai-dev-kit: нет ${SUBMODULE}`)
+    const diagnosis = kitMissingDiagnosis(root, index.stdout)
+    return blocked(diagnosis.reason, diagnosis.fix)
   }
   const chosen = resolveAgents(root, options.agents)
   const agents = chosen ?? detectAgents(root)

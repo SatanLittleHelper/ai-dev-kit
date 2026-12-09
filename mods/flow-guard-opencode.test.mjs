@@ -140,6 +140,7 @@ test('U11 kit-sync для OpenCode не проверяет плагины чуж
   temp.push(dir)
   execFileSync('git', ['init', '-q', dir])
   mkdirSync(join(dir, '.claude'))
+  writeFileSync(join(dir, '.gitmodules'), '[submodule ".claude/ai-dev-kit"]\n\tpath = .claude/ai-dev-kit\n')
   writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'kit@ai-dev-kit': true } }))
   writeFileSync(join(dir, 'skills-lock.json'), JSON.stringify({ skills: { 'doc-review': { source: 'SatanLittleHelper/ai-dev-kit' } } }))
   const out = spawnSync(process.execPath, [join(KIT, 'rules/hooks/kit-sync.js'), '--agent', 'opencode'], {

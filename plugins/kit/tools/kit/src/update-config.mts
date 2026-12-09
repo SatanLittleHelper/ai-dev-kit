@@ -11,6 +11,37 @@ const LOCAL_FILE = '.claude/dev-conventions.local.json'
 
 export class UpdateBlocked extends Error {}
 
+// Исходный репозиторий кита держит маркетплейс-манифест со своим именем в корне проекта;
+// у потребителей он лежит внутри submodule, поэтому в корне проекта не встречается.
+export function isKitSourceRepo(root: string): boolean {
+  const text = readText(root, '.claude-plugin/marketplace.json')
+  if (!text.trim()) return false
+  try {
+    const value: unknown = JSON.parse(text)
+    return isObject(value) && value.name === MARKETPLACE
+  } catch {
+    return false
+  }
+}
+
+// Отсутствие `.claude/ai-dev-kit` с реестром бывает трёх видов, и лечатся они по-разному:
+// объявленный, но не инициализированный submodule (типично для git worktree), исходный
+// репозиторий кита (его обновляют git pull, а не kit update) и проект, куда кит не подключали.
+// indexStage — stdout `git ls-files --stage -- <submodule>`.
+export function kitMissingDiagnosis(root: string, indexStage: string): { reason: string; fix: string } {
+  const kit = join(root, SUBMODULE)
+  if (indexStage.startsWith('160000 ') && !existsSync(join(kit, '.git'))) {
+    return { reason: `submodule ${SUBMODULE} не инициализирован`, fix: `git submodule update --init ${SUBMODULE}` }
+  }
+  if (isKitSourceRepo(root)) {
+    return { reason: 'это исходный репозиторий ai-dev-kit: кит здесь не обновляют — он и есть кит', fix: 'git pull' }
+  }
+  if (existsSync(kit)) {
+    return { reason: `нет ${SUBMODULE}/registry/components.json — submodule на ранней версии кита`, fix: `git submodule update --init --remote ${SUBMODULE}` }
+  }
+  return { reason: `проект не использует ai-dev-kit: нет ${SUBMODULE}`, fix: 'bash setup.sh — быстрый старт из README' }
+}
+
 export function readText(root: string, path: string): string {
   const file = join(root, path)
   return existsSync(file) ? readFileSync(file, 'utf8') : ''

@@ -78,6 +78,9 @@ function remoteHead(ctx, dir) {
 function checkSubmodule(ctx) {
   const dir = path.join(ctx.projectDir, SUBMODULE);
   if (!fs.existsSync(path.join(dir, 'rules', 'RULES.md'))) {
+    // Проект может вообще не использовать submodule: исходный репозиторий кита или подключение
+    // только плагинами. Инициализировать там нечего — прежняя подсказка заводила агентов в тупик.
+    if (!readText(path.join(ctx.projectDir, '.gitmodules')).includes(SUBMODULE)) return null;
     return `ai-dev-kit: submodule ${SUBMODULE} не инициализирован. Выполни: git submodule update --init ${SUBMODULE}`;
   }
   const local = ctx.exec('git', ['-C', dir, 'rev-parse', 'HEAD']);

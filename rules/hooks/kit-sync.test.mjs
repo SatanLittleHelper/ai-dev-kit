@@ -11,8 +11,9 @@ const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
 const NOW = 1_700_000_000_000;
 
-function project({ submodule = true, settings, codexToml, lock } = {}) {
+function project({ submodule = true, gitmodules = submodule, settings, codexToml, lock } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kit-sync-'));
+  if (gitmodules) writeFileSync(join(dir, '.gitmodules'), `[submodule ".claude/ai-dev-kit"]\n\tpath = .claude/ai-dev-kit\n`);
   if (submodule) {
     mkdirSync(join(dir, '.claude', 'ai-dev-kit', 'rules'), { recursive: true });
     writeFileSync(join(dir, '.claude', 'ai-dev-kit', 'rules', 'RULES.md'), '');
@@ -55,9 +56,14 @@ const ctxFor = (projectDir, exec, extra = {}) => ({
   cacheFile: join(mkdtempSync(join(tmpdir(), 'kit-cache-')), 'cache.json'), ...extra,
 });
 
-test('K1: submodule не инициализирован — подсказка git submodule update --init', () => {
-  const ctx = ctxFor(project({ submodule: false }), stub({}).exec);
+test('K1: submodule объявлен, но не инициализирован — подсказка git submodule update --init', () => {
+  const ctx = ctxFor(project({ submodule: false, gitmodules: true }), stub({}).exec);
   assert.match(kit.checkSubmodule(ctx), /git submodule update --init \.claude\/ai-dev-kit/);
+});
+
+test('K1b: submodule не объявлен (исходный репозиторий кита) — тишина, init-команда не предлагается', () => {
+  const ctx = ctxFor(project({ submodule: false, gitmodules: false }), stub({}).exec);
+  assert.equal(kit.checkSubmodule(ctx), null);
 });
 
 test('K2: submodule отстаёт от main — предупреждение', () => {
