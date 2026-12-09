@@ -15,10 +15,10 @@ export function methodQuestion(): NeedsInputResponse {
   }
 }
 
-function methodHint(method: ImplementMethod, planPath?: string, diagnosisPath?: string): string {
-  const missing = diagnosisPath ? `плана нет, работайте по диагнозу: ${diagnosisPath}` : 'путь плана неизвестен (стадия plan пропущена): уточните его у пользователя'
+function methodHint(method: ImplementMethod, planPath?: string, diagnosisPath?: string, quick = false): string {
+  const missing = diagnosisPath ? `плана нет, работайте по диагнозу: ${diagnosisPath}` : quick ? 'плана нет, работайте по описанию задачи от пользователя' : 'путь плана неизвестен (стадия plan пропущена): уточните его у пользователя'
   const plan = planPath ? `план: ${planPath}` : missing
-  if (method === 'inline') return `выполняйте задачи плана сами, по порядку, по TDD (${plan})`
+  if (method === 'inline') return `${quick ? 'выполняйте работу' : 'выполняйте задачи плана'} сами, по порядку, по TDD (${plan})`
   if (method === 'subagent-driven-development') return `вызовите skill superpowers:subagent-driven-development и следуйте rules/skills/subagent-driven-development.md (${plan})`
   return `вызовите skill kit:sidecar-implement (${plan})`
 }
@@ -33,7 +33,7 @@ function bugLines(decision: BugDecision | undefined, diagnosisPath: string | und
 
 const NATIVE_SIMPLIFY_AGENTS = ['claude']
 
-export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string; closeCommand?: string; decision?: BugDecision; diagnosisPath?: string } = {}): AgentPackage {
+export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string; quick?: boolean; closeCommand?: string; decision?: BugDecision; diagnosisPath?: string } = {}): AgentPackage {
   if (stage === 'review') {
     return { stage, instructions: [
       'Ревью кода запускает код: выполните flow submit, затем flow wait.',
@@ -58,8 +58,10 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
   const close = `Сохраните итог в файл ${path} и закройте стадию: flow done ${stage} --evidence ${path}.`
   if (stage === 'implement') {
     const method = options.method!
+    const lead = options.quick ? 'Реализуйте задачу' : options.diagnosisPath && !options.planPath ? 'Реализуйте исправление' : 'Реализуйте согласованный план'
     return { stage, evidencePath: path, method, instructions: [
-      `${options.diagnosisPath && !options.planPath ? 'Реализуйте исправление' : 'Реализуйте согласованный план'} методом «${method}»: ${methodHint(method, options.planPath, options.diagnosisPath)}.`,
+      `${lead} методом «${method}»: ${methodHint(method, options.planPath, options.diagnosisPath, options.quick)}.`,
+      ...(options.quick ? [`Лёгкий маршрут: до правок запишите в файл ${path} 2–3 строки (что меняете и как проверите). Это рекомендация, код её не проверяет. Если задача оказалась не простой, остановитесь, сообщите пользователю и по его решению выполните flow upgrade --reason "<причина>".`] : []),
       ...bugLines(options.decision, options.diagnosisPath),
       'Ревью кода на этой стадии не делается: только финальный verification pass из плана (сборка, типы, линт, тесты).',
       `Запишите в файл ${path} выполненные команды и их итог, затем: flow done implement --evidence ${path}.`,

@@ -57,7 +57,7 @@ export interface OkResponse {
   stages: Stage[]
   current: StageName | null
   completed: boolean
-  type?: 'bug'
+  type?: 'bug' | 'quick'
   instruction?: string
   reset?: ResetNotice
   drift?: { stage: DocumentStageName; file: string }[]

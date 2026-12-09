@@ -69,8 +69,8 @@ if (stage === 'implement' && method !== undefined) {
     })
   }
   if (stage === 'implement' && !state.method) {
-    if (planEvidence(root, state) || !diagnosisPath(root, state)) return methodQuestion()
-    // Согласованный диагноз без плана уже даёт согласие на реализацию.
+    // Лёгкий маршрут и согласованный диагноз без плана уже дают согласие на реализацию.
+    if (state.type !== 'quick' && (planEvidence(root, state) || !diagnosisPath(root, state))) return methodQuestion()
     return withTaskLock(root, state.id, () => {
       const fresh = loadTask({ root, id: state.id })
       if (!('state' in fresh)) return fresh.response
@@ -119,6 +119,6 @@ const diagnosisPath = (root: string, state: TaskState): string | undefined => {
 }
 
 function agentResponse(root: string, state: TaskState, stage: AgentStageName | 'review' | 'pr', agent: string | undefined, reset: ResetNotice | undefined): FlowResponse {
-  const options = { decision: state.decision, diagnosisPath: diagnosisPath(root, state), method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
+  const options = { decision: state.decision, diagnosisPath: diagnosisPath(root, state), method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, quick: state.type === 'quick', closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
   return { result: 'ok', task: state.id, stage, agentPackage: agentPackage(state.id, stage, options), ...(reset ? { reset } : {}) }
 }

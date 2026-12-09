@@ -56,7 +56,7 @@ function parse(path: string): TaskState {
 
   if (candidate.method !== undefined && !(IMPLEMENT_METHODS as readonly unknown[]).includes(candidate.method)) throw new CorruptedState(path, 'недопустимый метод реализации')
 
-  if (candidate.type !== undefined && candidate.type !== 'bug' && candidate.type !== 'task') throw new CorruptedState(path, 'недопустимый тип задачи')
+  if (candidate.type !== undefined && candidate.type !== 'bug' && candidate.type !== 'task' && candidate.type !== 'quick') throw new CorruptedState(path, 'недопустимый тип задачи')
   if (candidate.decision !== undefined && !(DECISIONS as readonly unknown[]).includes(candidate.decision)) throw new CorruptedState(path, 'недопустимое решение диагноза')
 
   const problem = stagesProblem(candidate.stages, stageNamesFor(candidate.type))

@@ -3,11 +3,16 @@ export const STAGE_NAMES = ['ticket', 'in-progress', 'spec', 'test-plan', 'plan'
 // У бага разбор причины вместо спеки и передача без кода в конце.
 export const BUG_STAGE_NAMES = ['ticket', 'in-progress', 'diagnosis', 'plan', 'implement', 'simplify', 'check', 'local-test', 'review', 'pr', 'handoff'] as const
 
+// Лёгкий маршрут: без документных стадий spec, test-plan, plan.
+export const QUICK_STAGE_NAMES = ['ticket', 'in-progress', 'implement', 'simplify', 'check', 'local-test', 'review', 'pr'] as const
+
 export type StageName = (typeof STAGE_NAMES)[number] | (typeof BUG_STAGE_NAMES)[number]
 
-export type TaskType = 'bug' | 'task'
+export type TaskType = 'bug' | 'task' | 'quick'
 
-export const stageNamesFor = (type?: TaskType): readonly StageName[] => (type === 'bug' ? BUG_STAGE_NAMES : STAGE_NAMES)
+export const TASK_TYPES: readonly TaskType[] = ['bug', 'task', 'quick']
+
+export const stageNamesFor = (type?: TaskType): readonly StageName[] => (type === 'bug' ? BUG_STAGE_NAMES : type === 'quick' ? QUICK_STAGE_NAMES : STAGE_NAMES)
 
 // Стадии, закрываемые согласованным документом: для них запоминается хеш файла.
 export const DOCUMENT_STAGES: ReadonlySet<StageName> = new Set<StageName>(['spec', 'test-plan', 'plan', 'diagnosis'])
