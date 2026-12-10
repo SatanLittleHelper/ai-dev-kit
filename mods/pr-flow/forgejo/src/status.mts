@@ -331,7 +331,10 @@ export async function routeOf(provider: ForgeProvider, number: number, options: 
   const status = statusOf(data, scenario)
   const isOwn = same(data.pull.author, data.me)
   const stackParent = stackParentOf(data.pull, pulls)
-  // Права запрашиваем, только когда обход вообще возможен по состоянию PR: лишний запрос не нужен ни закрытым, ни конфликтным.
-  const bypass = mergeableWithoutApproval(data, stackParent) && await provider.isRepoAdmin()
-  return { number, url: data.pull.url, isOwn, scenario, status, ci: data.ci.state, baseRef: data.pull.baseRef, headSha: data.pull.headSha, stackParent, action: actionOf(scenario, status, isOwn, stackParent, options.reviewSession === true), mergeableWithoutApproval: bypass, offerWithoutApproval: bypass && isOwn }
+  const action = actionOf(scenario, status, isOwn, stackParent, options.reviewSession === true)
+  const canBypassApproval = mergeableWithoutApproval(data, stackParent)
+  const isAdmin = (canBypassApproval || action === 'review-session') && await provider.isRepoAdmin()
+  const bypass = canBypassApproval && isAdmin
+  const allowedAction = action === 'review-session' && !isAdmin ? 'open-review' : action
+  return { number, url: data.pull.url, isOwn, scenario, status, ci: data.ci.state, baseRef: data.pull.baseRef, headSha: data.pull.headSha, stackParent, action: allowedAction, mergeableWithoutApproval: bypass, offerWithoutApproval: bypass && isOwn }
 }

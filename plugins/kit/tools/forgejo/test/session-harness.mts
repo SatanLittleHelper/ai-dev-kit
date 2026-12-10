@@ -22,7 +22,7 @@ export interface HarnessOptions {
 }
 
 export function harness(options: HarnessOptions = {}) {
-  const fake = fakeProvider({ me: 'me', pulls: [pull({ number: 42, author: 'bob', headRef: 'feature', baseRef: 'main', headSha: 'h2' })], ...options.data })
+  const fake = fakeProvider({ me: 'me', admin: true, pulls: [pull({ number: 42, author: 'bob', headRef: 'feature', baseRef: 'main', headSha: 'h2' })], ...options.data })
   const out: string[] = []
   const err: string[] = []
   const calls: Calls = { git: [], http: [], written: {} }

@@ -14,7 +14,7 @@ description: >-
 
 Helps a human review someone else's PR: a filtered diff in Plannotator, explanations only where the reviewer asks, one Forgejo review with comments bound to code. The CI AI review is separate and is not repeated here. Nothing is posted before the reviewer's explicit «да» on the full comment text.
 
-Run from the repository root (the CLI reads `.claude/dev-conventions.json` relative to it). Preconditions are those of `forgejo-pr-feedback` (Node 24, token in the environment, never printed).
+Run from the repository root (the CLI reads `.claude/dev-conventions.json` relative to it). Use Node 24 and a Forgejo token in the environment with administrator permissions on the target repository. Each `pr session` command checks those permissions. Keep the token out of command output.
 
 ## The CLI
 

@@ -9,7 +9,7 @@ import type { Args, Io } from './run.mts'
 
 const USAGE_CODE = 2
 
-type Handler = (args: Args, io: Io, makeProvider: () => ForgeProvider) => Promise<void>
+type Handler = (args: Args, io: Io, provider: ForgeProvider) => Promise<void>
 
 const print = (io: Io, value: unknown): void => io.out(JSON.stringify(value, null, 2))
 
@@ -28,8 +28,8 @@ function categoriesOf(args: Args): Category[] {
   return names as Category[]
 }
 
-const prepareHandler: Handler = async (args, io, makeProvider) => {
-  const result = await prepare(makeProvider(), numberOf(args), io, { show: categoriesOf(args), full: args.flags.full === true })
+const prepareHandler: Handler = async (args, io, provider) => {
+  const result = await prepare(provider, numberOf(args), io, { show: categoriesOf(args), full: args.flags.full === true })
   print(io, result)
 }
 
@@ -144,7 +144,12 @@ const collectHandler: Handler = async (args, io) => {
 export const SUBCOMMANDS: Record<string, Handler> = { prepare: prepareHandler, watch: watchHandler, answer: answerHandler, collect: collectHandler }
 
 export async function sessionCommand(sub: string | undefined, args: Args, io: Io, makeProvider: () => ForgeProvider): Promise<void> {
-  const handler = sub === undefined ? undefined : SUBCOMMANDS[sub]
-  if (!handler) throw new CliError('pr session: нужна подкоманда prepare, watch, answer или collect', USAGE_CODE)
-  await handler(args, io, makeProvider)
+  if (sub === undefined || !Object.hasOwn(SUBCOMMANDS, sub)) {
+    throw new CliError('pr session: нужна подкоманда prepare, watch, answer или collect', USAGE_CODE)
+  }
+  const provider = makeProvider()
+  if (!(await provider.isRepoAdmin())) {
+    throw new CliError('режим ревью в Plannotator доступен только администратору репозитория', USAGE_CODE)
+  }
+  await SUBCOMMANDS[sub](args, io, provider)
 }

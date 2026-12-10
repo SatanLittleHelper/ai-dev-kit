@@ -13,10 +13,34 @@ test('U5: при выключенном флаге чужой PR маршрут�
   assert.equal(await routeAction(harness({ files: { '.claude/dev-conventions.json': JSON.stringify({ features: { forgejoPrReview: false } }) } })), 'open-review')
 })
 
-test('U6: при включённом флаге чужой PR на ревью получает review-session', async () => {
+test('U6: при включённом флаге администратор получает review-session для чужого PR на ревью', async () => {
   assert.equal(await routeAction(harness({ files: config() })), 'review-session')
   const recheck = harness({ files: config(), data: { reviews: { 42: [review({ author: 'me', state: 'changes', commitSha: 'h1' })] } } })
   assert.equal(await routeAction(recheck), 'review-session')
+})
+
+test('участник без админских прав получает обычное ревью Forgejo при включённом флаге', async () => {
+  const data = { admin: false }
+  assert.equal(await routeAction(harness({ files: config(), data })), 'open-review')
+  const recheck = harness({ files: config(), data: { ...data, reviews: { 42: [review({ author: 'me', state: 'changes', commitSha: 'h1' })] } } })
+  assert.equal(await routeAction(recheck), 'open-review')
+})
+
+test('прямой запуск подкоманд сессии доступен только администратору', async () => {
+  const commands = [
+    ['prepare', '42'],
+    ['watch', '--url', 'http://localhost:51000', '--patch', 'review.patch', '--seen', 'seen.json'],
+    ['answer', '--url', 'http://localhost:51000', '--file', 'answers.json'],
+    ['collect', '--url', 'http://localhost:51000'],
+  ]
+  for (const command of commands) {
+    const h = harness({ files: config(), data: { admin: false } })
+    assert.equal(await h.exec('pr', 'session', ...command), 2, command[0])
+    assert.match(h.err.join('\n'), /только администратору репозитория/, command[0])
+    assert.deepEqual(h.calls.http, [])
+    assert.deepEqual(h.calls.git, [])
+    assert.deepEqual(h.calls.written, {})
+  }
 })
 
 test('U7: свои PR и сценарии без ревью не затронуты флагом', async () => {
