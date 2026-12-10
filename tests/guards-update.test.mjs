@@ -29,7 +29,7 @@ function project() {
 
 test('I2 установщик убирает старый хук коммита и не трогает чужое, I3 повторный запуск ничего не меняет', () => {
   const dir = project()
-  const run = () => execFileSync('bash', [join(dir, '.claude/ai-dev-kit/rules/hooks/install-hook.sh')], { cwd: dir })
+  const run = () => execFileSync('bash', [join(dir, '.claude/ai-dev-kit/rules/hooks/remove-commit-rules.sh')], { cwd: dir })
   const read = () => readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')
   run()
   const first = read()

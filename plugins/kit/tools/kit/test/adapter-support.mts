@@ -56,7 +56,7 @@ export const CLAUDE_FILES = ['.claude/settings.json', 'CLAUDE.md']
 export const CODEX_FILES = ['.codex/config.toml', '.codex/hooks.json', 'AGENTS.md']
 
 export function installClaude(root: string, ...stackPlugins: string[]): void {
-  run(root, 'rules/hooks/install-hook.sh')
+  run(root, 'rules/hooks/remove-commit-rules.sh')
   run(root, 'rules/hooks/install-kit-sync.sh')
   run(root, 'rules/hooks/install-flow-guard.sh')
   run(root, 'mods/install-mods.sh', 'kit', 'quick-actions', 'pr-flow', ...stackPlugins)

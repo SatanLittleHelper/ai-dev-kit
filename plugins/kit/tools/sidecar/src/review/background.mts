@@ -1,11 +1,11 @@
-// Фоновый раннер review-петли. Перенесён дословно из
-// skills/doc-review/scripts/background.mjs, кроме spawn-argv: добавлен групповой
-// префикс 'review' (тул-единый вход `cli/main.mts`/`cli.mts` маршрутизирует подкоманды через группу).
+// Фоновый раннер review-петли. Spawn-argv несёт групповой префикс 'review': единый вход
+// `cli/main.mts`/`cli.mts` маршрутизирует подкоманды через группу.
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import type { SessionUsageReport } from '../../../shared/usage-contract.mts'
 import { fileSha256 } from '../common.mts'
 
 function readJson(path: string): any | null {
@@ -126,7 +126,7 @@ function readJsonLines(path: string): any[] {
   }
 }
 
-export function readSessionUsage({ path, since, until }: { path: string; since?: string; until?: string }): { totals: any; accountLimit: any } {
+export function readSessionUsage({ path, since, until }: { path: string; since?: string; until?: string }): SessionUsageReport {
   const start = Date.parse(since ?? '')
   const end = Date.parse(until ?? '')
   if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {

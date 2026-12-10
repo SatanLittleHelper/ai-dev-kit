@@ -1,9 +1,7 @@
 // Backend-agnostic runner сайдкара: spawn CLI-агента (codex/claude/opencode),
 // стрим-парсинг stdout (session/usage), дедлайн SIGTERM→SIGKILL, хвост stderr,
 // usage-лог и классификация ошибок в SidecarError с hint.
-// Обобщает runCodex (skills/doc-review/scripts/doc-review.mjs:384-490) и
-// runCheckpoint (прежний implement-скилл, :305-394);
-// тексты/формат token-usage.jsonl сохранены.
+// Формат и тексты token-usage.jsonl — дословный контракт, не менять.
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { appendFileSync, createWriteStream, existsSync, readFileSync, unlinkSync } from 'node:fs'

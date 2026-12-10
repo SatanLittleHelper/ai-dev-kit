@@ -50,7 +50,7 @@ test('U21: замечания возвращаются отчётом итера
 
   assert.deepEqual([response.result, response.iter, response.verdict, response.reportPath], ['review-feedback', 1, 'ISSUES_REMAIN', '.doc-review/x/iter-1-report.md'])
   assert.ok(response.instruction?.includes(`(cd '${root}' && node `))
-  // Команда ведёт на сайдкар-тул (`sidecar/cli/main.mts review record-iteration …`), а не на старый doc-review.mjs.
+  // Команда ведёт на сайдкар-тул (`sidecar/cli/main.mts review record-iteration …`).
   const sidecarTool = fileURLToPath(new URL('../../sidecar/cli/main.mts', import.meta.url))
   assert.ok(response.instruction?.includes(sidecarTool), `ожидается путь сайдкар-тула в команде: ${response.instruction}`)
   assert.ok(response.instruction?.includes('review record-iteration'), `ожидается `+ '`review record-iteration`' + ` в команде: ${response.instruction}`)

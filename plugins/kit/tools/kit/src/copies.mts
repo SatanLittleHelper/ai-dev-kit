@@ -4,15 +4,20 @@ import type { Check } from './types.mts'
 import { codexSkill } from '../../pr-flow/src/instructions.ts'
 
 const FORGEJO = 'plugins/kit/tools/forgejo'
+const SHARED = 'plugins/kit/tools/shared'
 const CORE = 'plugins/kit/tools/pr-flow/src'
 const SKILL = 'plugins/pr-flow-codex/skills/pr-flow/SKILL.md'
 
 // Плагины Claude Code и Codex не видят файлы кита, поэтому держат копии.
 const forgejo = (to: string) => ({ to, check: 'parity-forgejo' as Check, from: [[`${FORGEJO}/src`, 'src/'], [`${FORGEJO}/cli`, 'cli/']] })
+// forgejo в копиях импортирует shared/ через ../../shared — копия кладётся рядом с копией forgejo; каталог едет целиком.
+const shared = (to: string) => ({ to, check: 'parity-forgejo' as Check, from: [[SHARED, '']] })
 const core = (to: string) => ({ to, check: 'parity-pr-flow' as Check, from: [[CORE, '']] })
 const GROUPS = [
   forgejo('plugins/pr-flow-codex/forgejo'),
+  shared('plugins/pr-flow-codex/shared'),
   forgejo('mods/pr-flow/forgejo'),
+  shared('mods/pr-flow/shared'),
   core('mods/pr-flow/hooks/shared'),
   core('plugins/pr-flow-codex/hooks/shared'),
 ]

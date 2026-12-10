@@ -7,7 +7,7 @@ const ANGULAR = { 'package.json': '{"dependencies":{"@angular/core":"^17.0.0"}}'
 // Текущая последовательность установщиков — порядок setup.sh до C2: хуки, pre-push,
 // миграция, плагины, зависимости, defaults, Codex-ветка, OpenCode-ветка, импорт в CLAUDE.md.
 function currentInstallerSequence(root: string): void {
-  sh(root, 'rules/hooks/install-hook.sh')
+  sh(root, 'rules/hooks/remove-commit-rules.sh')
   sh(root, 'rules/hooks/install-kit-sync.sh')
   sh(root, 'rules/hooks/install-flow-guard.sh')
   sh(root, 'rules/hooks/install-pre-push.sh')

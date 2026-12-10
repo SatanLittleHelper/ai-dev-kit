@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { parseSessionUsageReport } from '../../shared/usage-contract.mts'
 import { plannotatorCommand, plannotatorReviewCommand } from './plannotator.mts'
 
 export interface StartOptions {
@@ -124,7 +125,7 @@ export const defaultRunners: Runners = {
     },
     sessionUsage({ cwd, sessionLog, since, until }) {
       const raw = sidecar(cwd, ['review', 'session-usage', `--session-log=${sessionLog}`, ...(since ? [`--since=${since}`] : []), ...(until ? [`--until=${until}`] : [])])
-      return { main: JSON.parse(raw) }
+      return { main: parseSessionUsageReport(raw) }
     },
     reset({ draft, cwd }) {
       sidecar(cwd, ['review', 'reset', draft])

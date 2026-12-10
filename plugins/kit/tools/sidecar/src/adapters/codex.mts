@@ -1,6 +1,5 @@
-// Codex backend-адаптер: argv/парсеры перенесены дословно из
-// skills/doc-review/scripts/{profiles.mjs,doc-review.mjs} и скриптов прежнего implement-скилла.
-// Сообщения об ошибках — контракт для пользователей, не менять формулировки.
+// Codex backend-адаптер. Сообщения об ошибках — контракт для пользователей,
+// не менять формулировки.
 import { existsSync, readFileSync } from 'node:fs'
 import { SidecarError } from '../common.mts'
 import type { AdapterRun, Backend, FinalizeResult, UsageCounts } from './index.mts'

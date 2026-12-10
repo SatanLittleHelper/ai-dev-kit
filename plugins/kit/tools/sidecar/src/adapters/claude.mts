@@ -1,5 +1,5 @@
 // Claude Code backend-адаптер. read/write режимы энфорсятся permission-движком CLI
-// (OS-level sandbox как у codex нет — честная оговорка в спеке).
+// (OS-level sandbox как у codex нет — это ограничение бэкенда).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { SidecarError } from '../common.mts'
 import type { AdapterRun, Backend, FinalizeResult, UsageCounts } from './index.mts'
@@ -53,7 +53,7 @@ export const claude: Backend = {
       const reason = obj.terminal_reason ? ` (terminal_reason ${obj.terminal_reason})` : ''
       const status = obj.api_error_status ? ` (api_error_status ${obj.api_error_status})` : ''
       const err = new SidecarError(`claude sidecar failed: ${String(obj.result ?? obj.subtype ?? '').slice(0, 400)}${status}${reason}`)
-      // Кинутая ошибка несёт session_id (из JSON, иначе аргумент capturedSession) — чтобы упавший прогон оставался возобновляемым (как в исходных скриптах).
+      // Кинутая ошибка несёт session_id (из JSON, иначе аргумент capturedSession) — чтобы упавший прогон оставался возобновляемым.
       err.capturedSessionId = obj.session_id ?? capturedSession
       throw err
     }

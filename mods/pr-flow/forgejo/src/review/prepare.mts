@@ -15,6 +15,14 @@ export interface Shell {
 export interface PrepareOptions {
   show: Category[]
   full: boolean
+  checkout?: boolean
+}
+
+export interface HeadInfo {
+  ref: string
+  sha: string
+  switched: boolean
+  branch: string | null
 }
 
 export interface ThreadSummary {
@@ -37,6 +45,7 @@ export interface Seed {
 export interface PrepareResult {
   number: number
   headSha: string
+  head: HeadInfo
   mode: 'full' | 'incremental'
   baseSha: string | null
   contextReduced: boolean
@@ -99,6 +108,31 @@ function seedOf(thread: Thread, me: string): Seed | null {
   return { filePath: thread.path, lineStart: thread.line, lineEnd: thread.line, side: 'new', source: 'claude-context', text: `Ваш прошлый комментарий: ${thread.comments[0].body}${reply}` }
 }
 
+// --checkout: переключить чистое рабочее дерево на head PR, чтобы объяснения вне диффа шли по нужной ветке.
+// FETCH_HEAD актуален только когда локальный дифф удался (`checkHead` сверил его с head PR).
+function switchToHead(shell: Shell, warnings: string[], headRef: string, headSha: string, diffIsLocal: boolean): HeadInfo {
+  const head: HeadInfo = { ref: headRef, sha: headSha, switched: false, branch: null }
+  const git = shell.git
+  const status = diffIsLocal ? git?.(['status', '--porcelain']) : undefined
+  if (!git || status === undefined || status.code !== 0) {
+    warnings.push('git недоступен: дерево не переключено на head PR — объяснения вне диффа могут идти по чужой ветке')
+    return head
+  }
+  if (status.stdout.trim() !== '') {
+    warnings.push('грязное рабочее дерево: переключение на head PR пропущено — объяснения вне диффа могут идти по чужой ветке')
+    return head
+  }
+  head.branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim() || null
+  if (head.branch === headRef && git(['rev-parse', 'HEAD']).stdout.trim() === headSha) return head
+  if (git(['checkout', '-B', headRef, 'FETCH_HEAD']).code === 0) {
+    head.switched = true
+    head.branch = headRef
+  } else {
+    warnings.push(`не удалось переключиться на ветку head PR "${headRef}" (возможно, она в другом worktree) — объяснения вне диффа могут идти по чужой ветке`)
+  }
+  return head
+}
+
 export async function prepare(provider: ForgeProvider, number: number, shell: Shell, options: PrepareOptions): Promise<PrepareResult> {
   if (!shell.writeFile) throw new Error('запись файла недоступна')
   const settings = settingsFrom(readDevConventions(shell.readFile))
@@ -113,6 +147,7 @@ export async function prepare(provider: ForgeProvider, number: number, shell: Sh
 
   let contextReduced = false
   let raw = localDiff(shell, provider.pullRef(number), pull.baseRef, pull.headSha, settings.context, baseSha)
+  const diffIsLocal = raw !== null
   if (raw === null) {
     contextReduced = true
     if (baseSha !== null) warnings.push('локальный git недоступен: инкрементальный диф не построить, открыт полный диф')
@@ -136,8 +171,11 @@ export async function prepare(provider: ForgeProvider, number: number, shell: Sh
   const parts = [`PR #${number}`]
   if (baseSha !== null) parts.push('изменения с вашего ревью')
   if (filtered.hidden.length > 0) parts.push(`скрыто файлов: ${filtered.hidden.length}`)
+  const head = options.checkout === true
+    ? switchToHead(shell, warnings, pull.headRef, pull.headSha, diffIsLocal)
+    : { ref: pull.headRef, sha: pull.headSha, switched: false, branch: null }
   return {
-    number, headSha: pull.headSha, mode: baseSha === null ? 'full' : 'incremental', baseSha, contextReduced, warnings, patchPath, seedsPath,
+    number, headSha: pull.headSha, head, mode: baseSha === null ? 'full' : 'incremental', baseSha, contextReduced, warnings, patchPath, seedsPath,
     title: parts.join(' · '), hidden: filtered.hidden, hiddenAll: filtered.hiddenAll, threads: mine.map(thread => summaryOf(thread, me)), seeds,
   }
 }

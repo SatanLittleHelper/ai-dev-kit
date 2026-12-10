@@ -7,6 +7,7 @@ import { initTestRepository, tempRoot } from './support.mts'
 import { stubRunners } from './runners-support.mts'
 import { defaultRunners } from '../src/runners.mts'
 import type { Runners } from '../src/runners.mts'
+import { parseSessionUsageReport } from '../../shared/usage-contract.mts'
 
 function flow(root: string, runners: Runners, ...args: string[]): { code: number; json: { result: string; reason?: string; main?: unknown; byStage?: any[] } } {
   let out = ''
@@ -148,4 +149,20 @@ test('U44: flow usage --by-stage без --session-log отказывает с п
 
   assert.equal(response.json.result, 'blocked')
   assert.match(response.json.reason!, /--session-log/)
+})
+
+// Guard границы flow↔sidecar: рассогласованный вывод сайдкара обязан превращаться в ошибку
+// (её словит catch и отдаст агенту как blocked), а не в тихий null через `?.main ?? null`.
+test('U45: parseSessionUsageReport отвергает рассогласованный вывод сайдкара', () => {
+  const valid = { totals: { calls: 1, input: 2, cachedInput: 0, output: 3, uncachedInput: 2 }, accountLimit: null }
+  assert.deepEqual(parseSessionUsageReport(JSON.stringify(valid)), valid)
+  assert.deepEqual(
+    parseSessionUsageReport(JSON.stringify({ ...valid, accountLimit: { first: {}, last: {} } })).accountLimit,
+    { first: {}, last: {} },
+  )
+  // Не-JSON, неверные поля totals, отсутствующий accountLimit, accountLimit не нужной формы — всё red.
+  assert.throws(() => parseSessionUsageReport('not json'), /не JSON/)
+  assert.throws(() => parseSessionUsageReport(JSON.stringify({ totals: { calls: 1 }, accountLimit: null })), /рассогласованы/)
+  assert.throws(() => parseSessionUsageReport(JSON.stringify({ totals: valid.totals })), /рассогласованы/)
+  assert.throws(() => parseSessionUsageReport(JSON.stringify({ totals: valid.totals, accountLimit: 5 })), /рассогласованы/)
 })

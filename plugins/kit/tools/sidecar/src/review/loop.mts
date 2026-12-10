@@ -1,8 +1,7 @@
 // Петля review: разбор/персист состояния, разбор репорта, финальная сводка, команды
-// status/next/record-iteration/finish/reset. Порт из
-// skills/doc-review/scripts/doc-review.mjs — тексты промптов и сообщения об ошибках
-// сохранены дословно; codex-специфика (runCodex/resolveCodexProfile) заменена на
-// адаптерный resolveProfile + runBackend + getBackend.
+// status/next/record-iteration/finish/reset. Тексты промптов и сообщения об ошибках —
+// дословный контракт, не править формулировки. Backend-вызовы идут только через адаптеры
+// (resolveProfile + runBackend + getBackend), специфика агентов в петле запрещена.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -27,7 +26,6 @@ import { activeReview, requireNote } from './background.mts'
 import { handoffIteration } from './handoff.mts'
 import { buildFollowupPrompt, buildInitialPrompt } from './prompts.mts'
 
-// ---------- constants ----------
 export const DEFAULT_MAX = 6
 export const HARD_MAX = 10
 const DEFAULT_TIMEOUT_MIN = 20 // overridable via --timeout=<minutes>
@@ -40,7 +38,6 @@ const STATE_ROOT = '.doc-review'
 const MAX_AUTO_RETRIES = 2
 const NO_VERDICT_NUDGE = `Your previous message ended without the report. Do not announce what you will do next: read whatever you still need with your tools right now, then reply with the complete review and finish with exactly one line "VERDICT: NO_MAJOR_ISSUES" or "VERDICT: ISSUES_REMAIN".`
 
-// ---------- report parsing ----------
 export function parseReport(reportPath: string): { verdict: string | null; severities: Record<string, number>; blocking: number; total: number } {
   const text = readFileSync(reportPath, 'utf8')
   const verdict = parseVerdict(text)
@@ -77,7 +74,6 @@ export function countSeverities(text: string): Record<string, number> {
   return counts
 }
 
-// ---------- doc type ----------
 export function resolveDocType(explicit: string | null, docRel: string): string {
   if (explicit) {
     if (!['plan', 'design', 'test-plan'].includes(explicit)) {
@@ -95,7 +91,6 @@ export function resolveDocType(explicit: string | null, docRel: string): string 
   return 'plan'
 }
 
-// ---------- state ----------
 function initState({ docInfo, slug, max, effort, model, focus, type, profile, agent, adapterExtra, timeoutMin }: {
   docInfo: { rel: string }
   slug: string
@@ -145,14 +140,12 @@ function requireDocPath(positional: string[]): string {
   return positional[0]!
 }
 
-// ---------- lock (launch wrapper for background) ----------
 export function acquireLaunchLock(dir: string): () => void {
   const lockDir = join(dir, 'launch')
   mkdirSync(lockDir, { recursive: true })
   return acquireLock({ dir: lockDir })
 }
 
-// ---------- commands ----------
 export async function cmdStatus(args: string[]): Promise<void> {
   const { positional } = parseArgs(args)
   const docPathArg = requireDocPath(positional)
@@ -301,8 +294,7 @@ export async function cmdNext(args: string[]): Promise<void> {
       })
       writeFileSync(join(stateDir.dir, 'initial-prompt.md'), buildInitialPrompt(docInfo.rel, state.focus, state.doc_type))
       writeFileSync(join(stateDir.dir, 'followup-prompt.md'), '(populated per iteration at iter-N-prompt.md)\n')
-      // При первой инициализации в git-репо прячем .doc-review/ от git (хелпер из исходного
-      // скрипта был мёртвым — осознанное исправление). Вне git-репо ensureGitignore no-op.
+      // При первой инициализации в git-репо прячем .doc-review/ от git.
       ensureGitignore(docInfo.cwd, `${STATE_ROOT}/`)
       saveState(stateDir, state)
     } else {
@@ -559,7 +551,6 @@ export async function cmdReset(args: string[]): Promise<void> {
   }) + '\n')
 }
 
-// ---------- usage ----------
 function usageText(): string {
   return `Usage:
   sidecar review status            <doc-path>

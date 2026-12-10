@@ -3,20 +3,11 @@
 // (личный слой, всегда побеждает по ключам рекурсивно; массивы заменяются целиком).
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { deepMerge, isObject } from '../../shared/merge-config.mts'
 import { SidecarError } from './common.mts'
 
 export const PROJECT_CONFIG_FILE = join('.claude', 'dev-conventions.json')
 export const LOCAL_CONFIG_FILE = join('.claude', 'dev-conventions.local.json')
-
-const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
-
-export function deepMerge(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...base }
-  for (const [key, value] of Object.entries(over)) {
-    out[key] = isObj(value) && isObj(out[key]) ? deepMerge(out[key] as Record<string, unknown>, value) : value
-  }
-  return out
-}
 
 export interface DevConventions { config: Record<string, unknown>; projectPath: string; localPath: string; localExists: boolean }
 
@@ -25,7 +16,7 @@ function readJson(file: string): Record<string, unknown> {
   let json: unknown
   try { json = JSON.parse(readFileSync(file, 'utf8')) }
   catch (err) { throw new SidecarError(`${file} is malformed: ${(err as Error).message}`) }
-  if (!isObj(json)) throw new SidecarError(`${file} must contain a JSON object`)
+  if (!isObject(json)) throw new SidecarError(`${file} must contain a JSON object`)
   return json
 }
 
@@ -40,5 +31,5 @@ export function loadDevConventions(cwd: string): DevConventions {
 
 export function section(conv: DevConventions, key: string): Record<string, unknown> {
   const value = conv.config[key]
-  return isObj(value) ? value : {}
+  return isObject(value) ? value : {}
 }

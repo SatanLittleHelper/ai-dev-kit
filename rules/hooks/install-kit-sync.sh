@@ -2,7 +2,7 @@
 # Idempotently registers the kit-sync SessionStart hook (rules/hooks/kit-sync.js) in the current
 # project's committed .claude/settings.json; with --codex also in .codex/hooks.json (Codex then asks
 # the developer to approve the hook once via /hooks). Same reasoning for the target file as
-# install-hook.sh: the project's shared settings are merged with, never replace, personal ones.
+# remove-commit-rules.sh: the project's shared settings are merged with, never replace, personal ones.
 #
 # Usage: bash .claude/ai-dev-kit/rules/hooks/install-kit-sync.sh [--codex]
 

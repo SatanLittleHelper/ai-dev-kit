@@ -1,5 +1,4 @@
-// Промпт-линзы review-петли. Перенесены ДОСЛОВНО из
-// skills/doc-review/scripts/doc-review.mjs (FINDING_AND_VERDICT + build*Prompt).
+// Промпт-линзы review-петли (FINDING_AND_VERDICT + build*Prompt).
 // Тексты — контракт поведения модели, не править формулировки.
 
 // Shared across prompt builders.

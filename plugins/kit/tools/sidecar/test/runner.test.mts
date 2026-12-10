@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runBackend } from '../src/runner.mts'
 import { SidecarError } from '../src/common.mts'
@@ -42,15 +42,22 @@ test('нет бина — ошибка сразу, без spawn, с hint уст�
   )
 })
 
-// Дедлайн 1500мс (было 300): под нагрузкой `node --test` cold-start фейка может съедать 300мс целиком —
-// SIGTERM приходил до записи session-строки и ассерт по capturedSessionId флакал. 1500мс заведомо
-// переживает cold-start; ассерты не ослаблены. Фейк живёт 5000мс — доезжает до килла с запасом.
+// Дедлайн килла: на медленном CI расширяется через SIDECAR_TEST_TIMEOUT_MS.
+const timeoutMs = Number(process.env.SIDECAR_TEST_TIMEOUT_MS ?? 1500)
+
 test('timeout — exitCode 124 с захваченной сессией', async () => {
-  process.env.SIDECAR_BIN_OPENCODE = fake('opencode', `console.log(JSON.stringify({type:'step_start',sessionID:'ses_slow'}))\nsetTimeout(()=>{}, 5000)`)
-  await assert.rejects(
-    () => runBackend({ ...base, backendId: 'opencode', timeoutMs: 1500 }),
-    (e: SidecarError) => e.exitCode === 124 && e.capturedSessionId === 'ses_slow',
-  )
+  // Фейк поднимает флаг `ready` после session-строки: тест ждёт событие, а не гонит дедлайн вслепую.
+  const ready = join(dir, 'opencode-ready')
+  rmSync(ready, { force: true })
+  process.env.SIDECAR_BIN_OPENCODE = fake('opencode', `console.log(JSON.stringify({type:'step_start',sessionID:'ses_slow'}))\nwriteFileSync(${JSON.stringify(ready)}, '')\nsetTimeout(()=>{}, 5000)`)
+  const outcome = runBackend({ ...base, backendId: 'opencode', timeoutMs }).then(() => null, (error: unknown) => error)
+  const startWait = Date.now()
+  while (!existsSync(ready)) {
+    if (Date.now() - startWait > timeoutMs - 200) throw new Error(`фейк не вывел session-строку за ${timeoutMs - 200}мс — увеличьте SIDECAR_TEST_TIMEOUT_MS`)
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  const error = await outcome
+  assert.ok(error instanceof SidecarError && error.exitCode === 124 && error.capturedSessionId === 'ses_slow', `ожидался SidecarError 124 с ses_slow, получено: ${String(error)}`)
 })
 
 test('ненулевой выход claude с is_error → hint лимита из authHint', async () => {

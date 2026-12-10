@@ -2,7 +2,7 @@
 'use strict';
 // Idempotently registers a command hook entry inside an existing (or empty) hooks JSON file
 // (.claude/settings.json, .codex/hooks.json), without touching anything else already in it. Called by
-// install-hook.sh (PreToolUse/Bash commit-rules hook) and install-kit-sync.sh (SessionStart hook) —
+// remove-commit-rules.sh (retired commit-rules hook removal) and install-kit-sync.sh (SessionStart hook) —
 // see those scripts for why the project's committed settings are the right target and not the
 // user's global or local settings file.
 // Usage: merge-settings.js <file> <hook command> <marker substring> [--event <name>] [--matcher <regex>] [--timeout <seconds>]

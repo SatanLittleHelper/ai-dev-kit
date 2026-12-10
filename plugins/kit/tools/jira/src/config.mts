@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { deepMerge } from '../../shared/merge-config.mts'
 import { CliError, EXIT, technicalCode } from './errors.mts'
 
 export interface JiraConfig {
@@ -17,18 +18,6 @@ const LOCAL_FILE = join('.claude', 'dev-conventions.local.json')
 
 const flag = (value: unknown): boolean | undefined => (typeof value === 'boolean' ? value : undefined)
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
-
-const isObj = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
-
-// Мини-копия deep-merge из tools/sidecar (jira остаётся без кросс-импортов):
-// local побеждает по ключам рекурсивно для объектов; массивы/скаляры заменяются целиком.
-function deepMerge(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...base }
-  for (const [key, value] of Object.entries(over)) {
-    out[key] = isObj(value) && isObj(out[key]) ? deepMerge(out[key] as Record<string, unknown>, value) : value
-  }
-  return out
-}
 
 // Читает и парсит необязательный dev-conventions: нет файла → null, иначе невалидный JSON → ошибка с путём.
 function readOptional(readFile: (path: string) => string, path: string): Record<string, unknown> | null {

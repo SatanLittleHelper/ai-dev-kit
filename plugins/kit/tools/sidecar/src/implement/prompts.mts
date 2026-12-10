@@ -1,7 +1,5 @@
-// Промпт-модуль implement-петли. Перенесён ДОСЛОВНО из
-// прежнего implement-скилла (scripts, buildInitialPrompt, RESUME_CONSTRAINTS,
-// buildResumePrompt, parseCompletion). Тексты и sentinel-контракт — контракт поведения модели,
-// не править формулировки.
+// Промпт-модуль implement-петли (buildInitialPrompt, RESUME_CONSTRAINTS, buildResumePrompt,
+// parseCompletion). Тексты и sentinel-контракт — контракт поведения модели, не править формулировки.
 
 export function buildInitialPrompt(planRel: string): string {
   return `You are implementing an already-approved implementation plan. Read it in full before doing anything else: \`${planRel}\`.
@@ -80,7 +78,6 @@ Resume from where you left off: check the current state of the working tree with
 ${RESUME_CONSTRAINTS(planRel)}`;
 }
 
-// ---------- completion parsing ----------
 export interface Completion { done: boolean; blocked: boolean; handoff: boolean; reason: string | null }
 
 export function parseCompletion(text: string): Completion {
