@@ -182,6 +182,88 @@ test('U45: команда flow start выводится готовой', () => {
   assert.equal(run('A2', [stepState('A2')], [stepLine('A2', { est: EST })]), 'flow start A2 --step-dir docs/feat/steps/core --no-tracker')
 })
 
+test('U1: для TBD pick возвращает заметку о явном выборе', () => {
+  const { work } = setup([stepState('A2')], [stepLine('A2', { est: EST })])
+  const response = pick(work, 'A2', { branch: 'a2', stepSlug: 'core' })
+
+  assert.equal(response.result, 'ok')
+  if (response.result !== 'ok') return
+  assert.equal(response.flowCommand, 'flow start A2 --step-dir docs/feat/steps/core --no-tracker')
+  assert.match(response.note ?? '', /Сначала получите явный выбор пользователя/i)
+})
+
+test('U2: --ticket сохраняет реальный ключ с подчёркиванием в roadmap и state', () => {
+  const { work } = setup([stepState('A2')], [stepLine('A2', { est: EST })])
+  const response = pick(work, 'A2', { stepSlug: 'core', ticket: 'TEAM_2-42' })
+
+  assert.equal(response.result, 'ok', JSON.stringify(response))
+  assert.equal(current(work), 'TEAM_2-42')
+  assert.equal(flowOf(response), 'flow start TEAM_2-42 --step-dir docs/feat/steps/core')
+  assert.match(read(work, MD), /A2 — A2 \(Jira: TEAM_2-42\)/)
+  assert.equal(stateOf(work).steps[0].ticket, 'TEAM_2-42')
+})
+
+test('U3: --ticket не заменяет уже указанный Jira ключ', () => {
+  const { work } = setup([stepState('A2', { ticket: 'ABC-7' })], [stepLine('A2', { est: EST, jira: 'ABC-7' })])
+  const before = branches(work)
+  const markdown = read(work, MD)
+  const response = pick(work, 'A2', { branch: 'ABC-42', stepSlug: 'core', ticket: 'ABC-42' })
+
+  assert.equal(response.result, 'blocked')
+  assert.deepEqual(branches(work), before)
+  assert.equal(read(work, MD), markdown)
+  assert.equal(stateOf(work).steps[0].ticket, 'ABC-7')
+})
+
+test('U4: --ticket отклоняет недопустимый ключ до создания ветки', () => {
+  const { work } = setup([stepState('A2')], [stepLine('A2', { est: EST })])
+  const before = branches(work)
+  const response = pick(work, 'A2', { branch: 'invalid', stepSlug: 'core', ticket: 'not-a-key' })
+
+  assert.equal(response.result, 'blocked')
+  assert.deepEqual(branches(work), before)
+  assert.equal(stateOf(work).steps[0].ticket, 'TBD')
+})
+
+test('U5: явный TBD запрещает ID fallback к Jira ключу', () => {
+  const { work } = setup([stepState('ABC-30')], [stepLine('ABC-30', { est: EST })])
+  const response = pick(work, 'ABC-30', { branch: 'a30', stepSlug: 'core' })
+
+  assert.equal(response.result, 'ok')
+  assert.equal(flowOf(response), 'flow start ABC-30 --step-dir docs/feat/steps/core --no-tracker')
+  assert.match((response as { note?: string }).note ?? '', /Сначала получите явный выбор пользователя/i)
+})
+
+test('U6: сбой второй записи восстанавливает roadmap и удаляет ветку', () => {
+  const { work } = setup([stepState('A2')], [stepLine('A2', { est: EST })])
+  const originalMarkdown = read(work, MD)
+  const originalState = read(work, STATE)
+  const beforeBranches = branches(work)
+  const response = pick(work, 'A2', {
+    branch: 'ABC-42', stepSlug: 'core', ticket: 'ABC-42',
+    io: failingRename(2, () => assert.match(read(work, MD), /A2 — A2 \(Jira: ABC-42\)/)),
+  })
+
+  assert.equal(response.result, 'blocked')
+  assert.match(response.result === 'blocked' ? response.reason ?? '' : '', /сбой замены файла/)
+  assert.equal(current(work), 'trunk')
+  assert.deepEqual(branches(work), beforeBranches)
+  assert.equal(read(work, MD), originalMarkdown)
+  assert.equal(read(work, STATE), originalState)
+  assert.equal(git(work, 'status', '--porcelain'), '')
+  assert.deepEqual(leftovers(join(work, 'docs/feat')), [])
+})
+
+test('U7: существующий Jira ключ с подчёркиванием остаётся tracked', () => {
+  const { work } = setup([stepState('A2', { ticket: 'TEAM_2-42' })], [stepLine('A2', { est: EST, jira: 'TEAM_2-42' })])
+  const response = pick(work, 'A2', { stepSlug: 'core' })
+
+  assert.equal(response.result, 'ok')
+  assert.equal(current(work), 'TEAM_2-42')
+  assert.equal(flowOf(response), 'flow start TEAM_2-42 --step-dir docs/feat/steps/core')
+  assert.equal((response as { note?: string }).note, undefined)
+})
+
 test('U46: атомарная запись estimate меняет только оценку и сохраняет файл при сбое', () => {
   // estimate: сбой замены не трогает роадмап, успех меняет только тег.
   const root = tempDir()

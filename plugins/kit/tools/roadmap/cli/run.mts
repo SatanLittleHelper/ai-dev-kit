@@ -82,8 +82,9 @@ function renderText(response: Response): string {
       }
     }
   } else if ('flowCommand' in response) {
-    lines.push(`Ветка: ${response.branch}`, `База: ${response.base}`, response.flowCommand)
+    lines.push(`Ветка: ${response.branch}`, `База: ${response.base}`)
     if (response.note) lines.push(response.note)
+    lines.push(response.flowCommand)
   } else if ('roadmaps' in response) {
     for (const roadmap of response.roadmaps) {
       lines.push(`${roadmap.slug}: ${roadmap.changed ? 'оценка обновлена' : 'оценка актуальна'}`)
@@ -137,7 +138,7 @@ export function run(argv: string[], io: CliIo): number {
         response = statusOf(root, { slug: args.target, run: runner, env })
         break
       case 'pick':
-        response = pickStep(root, args.target!, { roadmap: args.roadmap, branch: args.branch, stepSlug: args.stepSlug, run: runner, env })
+        response = pickStep(root, args.target!, { roadmap: args.roadmap, branch: args.branch, stepSlug: args.stepSlug, ticket: args.ticket, run: runner, env })
         break
       case 'close':
         response = closeStep(root, args.target ?? '', {

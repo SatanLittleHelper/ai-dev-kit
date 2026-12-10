@@ -1,4 +1,5 @@
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { requireGit, revision } from './git.mts'
 import { writeMarker } from './isolation.mts'
 import { parseRoadmap } from './parse.mts'
@@ -13,6 +14,7 @@ interface PickOptions {
   roadmap?: string
   branch?: string
   stepSlug?: string
+  ticket?: string
   run: Runner
   env?: NodeJS.ProcessEnv
   io?: Io
@@ -38,9 +40,9 @@ function sparseEnabled(git: Git): boolean {
   return requireGit(result, 'Не удалось прочитать настройку sparse-checkout') === 'true'
 }
 
-function rollback(git: Git, original: string, branch: string, detached: boolean, statePath?: string, sparseAttempted = false): string {
+function rollback(git: Git, original: string, branch: string, detached: boolean, writtenPaths: string[] = [], sparseAttempted = false): string {
   try {
-    if (statePath) requireGit(git('--literal-pathspecs', 'checkout', '--', statePath), 'Не удалось восстановить файл состояния')
+    if (writtenPaths.length) requireGit(git('--literal-pathspecs', 'checkout', '--', ...writtenPaths), 'Не удалось восстановить изменённые файлы')
     if (sparseAttempted && sparseEnabled(git)) {
       requireGit(git('sparse-checkout', 'disable'), 'Не удалось отключить sparse-checkout')
     }
@@ -83,8 +85,25 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
     if (!sha) return blocked(`Не определён коммит базы для шага ${id}.`)
     const source = gitRef(options.run, root, sha)
     const markdown = source.roadmapText(slug)
-    const jira = markdown === undefined ? undefined : parseRoadmap(markdown).steps.find(item => item.id === id)?.ticket
-    const ticket = jira && jira !== 'TBD' ? jira : (/^[A-Z]+-\d+$/.test(id) ? id : undefined)
+    const roadmapStep = markdown === undefined ? undefined : parseRoadmap(markdown).steps.find(item => item.id === id)
+    const jira = roadmapStep?.ticket
+    const statePath = `docs/${slug}/roadmap-state.json`
+    const baseStateFile = source.read(statePath)
+    if (baseStateFile.kind === 'error') return blocked(baseStateFile.message)
+    if (baseStateFile.kind !== 'ok') return blocked(`Состояние шага ${id} отсутствует в коммите базы.`)
+    const baseState = parseStateText(baseStateFile.text)
+    if (baseState.kind === 'error') return blocked(baseState.message)
+    const baseStateStep = baseState.state.steps.find(item => item.id === id)
+    if (!baseStateStep) return blocked(`Шаг ${id} отсутствует в состоянии коммита базы.`)
+
+    if (options.ticket !== undefined) {
+      if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(options.ticket)) return blocked(`Недопустимый ключ Jira: ${options.ticket}.`)
+      if (jira !== 'TBD') return blocked(`--ticket можно использовать только для шага с Jira: TBD (шаг ${id}: ${jira ?? 'тег отсутствует'}).`)
+      if (baseStateStep.ticket !== 'TBD') return blocked(`Шаг ${id} уже связан с Jira ключом ${baseStateStep.ticket}.`)
+    }
+
+    const idIsTicket = /^[A-Z][A-Z0-9_]*-\d+$/.test(id)
+    const ticket = options.ticket ?? (jira === 'TBD' ? undefined : jira ?? (idIsTicket ? id : undefined))
     const branch = options.branch ?? ticket
     if (!branch) return needsInput(`Как назвать ветку для шага ${id}?`)
     const stepSlug = options.stepSlug
@@ -94,17 +113,14 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
     const head = git('symbolic-ref', '-q', '--short', 'HEAD')
     const detached = head.code === 1
     const original = detached ? revision(options.run, root, 'HEAD') : requireGit(head, 'Не удалось определить текущую ветку')
-    const statePath = `docs/${slug}/roadmap-state.json`
+    const roadmapRef = listRoadmaps(root, slug)[0]
+    if (options.ticket && !roadmapRef) return blocked(`Не найден файл роадмапа «${slug}».`)
+    const roadmapPath = roadmapRef ? relative(root, roadmapRef.roadmapFile) : undefined
     revision(options.run, root, sha)
-    const file = source.read(statePath)
-    if (file.kind === 'error') return blocked(file.message)
-    const parsed = file.kind === 'ok' ? parseStateText(file.text) : undefined
-    if (parsed?.kind === 'error') return blocked(parsed.message)
-    if (!parsed?.state.steps.some(item => item.id === id)) return blocked(`Шаг ${id} отсутствует в состоянии коммита базы.`)
 
     const warnings = [...(status.warnings ?? [])]
     const base = step.base?.branch ?? `origin/${status.default}`
-    let written = false
+    const writtenPaths: string[] = []
     let sparseAttempted = false
     let isolated = false
 
@@ -115,11 +131,29 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
       const selected = file.state.steps.find(item => item.id === id)
       if (!selected) throw new Error(`Шаг ${id} отсутствует в состоянии рабочей ветки.`)
       const stepFolder = selected.stepFolder || `docs/${slug}/steps/${stepSlug}/`
+      let changed = false
+      if (options.ticket && roadmapStep && roadmapPath) {
+        const workingMarkdown = readFileSync(join(root, roadmapPath), 'utf8')
+        const lines = workingMarkdown.split(/\r?\n/)
+        const originalLine = lines[roadmapStep.line - 1]
+        if (originalLine === undefined) throw new Error(`Строка шага ${id} отсутствует в файле роадмапа.`)
+        const updatedLine = originalLine.replace(/\(Jira:\s*[^()]*\)/, `(Jira: ${options.ticket})`)
+        if (updatedLine === originalLine) throw new Error(`Не удалось обновить Jira тег шага ${id}.`)
+        lines[roadmapStep.line - 1] = updatedLine
+        const lineEnding = workingMarkdown.includes('\r\n') ? '\r\n' : '\n'
+        writeFileAtomic(join(root, roadmapPath), lines.join(lineEnding), options.io)
+        writtenPaths.push(roadmapPath)
+        selected.ticket = options.ticket
+        changed = true
+      }
       if (!selected.stepFolder) {
         selected.stepFolder = stepFolder
+        changed = true
+      }
+      if (changed) {
         file.state.updatedAt = new Date().toISOString()
         writeFileAtomic(join(root, statePath), serializeState(file.state), options.io)
-        written = true
+        writtenPaths.push(statePath)
       }
 
       const sparse = git('sparse-checkout', 'list')
@@ -136,11 +170,16 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
         }
       }
 
-      const note = step.base && `База — PR #${step.base.pr} (${step.base.branch}). Укажите ветку ${step.base.branch} как целевую для PR этого шага.`
+      const baseNote = step.base && `База — PR #${step.base.pr} (${step.base.branch}). Укажите ветку ${step.base.branch} как целевую для PR этого шага.`
+      const notes = [
+        baseNote,
+        !ticket && 'Сначала получите явный выбор пользователя: подготовить Jira задачу через jira-writer или продолжить без тикета. Команда с --no-tracker допустима только после выбора без Jira.',
+      ].filter((value): value is string => Boolean(value))
+      const note = notes.length ? notes.join(' ') : undefined
       const flowCommand = `flow start ${shellArg(ticket ?? id)} --step-dir ${shellArg(stepFolder.replace(/\/+$/, ''))}${ticket ? '' : ' --no-tracker'}`
       return ok({ branch, base, stepFolder, isolated, flowCommand, ...(note && { note }), ...(warnings.length && { warnings }) })
     } catch (error) {
-      return blocked(errorMessage(error) + rollback(git, original, branch, detached, written ? statePath : undefined, sparseAttempted))
+      return blocked(errorMessage(error) + rollback(git, original, branch, detached, writtenPaths, sparseAttempted))
     }
   } catch (error) {
     return blocked(errorMessage(error))
