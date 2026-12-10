@@ -8,6 +8,8 @@ interface Prepared {
   contextReduced: boolean
   title: string
   patchPath: string
+  warnings: string[]
+  head: { ref: string; sha: string; switched: boolean; branch: string | null }
   hidden: Array<{ path: string; category: string }>
 }
 
@@ -57,6 +59,67 @@ test('--show roadmap оставляет дорожную карту видимо
   const h = harness({ files: config(settings), git: args => args[0] === 'diff' ? { code: 0, stdout: patch } : gitOk(args) })
   assert.equal(await h.exec('pr', 'session', 'prepare', '42', '--show', 'roadmap'), 0)
   assert.ok(h.calls.written['tmp/drafts/pr-42.patch'].includes('docs/feature/roadmap.md'))
+})
+
+test('U147: --checkout на чистом дереве с другой ветки переключает на head PR', async () => {
+  const h = harness({ files: config(), git: args => {
+    if (args[0] === 'status') return { code: 0, stdout: '' }
+    if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref') return { code: 0, stdout: 'pr-dashboard\n' }
+    if (args[0] === 'checkout') return { code: 0, stdout: '' }
+    return gitOk(args)
+  } })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42', '--checkout'), 0)
+  assert.ok(h.calls.git.some(args => JSON.stringify(args) === JSON.stringify(['checkout', '-B', 'feature', 'FETCH_HEAD'])))
+  assert.deepEqual((h.json() as Prepared).head, { ref: 'feature', sha: 'h2', switched: true, branch: 'feature' })
+})
+
+test('U148: --checkout не трогает дерево, если уже на head PR', async () => {
+  const h = harness({ files: config(), git: args => {
+    if (args[0] === 'status') return { code: 0, stdout: '' }
+    if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref') return { code: 0, stdout: 'feature\n' }
+    return gitOk(args)
+  } })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42', '--checkout'), 0)
+  assert.ok(!h.calls.git.some(args => args[0] === 'checkout'))
+  assert.deepEqual((h.json() as Prepared).head, { ref: 'feature', sha: 'h2', switched: false, branch: 'feature' })
+})
+
+test('U149: --checkout на грязном дереве — warning, без переключения', async () => {
+  const h = harness({ files: config(), git: args => (args[0] === 'status' ? { code: 0, stdout: ' M src/a.ts\n' } : gitOk(args)) })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42', '--checkout'), 0)
+  assert.ok(!h.calls.git.some(args => args[0] === 'checkout'))
+  const result = h.json() as Prepared
+  assert.equal(result.head.switched, false)
+  assert.ok(result.warnings.some(warning => /грязное рабочее дерево/.test(warning)))
+})
+
+test('U150: --checkout с отказом git (ветка в другом worktree) — warning, выход 0', async () => {
+  const h = harness({ files: config(), git: args => {
+    if (args[0] === 'status') return { code: 0, stdout: '' }
+    if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref') return { code: 0, stdout: 'pr-dashboard\n' }
+    if (args[0] === 'checkout') return { code: 1, stdout: '' }
+    return gitOk(args)
+  } })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42', '--checkout'), 0)
+  const result = h.json() as Prepared
+  assert.deepEqual(result.head, { ref: 'feature', sha: 'h2', switched: false, branch: 'pr-dashboard' })
+  assert.ok(result.warnings.some(warning => /не удалось переключиться/.test(warning)))
+})
+
+test('U151: без --checkout поведение не меняется: ни status, ни checkout, head в выводе', async () => {
+  const h = harness({ files: config(), git: gitOk })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42'), 0)
+  assert.ok(!h.calls.git.some(args => args[0] === 'checkout' || args[0] === 'status'))
+  assert.deepEqual((h.json() as Prepared).head, { ref: 'feature', sha: 'h2', switched: false, branch: null })
+})
+
+test('U152: --checkout при недоступном локальном git (серверный диф) — warning без переключения', async () => {
+  const h = harness({ files: config(), git: args => (args[0] === 'fetch' ? { code: 1, stdout: '' } : gitOk(args)), data: { diffs: { 42: PATCH } } })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42', '--checkout'), 0)
+  assert.ok(!h.calls.git.some(args => args[0] === 'checkout'))
+  const result = h.json() as Prepared
+  assert.equal(result.head.switched, false)
+  assert.ok(result.warnings.some(warning => /git недоступен/.test(warning)))
 })
 
 test('U24: недоступный Forgejo при подготовке — код 1 и русское сообщение', async () => {

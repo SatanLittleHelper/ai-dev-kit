@@ -113,6 +113,30 @@ test('watch сохраняет последнюю прочитанную пра�
   assert.deepEqual(JSON.parse(h.calls.written[SNAPSHOT] ?? 'null'), { codeAnnotations: [updated], draftGeneration: 1 })
 })
 
+test('U139: watch пишет в seen-файл полные аннотации ревьюера, а не только id', async () => {
+  const { h, watch } = watching([question()])
+  assert.equal(await watch(), 0)
+  assert.deepEqual(JSON.parse(h.calls.written[SEEN]), [{ id: 'a1', filePath: 'src/a.ts', lineStart: 2, lineEnd: 2, side: 'new', text: 'что это?' }])
+})
+
+test('U140: watch дополняет seen новыми аннотациями, не теряя прежние', async () => {
+  const { server, h, watch } = watching([question()])
+  assert.equal(await watch(), 0)
+  server.state.annotations = [question({ id: 'a2', text: 'а тут?' })]
+  server.state.generation = 2
+  h.out.length = 0
+  assert.equal(await watch(), 0)
+  assert.deepEqual((JSON.parse(h.calls.written[SEEN]) as Array<{ id: string }>).map(item => item.id), ['a1', 'a2'])
+})
+
+test('U141: мусор (старый формат) вместо массива items в seen — пустой seen, watch не ломается', async () => {
+  const server = sessionServer([question()])
+  const h = harness({ files: { ...config(), [PATCH_PATH]: PATCH, [SEEN]: '["a1"]' }, session: server.handler })
+  assert.equal(await h.exec('pr', 'session', 'watch', '--url', URL_ARG, '--patch', PATCH_PATH, '--seen', SEEN, '--wait', '0'), 0)
+  assert.equal((h.json() as unknown[]).length, 1)
+  assert.deepEqual(JSON.parse(h.calls.written[SEEN]), [{ id: 'a1', filePath: 'src/a.ts', lineStart: 2, lineEnd: 2, side: 'new', text: 'что это?' }])
+})
+
 const ANSWER_FILE = 'tmp/drafts/answer.json'
 const answer = (body: unknown) => ({ ...config(), [ANSWER_FILE]: JSON.stringify(body) })
 

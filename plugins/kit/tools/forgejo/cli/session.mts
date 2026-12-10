@@ -1,8 +1,10 @@
 import { prepare } from '../src/review/prepare.mts'
 import { CATEGORY_ORDER } from '../src/review/classify.mts'
 import type { Category } from '../src/review/classify.mts'
-import { collectFrom, loopbackBase, postAnnotation, readDraft, watchOnce } from '../src/review/session.mts'
+import { collectFrom, loopbackBase, mergeSeen, parseSeen, postAnnotation, readDraft, toSeenEntry, watchOnce } from '../src/review/session.mts'
 import type { Annotation, Out, Source } from '../src/review/session.mts'
+import { renderBrief } from '../src/review/brief.mts'
+import { parseDraft } from './draft.mts'
 import type { ForgeProvider } from '../src/types.mts'
 import { CliError } from './draft.mts'
 import type { Args, Io } from './run.mts'
@@ -29,7 +31,7 @@ function categoriesOf(args: Args): Category[] {
 }
 
 const prepareHandler: Handler = async (args, io, provider) => {
-  const result = await prepare(provider, numberOf(args), io, { show: categoriesOf(args), full: args.flags.full === true })
+  const result = await prepare(provider, numberOf(args), io, { show: categoriesOf(args), full: args.flags.full === true, checkout: args.flags.checkout === true })
   print(io, result)
 }
 
@@ -89,21 +91,25 @@ const watchHandler: Handler = async (args, io) => {
   const base = baseOf(args)
   const patch = readText(io, flag(args, 'patch'))
   const seenPath = flag(args, 'seen')
-  let known: string[] = []
-  try {
-    known = JSON.parse(io.readFile(seenPath)) as string[]
-  } catch {
-    known = []
-  }
+  const seen = parseSeenSafe(io, seenPath)
   const wait = typeof args.flags.wait === 'string' ? Number(args.flags.wait) : 0
   if (!Number.isFinite(wait) || wait < 0) throw new CliError('--wait: неотрицательное число секунд', USAGE_CODE)
   // Слепок нужен `collect`: после вердикта Plannotator закрывает сервер и живого черновика уже нет.
   const snapshot = args.flags.snapshot
-  const { items, ids } = await watchOnce(io, base, patch, new Set(known), wait, typeof snapshot === 'string'
+  const items = await watchOnce(io, base, patch, new Set(seen.map(entry => entry.id)), wait, typeof snapshot === 'string'
     ? draft => io.writeFile?.(snapshot, JSON.stringify(draft))
     : undefined)
-  io.writeFile?.(seenPath, JSON.stringify(ids))
+  // Seen-файл хранит аннотации ревьюера целиком: отвеченный вопрос исчезает из черновика, и только seen не даёт ему потеряться.
+  io.writeFile?.(seenPath, JSON.stringify([...seen, ...items.map(toSeenEntry)]))
   print(io, items)
+}
+
+function parseSeenSafe(io: Io, path: string) {
+  try {
+    return parseSeen(io.readFile(path))
+  } catch {
+    return []
+  }
 }
 
 const answerHandler: Handler = async (args, io) => {
@@ -133,6 +139,9 @@ const collectHandler: Handler = async (args, io) => {
     if (snapshot === undefined) throw error
     annotations = snapshot
   }
+  // Seen-файл возвращает аннотации, исчезнувшие из черновика (отвеченные вопросы); черновик авторитетен при пересечении id.
+  const seenPath = args.flags.seen
+  if (typeof seenPath === 'string') annotations = mergeSeen(annotations, parseSeenSafe(io, seenPath))
   const collected = collectFrom(annotations)
   const out = args.flags.out
   const carry = args.flags.carry
@@ -141,11 +150,38 @@ const collectHandler: Handler = async (args, io) => {
   print(io, collected)
 }
 
-export const SUBCOMMANDS: Record<string, Handler> = { prepare: prepareHandler, watch: watchHandler, answer: answerHandler, collect: collectHandler }
+const briefHandler: Handler = async (args, io) => {
+  const number = numberOf(args)
+  const draft = parseDraft(readText(io, flag(args, 'file')))
+  const out = flag(args, 'out')
+  if (!io.writeFile) throw new CliError('запись файла недоступна', USAGE_CODE)
+  io.writeFile(out, renderBrief(number, draft))
+  print(io, { brief: out, comments: draft.comments.length })
+}
+
+const startHandler: Handler = async (args, io) => {
+  const number = numberOf(args)
+  const title = args.flags.title
+  if (typeof title !== 'string' || title === '') throw new CliError('pr session start: нужен --title из вывода prepare', USAGE_CODE)
+  const patchPath = `tmp/drafts/pr-${number}.patch`
+  try {
+    io.readFile(patchPath)
+  } catch {
+    throw new CliError(`pr session start: нет ${patchPath} — сначала pr session prepare ${number}`, USAGE_CODE)
+  }
+  // Ставшие файлами имена — один источник истины здесь; скилл берёт их из вывода, а не держит в прозе.
+  const seenPath = `tmp/drafts/pr-${number}-seen.json`
+  const snapshotPath = `tmp/drafts/pr-${number}-draft.json`
+  io.removeFile?.(seenPath)
+  io.removeFile?.(snapshotPath)
+  print(io, { patchPath, seenPath, snapshotPath, reviewCommand: ['plannotator', 'review', '--patch-file', patchPath, '--title', title, '--gate', '--json'] })
+}
+
+export const SUBCOMMANDS: Record<string, Handler> = { prepare: prepareHandler, start: startHandler, watch: watchHandler, answer: answerHandler, collect: collectHandler, brief: briefHandler }
 
 export async function sessionCommand(sub: string | undefined, args: Args, io: Io, makeProvider: () => ForgeProvider): Promise<void> {
   if (sub === undefined || !Object.hasOwn(SUBCOMMANDS, sub)) {
-    throw new CliError('pr session: нужна подкоманда prepare, watch, answer или collect', USAGE_CODE)
+    throw new CliError('pr session: нужна подкоманда prepare, start, watch, answer, collect или brief', USAGE_CODE)
   }
   const provider = makeProvider()
   if (!(await provider.isRepoAdmin())) {
