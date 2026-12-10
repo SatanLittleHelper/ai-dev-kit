@@ -13,7 +13,7 @@ Take the first option that fully works:
 - No abstraction, wrapper, option, config, or "for later" code nobody asked for; keep the codebase's structure.
 - Bug fix: grep every caller of the function you touch, then fix the root cause once in the shared code.
 - Moved or merged code keeps its error handling and validation. Of equal-size options, take the one correct on edge cases.
-- A shortcut with a known limit gets a one-line comment: `// TODO: <the limit>, <when to upgrade>`.
+- A shortcut with a known limit gets a one-line comment: `// TODO: <the limit>, <when to upgrade>`. This TODO is the only comment a hack may leave behind; needing any other comment means the hack was never agreed — `rules/base/workflow-and-misc.md` → "Comments: A Hack Signal".
 - Tests follow `rules/base/testing.md`; this file neither adds nor removes them.
 
 Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, anything the user asked for.

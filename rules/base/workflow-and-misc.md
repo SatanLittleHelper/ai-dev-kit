@@ -14,9 +14,19 @@ Production code only: test code may use magic numbers and short literals freely.
 - **The name is local until there is a second consumer.** A constant lives as a `const` at the top of the file that uses it. Move it to `*.constants.ts` only when a second file needs it (`rules/base/file-structure.md`). Do not create a constants file for a single use.
 - **Error texts:** with custom error classes, the message lives inside the class or its factory (`*.errors.ts`, see `rules/base/file-structure.md`). Do not create a file that holds only message strings.
 
-## No JSDoc Comments
+## Comments: A Hack Signal
 
-Do not add JSDoc blocks (`/** ... */`). Use plain one-line comments only where the reason behind the code is not obvious.
+A comment you are about to write in code is most often a hack being papered over: the code stopped explaining itself because its name, type, order or shape is wrong. Do not write it. Stop, name the hack the comment would cover (a cast, `as any`, a hand-ordered call, a special case, a bypass of an API), and ask the user one focused question: how to remove the cause instead — rename, tighten the type, extract a function, fix the ordering, change the interface. A comment you already wrote gets the same treatment: remove it and raise its cause.
+
+A comment stays allowed where it is not camouflage:
+
+- It is part of an external contract a tool reads: JSDoc over DTO fields for Swagger's `introspectComments` (`rules/nestjs/swagger.md`), a license header.
+- It is in test code and explains why the expectation is what it is (a regression case is not self-evident).
+- It is the sanctioned `// TODO: <the limit>, <when to upgrade>` for a shortcut whose limit the user accepted (`rules/base/minimal-change.md`).
+
+Linter and type suppressions (`eslint-disable`, `@ts-expect-error`, `@ts-ignore`) are not exempt — they are hacks by definition and go through the same stop-and-ask.
+
+Outside the first case, never add JSDoc blocks (`/** ... */`): a comment is not a substitute for readable code.
 
 ## Documentation Language
 
