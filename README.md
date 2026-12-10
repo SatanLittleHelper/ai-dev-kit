@@ -146,7 +146,7 @@ rules/
 | `naming.md` | Именование интерфейсов/типов, порядок полей, non-null assertion |
 | `class-structure.md` | Порядок членов класса, деструктуризация 3+ параметров |
 | `file-structure.md` | Когда выносить в `*.types.ts`/`*.constants.ts`/`*.helpers.ts`/`*.mapper.ts`, барели |
-| `workflow-and-misc.md` | `let`+переприсваивание, magic numbers, язык документации (rules — English, docs — русский) |
+| `workflow-and-misc.md` | `let`+переприсваивание, magic numbers, язык документации (rules — English, docs — русский), комментарий как сигнал костыля |
 | `testing.md` | **on-demand**: что покрывать тестами, стиль ассертов, tautology check |
 | `test-execution-policy.md` | **on-demand**: TDD по умолчанию — кто и когда пишет тесты |
 | `git-and-commits.md` | **on-demand**: ветки, коммиты, формат сообщения, тикет-префикс |
