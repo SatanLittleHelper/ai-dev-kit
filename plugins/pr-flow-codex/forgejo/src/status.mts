@@ -300,7 +300,7 @@ export function groupRows(rows: readonly ListRow[]): { due: ListRow[]; waiting: 
   return { due: rows.filter(isDue), waiting: rows.filter(row => !isDue(row)) }
 }
 
-export type Action = 'merge' | 'merge-blocked' | 'open-review' | 'triage' | 'overview'
+export type Action = 'merge' | 'merge-blocked' | 'open-review' | 'review-session' | 'triage' | 'overview'
 
 export interface Route {
   number: number
@@ -317,13 +317,15 @@ export interface Route {
   offerWithoutApproval: boolean
 }
 
-export function actionOf(scenario: Scenario, status: Status, isOwn: boolean, stackParent: number | null): Action {
+// TODO(remove-flag): features.forgejoPrReview — убрать флаг после отладки (параметр reviewSession и ветка review-session)
+export function actionOf(scenario: Scenario, status: Status, isOwn: boolean, stackParent: number | null, reviewSession = false): Action {
   if (status === READY) return stackParent === null ? 'merge' : 'merge-blocked'
   if (isOwn) return scenario === 'feedback' || scenario === 'conflict' || scenario === 'ci-failed' ? 'triage' : 'overview'
-  return scenario === 'review' || scenario === 'recheck' ? 'open-review' : 'overview'
+  if (scenario === 'review' || scenario === 'recheck') return reviewSession ? 'review-session' : 'open-review'
+  return 'overview'
 }
 
-export async function routeOf(provider: ForgeProvider, number: number): Promise<Route> {
+export async function routeOf(provider: ForgeProvider, number: number, options: { reviewSession?: boolean } = {}): Promise<Route> {
   const [data, pulls] = await Promise.all([loadPr(provider, number), provider.listPulls('open')])
   const scenario = scenarioOf(data)
   const status = statusOf(data, scenario)
@@ -331,5 +333,5 @@ export async function routeOf(provider: ForgeProvider, number: number): Promise<
   const stackParent = stackParentOf(data.pull, pulls)
   // Права запрашиваем, только когда обход вообще возможен по состоянию PR: лишний запрос не нужен ни закрытым, ни конфликтным.
   const bypass = mergeableWithoutApproval(data, stackParent) && await provider.isRepoAdmin()
-  return { number, url: data.pull.url, isOwn, scenario, status, ci: data.ci.state, baseRef: data.pull.baseRef, headSha: data.pull.headSha, stackParent, action: actionOf(scenario, status, isOwn, stackParent), mergeableWithoutApproval: bypass, offerWithoutApproval: bypass && isOwn }
+  return { number, url: data.pull.url, isOwn, scenario, status, ci: data.ci.state, baseRef: data.pull.baseRef, headSha: data.pull.headSha, stackParent, action: actionOf(scenario, status, isOwn, stackParent, options.reviewSession === true), mergeableWithoutApproval: bypass, offerWithoutApproval: bypass && isOwn }
 }

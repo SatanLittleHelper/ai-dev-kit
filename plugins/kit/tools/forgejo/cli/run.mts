@@ -11,14 +11,16 @@ import type { ForgeProvider, PullDraft, MergeMethod } from '../src/types.mts'
 import { CliError, parseDraft, parsePullDraft, parseReplies } from './draft.mts'
 import { digestOf, renderPreview } from './preview.mts'
 import type { Payload } from './preview.mts'
+import { isFeatureOn } from '../src/features.mts'
+import { sessionCommand } from './session.mts'
 
 const USAGE_CODE = 2
 const UNKNOWN_STATUS_CODE = 3
 const FAILURE_CODE = 1
 const MERGE_METHODS: readonly MergeMethod[] = ['merge', 'squash', 'rebase']
 const isMergeMethod = (value: unknown): value is MergeMethod => MERGE_METHODS.includes(value as MergeMethod)
-const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out']
-const BOOLEAN_FLAGS: readonly string[] = ['confirm', 'no-approval']
+const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'wait', 'show', 'patch', 'seen', 'carry', 'snapshot']
+const BOOLEAN_FLAGS: readonly string[] = ['confirm', 'no-approval', 'full']
 const USAGE = `Использование:
   whoami
   pr list [--state open|closed]
@@ -35,6 +37,10 @@ const USAGE = `Использование:
   pr merge <N> [--method merge|squash|rebase] [--no-approval] [--confirm]
   pr review <N> --file draft.json [--confirm --digest <отпечаток из dry-run>]
   pr reply <N> --file replies.json [--confirm --digest <отпечаток из dry-run>]
+  pr session prepare <N> [--show <категории через запятую>] [--full]
+  pr session watch --url <адрес сессии> --patch <файл патча> --seen <файл> [--snapshot <файл>] [--wait <сек>]
+  pr session answer --url <адрес сессии> --file <ответы.json>
+  pr session collect --url <адрес сессии> [--snapshot <файл>] [--out <файл>] [--carry <файл>]
 Репозиторий — из git remote origin или флагов --host --owner --repo. Токен — переменная FORGEJO_TOKEN или GITEA_TOKEN.`
 
 export interface Io {
@@ -48,9 +54,11 @@ export interface Io {
   err(text: string): void
   createProvider(config: Config): ForgeProvider
   beforeCreate?(draft: PullDraft): void | Promise<void>
+  sessionHttp?(method: string, url: string, body?: string): Promise<{ status: number; text: string }>
+  sleep?(ms: number): Promise<void>
 }
 
-interface Args {
+export interface Args {
   positional: string[]
   flags: Record<string, string | true>
 }
@@ -108,6 +116,12 @@ async function execute(argv: string[], io: Io): Promise<void> {
   const [group, command, target] = args.positional
   const confirm = args.flags.confirm === true
 
+  if (group === 'pr' && command === 'session') {
+    // TODO(remove-flag): features.forgejoPrReview — убрать флаг после отладки
+    if (!isFeatureOn(io.readFile)) throw new CliError('фича выключена: features.forgejoPrReview', USAGE_CODE)
+    return sessionCommand(target, args, io, () => io.createProvider(resolveConfig({ flags: repoFlags(args), env: name => io.env(name), remoteUrl: io.remoteUrl() })))
+  }
+
   const isWhoami = group === 'whoami'
   const known = ['list', 'find', 'create', 'get', 'files', 'ci', 'reviews', 'threads', 'feedback', 'dashboard', 'route', 'merge', 'review', 'reply', 'context', 'plan', 'next', 'overview']
   if (!isWhoami && !(group === 'pr' && known.includes(command))) throw usageError('неизвестная команда')
@@ -153,7 +167,8 @@ async function execute(argv: string[], io: Io): Promise<void> {
     if (format !== 'markdown' && format !== 'json') throw usageError('--format: markdown или json')
     return format === 'json' ? print(io, result) : io.out(renderDashboard(result))
   }
-  if (command === 'route') return print(io, await routeOf(provider, number))
+  // TODO(remove-flag): features.forgejoPrReview — убрать флаг после отладки
+  if (command === 'route') return print(io, await routeOf(provider, number, { reviewSession: isFeatureOn(io.readFile) }))
   if (command === 'context') return print(io, await buildContext(provider, number, io))
   if (command === 'plan') return print(io, await planCommand(provider, number, args, io))
   if (command === 'next') {

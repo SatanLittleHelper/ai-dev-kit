@@ -49,6 +49,7 @@ node <base>/../../tools/forgejo/cli/main.mts pr reply <N> --file <replies.json> 
 | `merge` | Ask the user «Влить #<N> в `<baseRef>`?»; when `ci` is `pending`, say in the question that CI is still running. Yes → `pr merge <N> --confirm`, report the result, then `references/after-merge.md`, then step 7; any other answer → stop. Never merge without the explicit yes. Exit code 3: do not retry, run `pr get <N>` and report the state. |
 | `merge-blocked` | Tell that the PR is stacked on #`<stackParent>` and that one has to be merged first. Stop. |
 | `open-review` | Open `<url>/files` in the browser (`open "<url>/files"` on macOS, otherwise print the link), say in one line what was opened. Stop. |
+| `review-session` | Someone else's PR to review: invoke the `kit:forgejo-pr-review` skill for `<N>` and stop; it owns the rest (the feature is behind `features.forgejoPrReview`, `pr route` returns this action only when the flag is on). |
 | `triage` | Own PR with comments, CI failure or conflict: steps 2–7. |
 | `overview` | Step 8 and stop; steps 2–7 apply to `triage` only. |
 

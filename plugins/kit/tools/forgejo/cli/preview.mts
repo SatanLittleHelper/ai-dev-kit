@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { reviewCommentBody } from '../src/review/format.mts'
 import type { Reply, ReviewDraft } from '../src/types.mts'
 
 const THREAD_KEY = /^\d+:(.*):(\d+)$/
@@ -24,7 +25,11 @@ export function renderPreview(number: number, payload: Payload): string {
   if (payload.action === 'review') {
     const { draft } = payload
     blocks.push(`Ревью PR #${number} · вердикт: ${draft.verdict}`, `Общий текст:\n${quote(draft.body)}`)
-    draft.comments.forEach((comment, index) => blocks.push(`Комментарий ${index + 1} · ${comment.path}:${comment.line}\n${quote(comment.body)}`))
+    draft.comments.forEach((comment, index) => {
+      const lines = comment.endLine !== undefined && comment.endLine !== comment.line ? `${comment.line}–${comment.endLine}` : `${comment.line}`
+      const side = comment.side === 'old' ? ' (старая версия)' : ''
+      blocks.push(`Комментарий ${index + 1} · ${comment.path}:${lines}${side}\n${quote(reviewCommentBody(comment))}`)
+    })
   } else {
     blocks.push(`Ответы в PR #${number} · всего ${payload.replies.length}`)
     payload.replies.forEach((reply, index) => {

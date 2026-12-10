@@ -1,0 +1,161 @@
+import { codeAround } from './filter-patch.mts'
+
+export interface Annotation {
+  id: string
+  filePath?: string
+  lineStart?: number
+  lineEnd?: number
+  side?: 'new' | 'old'
+  scope?: string
+  text?: string
+  suggestedCode?: string
+  originalCode?: string
+  source?: string
+}
+
+export type Source = 'claude' | 'claude-context' | 'reviewer'
+
+export interface Out {
+  source: Source
+  filePath: string
+  lineStart: number
+  lineEnd: number
+  side: 'new' | 'old'
+  text: string
+}
+
+export interface WatchItem {
+  id: string
+  filePath: string
+  lineStart: number
+  lineEnd: number
+  side: 'new' | 'old'
+  text: string
+  code: string
+}
+
+export interface SessionIo {
+  sessionHttp?(method: string, url: string, body?: string): Promise<{ status: number; text: string }>
+  sleep?(ms: number): Promise<void>
+}
+
+const POLL_MS = 1000
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]']
+
+// Сессия Plannotator всегда локальная: чужой адрес не принимаем, чтобы не отправлять код наружу.
+export function loopbackBase(url: string): string {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new Error(`--url: «${url}» не адрес`)
+  }
+  if (!LOOPBACK.includes(parsed.hostname)) throw new Error('--url: допустим только локальный адрес сессии Plannotator (localhost)')
+  return parsed.origin
+}
+
+async function request(io: SessionIo, method: string, url: string, body?: string): Promise<string> {
+  if (!io.sessionHttp) throw new Error('сессия Plannotator недоступна: нет сетевого доступа')
+  try {
+    const response = await io.sessionHttp(method, url, body)
+    if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status}`)
+    return response.text
+  } catch (error) {
+    throw new Error(`сессия Plannotator недоступна: ${(error as Error).message}`)
+  }
+}
+
+const FORMAT_CHANGED = 'формат ответа Plannotator изменился (проверено на 0.29.25)'
+
+export interface Draft {
+  codeAnnotations: Annotation[]
+  draftGeneration: number
+}
+
+export async function readDraft(io: SessionIo, base: string): Promise<Draft> {
+  const text = await request(io, 'GET', `${base}/api/draft`)
+  // Пока черновика нет, Plannotator отвечает 204 и пустым телом: это «аннотаций нет».
+  if (text.trim() === '') return { codeAnnotations: [], draftGeneration: 0 }
+  let parsed: { codeAnnotations?: unknown; draftGeneration?: unknown }
+  try {
+    parsed = JSON.parse(text) as typeof parsed
+  } catch {
+    throw new Error(FORMAT_CHANGED)
+  }
+  if (!Array.isArray(parsed.codeAnnotations)) throw new Error(FORMAT_CHANGED)
+  return { codeAnnotations: parsed.codeAnnotations as Annotation[], draftGeneration: typeof parsed.draftGeneration === 'number' ? parsed.draftGeneration : 0 }
+}
+
+export async function postAnnotation(io: SessionIo, base: string, out: Out): Promise<void> {
+  await request(io, 'POST', `${base}/api/external-annotations`, JSON.stringify({ source: out.source, type: 'comment', scope: 'line', filePath: out.filePath, lineStart: out.lineStart, lineEnd: out.lineEnd, side: out.side, text: out.text }))
+}
+
+// Вопрос ревьюера к агенту: своя аннотация (без source), с номерами строк и без предложения кода.
+export const isQuestion = (annotation: Annotation): boolean =>
+  annotation.source === undefined && annotation.suggestedCode === undefined && typeof annotation.filePath === 'string' &&
+  typeof annotation.lineStart === 'number' && typeof annotation.lineEnd === 'number'
+
+// Ждёт до `waitSec` секунд новых вопросов; возвращает их и обновлённый список просмотренных id.
+export async function watchOnce(io: SessionIo, base: string, patch: string, seen: Set<string>, waitSec: number, saveSnapshot?: (draft: Draft) => void): Promise<{ items: WatchItem[]; ids: string[] }> {
+  const polls = Math.max(0, Math.floor((waitSec * 1000) / POLL_MS))
+  const sleep = io.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)))
+  for (let poll = 0; ; poll++) {
+    const draft = await readDraft(io, base)
+    saveSnapshot?.(draft)
+    const fresh = draft.codeAnnotations.filter(annotation => isQuestion(annotation) && !seen.has(annotation.id))
+    if (fresh.length > 0 || poll >= polls) {
+      const items = fresh.map((annotation): WatchItem => {
+        const side = annotation.side ?? 'new'
+        const filePath = annotation.filePath as string
+        const lineStart = annotation.lineStart as number
+        const lineEnd = annotation.lineEnd as number
+        return { id: annotation.id, filePath, lineStart, lineEnd, side, text: annotation.text ?? '', code: codeAround(patch, filePath, side, lineStart, lineEnd) }
+      })
+      return { items, ids: [...seen, ...items.map(item => item.id)] }
+    }
+    await sleep(POLL_MS)
+  }
+}
+
+export interface DraftComment {
+  path: string
+  line: number
+  endLine?: number
+  side: 'new' | 'old'
+  body: string
+}
+
+export interface Collected {
+  comments: DraftComment[]
+  unattached: Array<{ filePath: string; text: string }>
+  carried: Out[]
+}
+
+const FENCE = '`'.repeat(3)
+
+function bodyOf(annotation: Annotation): string {
+  const parts = [annotation.text ?? '']
+  if (annotation.suggestedCode !== undefined) {
+    parts.push(`Было:\n${FENCE}\n${annotation.originalCode ?? ''}\n${FENCE}\nСтало:\n${FENCE}\n${annotation.suggestedCode}\n${FENCE}`)
+  }
+  return parts.filter(part => part !== '').join('\n\n')
+}
+
+// Комментарии ревьюера: свои аннотации (без source) и перенесённые (`reviewer`); пояснения агента и подложенный контекст в PR не идут.
+export function collectFrom(annotations: Annotation[]): Collected {
+  const collected: Collected = { comments: [], unattached: [], carried: [] }
+  for (const annotation of annotations) {
+    if (annotation.source !== undefined && annotation.source !== 'reviewer') continue
+    const filePath = annotation.filePath ?? ''
+    const { lineStart, lineEnd } = annotation
+    const body = bodyOf(annotation)
+    if (typeof lineStart !== 'number' || typeof lineEnd !== 'number') {
+      collected.unattached.push({ filePath, text: body })
+      continue
+    }
+    const side = annotation.side ?? 'new'
+    collected.comments.push({ path: filePath, line: lineStart, ...(lineEnd !== lineStart ? { endLine: lineEnd } : {}), side, body })
+    collected.carried.push({ source: 'reviewer', filePath, lineStart, lineEnd, side, text: body })
+  }
+  return collected
+}

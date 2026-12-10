@@ -9,6 +9,7 @@ export interface Client {
   repoPath: string
   call(method: string, path: string, body?: unknown): Promise<unknown>
   paged<T>(path: string): Promise<T[]>
+  text(path: string): Promise<string>
 }
 
 function withTimeout(http: Http, sleep: ProviderDeps['sleep'], ms: number | undefined): Http {
@@ -23,15 +24,20 @@ export function createClient(deps: ProviderDeps): Client {
   const send = withTimeout(deps.http, deps.sleep, deps.timeoutMs)
   const mask = (text: string): string => (deps.token ? text.split(deps.token).join(MASK) : text)
 
-  const request = async (method: string, path: string, body?: unknown): Promise<{ data: unknown; headers: Record<string, string> }> => {
+  const fetchOk = async (method: string, path: string, body?: unknown, accept = 'application/json'): Promise<HttpResponse> => {
     const response = await send(`${deps.repo.scheme ?? 'https'}://${deps.repo.host}/api/v1${path}`, {
       method,
-      headers: { Authorization: `token ${deps.token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { Authorization: `token ${deps.token}`, 'Content-Type': 'application/json', Accept: accept },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }).catch(error => { throw new Error(`${method} ${path}: сеть: ${mask(String(error))}`) })
     if (!response.ok) {
       throw Object.assign(new Error(`${method} ${path}: HTTP ${response.status} ${mask(response.text.slice(0, ERROR_BODY_LIMIT))}`), { status: response.status })
     }
+    return response
+  }
+
+  const request = async (method: string, path: string, body?: unknown): Promise<{ data: unknown; headers: Record<string, string> }> => {
+    const response = await fetchOk(method, path, body)
     return { data: response.text ? JSON.parse(response.text) : null, headers: response.headers }
   }
 
@@ -50,6 +56,7 @@ export function createClient(deps: ProviderDeps): Client {
   return {
     repoPath: `/repos/${deps.repo.owner}/${deps.repo.repo}`,
     call: async (method, path, body) => (await request(method, path, body)).data,
+    text: async path => (await fetchOk('GET', path, undefined, 'text/plain')).text,
     paged,
   }
 }

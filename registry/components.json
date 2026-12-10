@@ -124,6 +124,11 @@
       "source": "./plugins/kit/skills/forgejo-pr-feedback"
     },
     {
+      "id": "forgejo-pr-review",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/forgejo-pr-review"
+    },
+    {
       "id": "jira-writer",
       "kind": "skill",
       "source": "./plugins/kit/skills/jira-writer"

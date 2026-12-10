@@ -1,0 +1,74 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { config, gitOk, harness, HIDE, PATCH } from './session-harness.mts'
+
+interface Prepared {
+  headSha: string
+  mode: string
+  contextReduced: boolean
+  title: string
+  patchPath: string
+  hidden: Array<{ path: string; category: string }>
+}
+
+test('U19: дифф строится локальным git с контекстом между merge-base и head PR', async () => {
+  const h = harness({ files: config(), git: gitOk })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42'), 0)
+  assert.deepEqual(h.calls.git.find(args => args[0] === 'diff'), ['diff', '-U15', 'mb1', 'h2'])
+  assert.ok(h.calls.git.some(args => args[0] === 'fetch' && args[2] === 'refs/pull/42/head'))
+  assert.equal(h.calls.written['tmp/drafts/pr-42.patch'], PATCH)
+})
+
+test('U20: размер контекста задаётся настройкой review.context', async () => {
+  const h = harness({ files: config({ review: { context: 5 } }), git: gitOk })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42'), 0)
+  assert.deepEqual(h.calls.git.find(args => args[0] === 'diff'), ['diff', '-U5', 'mb1', 'h2'])
+})
+
+test('U21: если локальный дифф недоступен, берётся серверный и отмечается сокращённый контекст', async () => {
+  const h = harness({ files: config(), git: args => (args[0] === 'fetch' ? { code: 1, stdout: '' } : gitOk(args)), data: { diffs: { 42: PATCH } } })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42'), 0)
+  const result = h.json() as Prepared
+  assert.equal(result.contextReduced, true)
+  assert.equal(h.calls.written['tmp/drafts/pr-42.patch'], PATCH)
+})
+
+test('U22: результат подготовки содержит headSha PR и заголовок со счётчиком скрытого', async () => {
+  const h = harness({ files: config(HIDE), git: gitOk })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42'), 0)
+  const result = h.json() as Prepared
+  assert.equal(result.headSha, 'h2')
+  assert.match(result.title, /скрыто файлов: 2/)
+})
+
+test('U23: --show <категория> возвращает файлы этой категории в патч', async () => {
+  const h = harness({ files: config(HIDE), git: gitOk })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42', '--show', 'tests'), 0)
+  const result = h.json() as Prepared
+  assert.deepEqual(result.hidden, [{ path: 'docs/guide.md', category: 'docs' }])
+  const written = h.calls.written['tmp/drafts/pr-42.patch']
+  assert.ok(written.includes('src/a.spec.ts'))
+  assert.ok(!written.includes('docs/guide.md'))
+})
+
+test('--show roadmap оставляет дорожную карту видимой при скрытых документах', async () => {
+  const patch = PATCH.replaceAll('docs/guide.md', 'docs/feature/roadmap.md')
+  const settings = { review: { hide: { docs: ['docs/**'], roadmap: ['docs/**/roadmap.md'] } } }
+  const h = harness({ files: config(settings), git: args => args[0] === 'diff' ? { code: 0, stdout: patch } : gitOk(args) })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42', '--show', 'roadmap'), 0)
+  assert.ok(h.calls.written['tmp/drafts/pr-42.patch'].includes('docs/feature/roadmap.md'))
+})
+
+test('U24: недоступный Forgejo при подготовке — код 1 и русское сообщение', async () => {
+  const h = harness({ files: config(), git: gitOk, data: { pulls: [] } })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42'), 1)
+  assert.match(h.err.join('\n'), /не найден/)
+  assert.deepEqual(Object.keys(h.calls.written), [])
+})
+
+test('prepare прерывается, если полученный Git head отличается от версии PR', async () => {
+  const h = harness({ files: config(), git: args => args[0] === 'rev-parse' ? { code: 0, stdout: 'h3\n' } : gitOk(args) })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42'), 1)
+  assert.match(h.err.join('\n'), /ветка PR обновилась/)
+  assert.deepEqual(Object.keys(h.calls.written), [])
+})
