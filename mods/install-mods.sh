@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Idempotently enables the given ai-dev-kit mods in the current project's committed
 # .claude/settings.json (extraKnownMarketplaces + enabledPlugins), so everyone who opens the
-# project gets them. Same target file and reasoning as rules/hooks/install-hook.sh: the
+# project gets them. Same target file and reasoning as rules/hooks/remove-commit-rules.sh: the
 # project's settings.json is shared and merged with, never replaces, the user's own settings.
 #
 # Also installs the mods through the claude CLI (project scope), when it is on PATH.

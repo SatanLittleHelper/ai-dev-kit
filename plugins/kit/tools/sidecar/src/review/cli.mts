@@ -1,8 +1,6 @@
-// Диспетчер группы review: порт entrypoint-skills/doc-review/scripts/doc-review.mjs:936–998
-// (switch «один-в-один»), плюс новые подкоманды `session-usage` и `background-worker`.
-// Экспортирует runReview(sub, args) для cli/main.mts; при прямом запуске файла сам служит
-// точкой входа (групповой префикс `review` необязателен) — это нужно фоновому worker-spawn
-// и test/review-background.test.mts до появления общего cli/main.mts (task 9).
+// Диспетчер группы review. Экспортирует runReview(sub, args) для cli/main.mts; при прямом
+// запуске файла сам служит точкой входа (групповой префикс `review` необязателен) — этим
+// пользуются фоновый worker-spawn и тесты.
 
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
@@ -112,7 +110,6 @@ export async function runReview(sub: string | undefined, args: string[]): Promis
   }
 }
 
-// ---------- standalone entry (до появления cli/main.mts в task 9) ----------
 // Точка входа запускается воркером с групповым префиксом `review` (см. background.mts),
 // а тесты могут вызывать подкоманду напрямую — нормализуем оба варианта.
 function isMain(): boolean {

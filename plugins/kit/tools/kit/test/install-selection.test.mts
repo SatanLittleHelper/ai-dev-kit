@@ -43,7 +43,7 @@ describe('install: выбор агентов и ранние коды выход
     const r = runInstall(root, 'opencode', silent())
     assert.equal(r.code, 0, r.stdout)
     assert.deepEqual(r.report().agents, ['opencode'])
-    for (const part of ['install-mods', 'install-codex-plugins', 'dependencies/install.sh', 'install-hook.sh']) {
+    for (const part of ['install-mods', 'install-codex-plugins', 'dependencies/install.sh', 'remove-commit-rules.sh']) {
       assert.equal(r.calls.some(call => call.line.includes(part)), false, part)
     }
     assert.deepEqual(treeSnapshot(root), tree, 'codex/claude-секции не тронуты')

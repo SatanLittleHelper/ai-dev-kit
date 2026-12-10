@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Removes the retired commit-rules PreToolUse hook (enforce-commit-rules.js) from the project's
-# .claude/settings.json: the check now lives in the pr-flow core, which every agent runs. The script
-# keeps its name because install, update and older bootstraps call it.
+# .claude/settings.json: the check lives in the pr-flow core, which every agent runs, and the
+# stub script is gone. Consumer projects registered the old hook before the move — this script
+# sweeps those entries on install/update until the field has recycled through.
 #
-# Usage: bash .claude/ai-dev-kit/rules/hooks/install-hook.sh
+# Usage: bash .claude/ai-dev-kit/rules/hooks/remove-commit-rules.sh
 
 set -euo pipefail
 

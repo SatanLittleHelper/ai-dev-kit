@@ -1,6 +1,5 @@
-// Петля implement: портирована из прежнего implement-скилла (scripts) —
-// тексты промптов и сообщения об ошибках сохранены дословно (контракт SKILL.md).
-// Codex-специфика (runCheckpoint/resolveCodexProfile) заменена на адаптерные
+// Петля implement: тексты промптов и сообщения об ошибках — дословный контракт, не править
+// формулировки. Codex-специфика (runCheckpoint/resolveCodexProfile) заменена на адаптерные
 // resolveProfile + runBackend; state живёт в <cwd>/.sidecar-implement/<slug>/ и прячется
 // в .gitignore при первой инициализации. Не трогает git — никогда, кроме read-only rev-parse HEAD.
 
@@ -24,7 +23,6 @@ import { resolveOrAsk, saveChoiceFlag } from '../profiles.mts'
 import { runBackend } from '../runner.mts'
 import { buildInitialPrompt, buildResumePrompt, parseCompletion, type Completion } from './prompts.mts'
 
-// ---------- constants ----------
 const DEFAULT_MAX_CHECKPOINTS = 14; // handoff round-trips with Claude also consume checkpoints
 const HARD_MAX_CHECKPOINTS = 20;
 const DEFAULT_TIMEOUT_MIN = 45; // overridable via --timeout=<minutes>
@@ -35,13 +33,11 @@ const TERMINAL_STATUSES = new Set(["complete", "blocked", "checkpoint-cap", "abo
 
 interface StateDir { slug: string; dir: string; root: string }
 
-// ---------- CLI helpers ----------
 function requirePlanPath(positional: string[]): string {
   if (positional.length === 0) fail('plan-path is required');
   return positional[0]!;
 }
 
-// ---------- state ----------
 function initState({ planInfo, slug, runCwd, maxCheckpoints, effort, model, baseSha, profile, agent, adapterExtra, timeoutMin }: {
   planInfo: { rel: string }
   slug: string
@@ -78,7 +74,6 @@ function initState({ planInfo, slug, runCwd, maxCheckpoints, effort, model, base
   };
 }
 
-// ---------- shared checkpoint-running logic ----------
 async function runOneCheckpoint({ stateDir, state, prompt, timeoutMs }: {
   stateDir: StateDir
   state: any
@@ -101,7 +96,7 @@ async function runOneCheckpoint({ stateDir, state, prompt, timeoutMs }: {
   };
   writeFileSync(paths.prompt, prompt);
   // Статый message-файл прошлого (упавшего) прогона этого же чекпоинта обязан быть удалён
-  // до запуска — иначе finalize/fallback прочитает старый отчёт (как unlink в исходном runCheckpoint).
+  // до запуска — иначе finalize/fallback прочитает старый отчёт.
   if (existsSync(paths.report)) { try { unlinkSync(paths.report); } catch {} }
 
   let result;
@@ -189,7 +184,6 @@ function readResultFile({ flags, kind, cwd }: { flags: Record<string, string | b
   return `[truncated: kept the last ${MAX_RESULT_CHARS} characters]\n${text.slice(-MAX_RESULT_CHARS)}`;
 }
 
-// ---------- commands ----------
 export async function cmdStatus(args: string[]): Promise<void> {
   const { positional } = parseArgs(args)
   const planPathArg = requirePlanPath(positional);
@@ -387,7 +381,6 @@ export async function cmdReset(args: string[]): Promise<void> {
   }) + "\n");
 }
 
-// ---------- usage ----------
 function usageText(): string {
   return `Usage:
   sidecar implement status  <plan-path>

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createForgejo } from '../src/provider.mts'
@@ -40,6 +40,9 @@ export function main(argv = process.argv.slice(2), beforeCreate?: Io['beforeCrea
     writeFile: (path, text) => {
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, text)
+    },
+    removeFile: path => {
+      if (existsSync(path)) rmSync(path)
     },
     git: args => {
       try {

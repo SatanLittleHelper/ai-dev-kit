@@ -64,7 +64,7 @@ function effects(root: string, kit: string, agents: Agent[], entries: RegistryEn
       id: 'hooks',
       fatal: true,
       skip: on('claude') ? undefined : 'агент claude не выбран',
-      commands: () => [sh('rules/hooks/install-hook.sh'), sh('rules/hooks/install-kit-sync.sh'), sh('rules/hooks/install-flow-guard.sh')],
+      commands: () => [sh('rules/hooks/remove-commit-rules.sh'), sh('rules/hooks/install-kit-sync.sh'), sh('rules/hooks/install-flow-guard.sh')],
     },
     {
       id: 'claude-plugins',

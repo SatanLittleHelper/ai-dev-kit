@@ -1,6 +1,5 @@
 // Общие примитивы сайдкара-раннера: CLI-парсинг, пути, slug, состояние, lock, gitignore.
-// Порт из skills/doc-review/scripts/doc-review.mjs и прежнего implement-скилла —
-// тексты сообщений об ошибках сохранены дословно (контракт для пользователей).
+// Тексты сообщений об ошибках — дословный контракт для пользователей, не править формулировки.
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'

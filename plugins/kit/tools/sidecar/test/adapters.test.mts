@@ -88,7 +88,7 @@ test('claude finalize: парсит весь stdout (pretty JSON), пишет re
   assert.equal(readFileSync(paths.report, 'utf8'), 'Отчёт готов')
   // non-zero exit может нести валидный JSON с is_error/api_error_status — finalize обязан это читать;
   // кинутая ошибка несёт capturedSessionId (session_id из JSON, иначе аргумент capturedSession),
-  // чтобы упавший прогон оставался возобновляемым (как в исходных скриптах doc-review и прежнего implement-скилла).
+  // чтобы упавший прогон оставался возобновляемым.
   writeFileSync(paths.stdout, JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, api_error_status: 429, result: 'rate limited', session_id: 'sid-2' }))
   let err: any
   try { b.finalize({ ...run }, 'fallback-sess') } catch (e) { err = e }

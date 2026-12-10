@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-// Порт skills/doc-review/test/background.test.mjs: cli — точка входа группы review (src/review/cli.mts).
+// cli — точка входа группы review (src/review/cli.mts).
 const cli = fileURLToPath(new URL('../src/review/cli.mts', import.meta.url))
 
 test('background next can be awaited repeatedly without starting the agent again', (t) => {

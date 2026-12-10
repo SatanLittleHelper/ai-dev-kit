@@ -1,4 +1,3 @@
-// Run: node --test defaults/dev-conventions-install.test.cjs
 // Covers the merge engine against the kit defaults (the `sidecar` block) and the installer
 // script's .gitignore handling for .claude/dev-conventions.local.json.
 const test = require("node:test");

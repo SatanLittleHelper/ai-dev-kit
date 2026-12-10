@@ -19,6 +19,7 @@ function sandbox(t: TestContext): string {
   write(root, `${TOOL}/src/a.mts`, 'a')
   write(root, `${TOOL}/cli/main.mts`, 'm')
   write(root, `${TOOL}/test/a.test.mts`, 'test')
+  write(root, 'plugins/kit/tools/shared/merge-config.mts', 'shared')
   return root
 }
 
@@ -81,7 +82,7 @@ test('U13 копия в репозитории совпадает с источ�
 })
 
 const CORE = 'plugins/kit/tools/pr-flow/src'
-const COPIES = ['mods/pr-flow/hooks/shared/a.ts', 'plugins/pr-flow-codex/hooks/shared/a.ts', 'mods/pr-flow/forgejo/src/a.mts', `${COPY}/src/a.mts`]
+const COPIES = ['mods/pr-flow/hooks/shared/a.ts', 'plugins/pr-flow-codex/hooks/shared/a.ts', 'mods/pr-flow/forgejo/src/a.mts', `${COPY}/src/a.mts`, 'mods/pr-flow/shared/merge-config.mts', `${COPY.replace('/forgejo', '')}/shared/merge-config.mts`]
 
 test('I1 check видит правку, пропажу и лишний файл каждой копии', t => {
   const root = sandbox(t)
@@ -90,7 +91,7 @@ test('I1 check видит правку, пропажу и лишний файл 
   for (const path of COPIES) {
     assert.ok(existsSync(join(root, path)), `Не сгенерирована копия ${path}`)
     const original = readFileSync(join(root, path), 'utf8')
-    const extra = path.replace(/a\.(m?ts)$/, 'extra.$1')
+    const extra = `${path}.extra`
     for (const [broken, damage] of [
       [path, () => appendFileSync(join(root, path), 'edited')],
       [path, () => rmSync(join(root, path))],

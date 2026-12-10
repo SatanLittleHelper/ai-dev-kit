@@ -23,7 +23,3 @@ test('U18 Codex отклоняет коммит с подписью', () => {
   const out = JSON.parse(run('plugins/pr-flow-codex/hooks/codex.mts', { hook_event_name: 'PreToolUse', cwd: repo, tool_input: { command: COMMAND } }))
   assert.equal(out.hookSpecificOutput.permissionDecision, 'deny')
 })
-
-test('U23 старый хук-заглушка ничего не блокирует и не печатает', () => {
-  assert.equal(run('rules/hooks/enforce-commit-rules.js', { tool_name: 'Bash', tool_input: { command: COMMAND } }), '')
-})

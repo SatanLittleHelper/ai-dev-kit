@@ -217,12 +217,16 @@ test('C4-U7: значимые субъекты по сигнатурам пут�
   const r = JSON.parse(dispatch(['update', '--preview'], root, gitMock(root, respond).runner).stdout)
   assert.deepEqual(r.workflow.significant, ['feat: new rule', 'fix: flow cli', 'chore: buttons', 'setup tweak'])
   const text = dispatch(['update', '--preview', '--text'], root, gitMock(root, respond).runner).stdout
-  // Считаем пули ТОЛЬКО в workflow-секции (между заголовком «workflow» и «Применение:»), чтобы не схлопнуть
-  // с буллетами `обновятся:` (иначе кап U7 конфликтует с тригруппами из Task 2).
-  const wf = text.slice(text.indexOf('workflow'), text.indexOf('Применение:'))
-  const shown = (wf.match(/^\s{2}- /gm) ?? []).length
+  const shown = countWorkflowBullets(text)
   assert.ok(shown <= 5 && shown >= 4) // кап 5; при 4 значимых — без счётчика «и ещё»
 })
+
+// Пули списка изменений живут только в workflow-секции (--text): вне её в отчёте есть
+// буллеты `обновятся:`, которые считаются по другой системе.
+function countWorkflowBullets(text: string): number {
+  const workflowSection = text.slice(text.indexOf('workflow'), text.indexOf('Применение:'))
+  return (workflowSection.match(/^\s{2}- /gm) ?? []).length
+}
 
 test('C4-U8: old не предок new (merge-base≠old) → диапазон от base, rewritten:true, currentSha прежний', () => {
   const root = project(chosen('claude'))

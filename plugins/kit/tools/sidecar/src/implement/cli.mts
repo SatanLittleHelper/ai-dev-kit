@@ -1,7 +1,6 @@
-// Диспетчер группы implement: порт entrypoint прежнего implement-скилла (scripts, :40–71)
-// (switch «один-в-один», имена подкоманд не меняются). Экспортирует runImplement(sub, args) для
-// cli/main.mts (task 9); при прямом запуске файла сам служит точкой входа (групповой префикс
-// `implement` необязателен) — по образцу review/cli.mts.
+// Диспетчер группы implement. Экспортирует runImplement(sub, args) для cli/main.mts; при
+// прямом запуске файла сам служит точкой входа (групповой префикс `implement`
+// необязателен) — по образцу review/cli.mts.
 
 import { realpathSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -43,7 +42,6 @@ export async function runImplement(sub: string | undefined, args: string[]): Pro
   }
 }
 
-// ---------- standalone entry (до появления cli/main.mts в task 9) ----------
 // Тесты вызывают подкоманду напрямую, воркер — с групповым префиксом `implement`; нормализуем оба варианта.
 function isMain(): boolean {
   const entry = process.argv[1]

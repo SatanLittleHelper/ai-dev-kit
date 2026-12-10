@@ -189,7 +189,7 @@ function stepPlans(root: string, agents: Agent[], runner: Runner): Plan[] {
     {
       id: 'hooks',
       commands: () => [
-        ...(on('claude') ? [sh('rules/hooks/install-hook.sh')] : []),
+        ...(on('claude') ? [sh('rules/hooks/remove-commit-rules.sh')] : []),
         ...(on('claude') || on('codex')
           ? [sh('rules/hooks/install-kit-sync.sh', ...flags), sh('rules/hooks/install-flow-guard.sh', ...flags)]
           : []),
