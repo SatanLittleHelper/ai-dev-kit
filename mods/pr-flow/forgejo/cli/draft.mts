@@ -49,7 +49,15 @@ export function parseDraft(text: string): ReviewDraft {
     if (!isObject(item) || typeof item.path !== 'string' || item.path === '') return fail(`черновик ревью: comments[${index}].path должен быть непустой строкой`)
     if (typeof item.line !== 'number' || !Number.isInteger(item.line)) return fail(`черновик ревью: comments[${index}].line должен быть целым числом`)
     if (typeof item.body !== 'string') return fail(`черновик ревью: comments[${index}].body должен быть строкой`)
-    return { path: item.path, line: item.line, body: item.body }
+    if (item.side !== undefined && item.side !== 'new' && item.side !== 'old') return fail(`черновик ревью: comments[${index}].side должен быть new или old`)
+    if (item.endLine !== undefined && (typeof item.endLine !== 'number' || !Number.isInteger(item.endLine) || item.endLine < item.line)) {
+      return fail(`черновик ревью: comments[${index}].endLine должен быть целым числом не меньше line`)
+    }
+    return {
+      path: item.path, line: item.line, body: item.body,
+      ...(item.side === undefined ? {} : { side: item.side as 'new' | 'old' }),
+      ...(item.endLine === undefined ? {} : { endLine: item.endLine }),
+    }
   })
   return { verdict: raw.verdict as Verdict, body: raw.body, comments }
 }

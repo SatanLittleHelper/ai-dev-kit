@@ -131,3 +131,29 @@ test("installer never reads or writes dev-conventions.local.json", () => {
     "the personal file must stay byte-identical",
   );
 });
+
+test("adds the default review.hide globs when the review block is missing", () => {
+  const t = tmp();
+  merge(DEFAULTS, t);
+  const hide = read(t).review.hide;
+  assert.deepStrictEqual(Object.keys(hide).sort(), ["docs", "generated", "lockfiles", "roadmap", "tests"]);
+  assert.strictEqual(read(t).review.context, 15);
+});
+
+test("keeps an existing review.hide set and adds only the missing categories", () => {
+  const t = tmp();
+  fs.mkdirSync(path.dirname(t), { recursive: true });
+  fs.writeFileSync(t, JSON.stringify({ review: { hide: { tests: ["custom/**"], docs: false } } }));
+  merge(DEFAULTS, t);
+  const hide = read(t).review.hide;
+  assert.deepStrictEqual(hide.tests, ["custom/**"]);
+  assert.strictEqual(hide.docs, false);
+  assert.ok(Array.isArray(hide.lockfiles) && hide.lockfiles.length > 0);
+});
+
+test("never adds the features.forgejoPrReview flag", () => {
+  const t = tmp();
+  merge(DEFAULTS, t);
+  assert.strictEqual(read(t).features, undefined);
+  assert.ok(!fs.readFileSync(t, "utf8").includes("forgejoPrReview"));
+});

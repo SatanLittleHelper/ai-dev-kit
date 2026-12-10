@@ -14,5 +14,15 @@
         }
       }
     }
+  },
+  "review": {
+    "context": 15,
+    "hide": {
+      "tests": ["**/*.spec.*", "**/*-spec.*", "**/*.test.*", "**/__tests__/**", "**/test/**", "**/tests/**"],
+      "docs": ["docs/**", "README*", "CHANGELOG*"],
+      "roadmap": ["docs/**/roadmap.md"],
+      "lockfiles": ["**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock", "**/bun.lock*", "**/Cargo.lock", "**/poetry.lock"],
+      "generated": ["**/dist/**", "**/generated/**", "**/*.generated.*", "**/*.min.js", "**/__snapshots__/**"]
+    }
   }
 }

@@ -8,6 +8,7 @@ import { run } from './run.mts'
 import type { Io } from './run.mts'
 
 const HTTP_TIMEOUT_MS = 30_000
+const SESSION_TIMEOUT_MS = 10_000
 
 const http: Http = async (url, init) => {
   const creatingPull = init?.method === 'POST' && new URL(url).pathname.endsWith('/pulls')
@@ -52,6 +53,11 @@ export function main(argv = process.argv.slice(2), beforeCreate?: Io['beforeCrea
     out: text => process.stdout.write(`${text}\n`),
     err: text => process.stderr.write(`${text}\n`),
     createProvider: ({ repo, token }) => createForgejo({ repo, token, http, sleep, timeoutMs: HTTP_TIMEOUT_MS }),
+    sessionHttp: async (method, url, body) => {
+      const response = await fetch(url, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body, redirect: 'error', signal: AbortSignal.timeout(SESSION_TIMEOUT_MS) })
+      return { status: response.status, text: await response.text() }
+    },
+    sleep,
     beforeCreate,
   })
 }

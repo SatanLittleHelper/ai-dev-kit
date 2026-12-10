@@ -3,6 +3,7 @@ import {
   EVENTS, REVIEW_STATES, login, parseThreadKey, toCiStatus, toGeneralComment, toPull, toReview, toThreads,
 } from './mappers.mts'
 import type { RawCombinedStatus, RawIssueComment, RawPull, RawReview, RawReviewComment } from './mappers.mts'
+import { reviewCommentBody } from './review/format.mts'
 import { OutdatedBranchError, PublishUnknownError } from './types.mts'
 import type { ForgeProvider, ProviderDeps, Review } from './types.mts'
 
@@ -19,7 +20,7 @@ function rejectedByServer(error: unknown): boolean {
 }
 
 export function createForgejo(deps: ProviderDeps): ForgeProvider {
-  const { repoPath, call, paged } = createClient(deps)
+  const { repoPath, call, paged, text } = createClient(deps)
   const me: { value?: Promise<string> } = {}
 
   const rawReviews = (number: number) => paged<RawReview>(`${repoPath}/pulls/${number}/reviews`)
@@ -78,6 +79,7 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
     getPull: async number => toPull((await call('GET', `${repoPath}/pulls/${number}`)) as RawPull),
     listPullFiles: async number => (await paged<{ filename: string }>(`${repoPath}/pulls/${number}/files`)).map(file => file.filename),
     getCiStatus: async sha => toCiStatus((await call('GET', `${repoPath}/commits/${sha}/status`)) as RawCombinedStatus),
+    getPullDiff: async number => text(`${repoPath}/pulls/${number}.diff`),
     // Дата самого свежего коммита PR (committer date): обновление ветки — любое, включая merge из base.
     listCommitDates: async number => {
       const commits = await paged<{ commit: { committer: { date: string } } }>(`${repoPath}/pulls/${number}/commits`)
@@ -92,7 +94,16 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
       return { threads: toThreads(comments), general: general.map(toGeneralComment) }
     },
     publishReview: async (number, draft) => {
-      const body = { body: draft.body, event: EVENTS[draft.verdict], comments: draft.comments.map(c => ({ path: c.path, new_position: c.line, body: c.body })) }
+      const body = {
+        body: draft.body,
+        event: EVENTS[draft.verdict],
+        // Диапазон привязывается к последней строке; начало диапазона уходит в текст.
+        comments: draft.comments.map(c => ({
+          path: c.path,
+          [c.side === 'old' ? 'old_position' : 'new_position']: c.endLine ?? c.line,
+          body: reviewCommentBody(c),
+        })),
+      }
       const before = new Set((await rawReviews(number)).map(review => review.id))
       const author = (await currentUser()).toLowerCase()
       try {

@@ -9,6 +9,7 @@ export interface FakeData {
   reviews?: Record<number, Review[]>
   threads?: Record<number, { threads: Thread[]; general: Comment[] }>
   commits?: Record<number, string>
+  diffs?: Record<number, string>
   publishReviewError?: Error
   mergeError?: Error
   outdated?: boolean
@@ -44,6 +45,11 @@ export function fakeProvider(data: FakeData): FakeProvider {
     },
     listPullFiles: async number => data.files?.[number] ?? [],
     getCiStatus: async sha => data.ci?.[sha] ?? { state: 'none', failed: [] },
+    getPullDiff: async number => {
+      const text = data.diffs?.[number]
+      if (text === undefined) throw new Error(`дифф PR ${number} недоступен`)
+      return text
+    },
     listReviews: async number => data.reviews?.[number] ?? [],
     listThreads: async number => data.threads?.[number] ?? { threads: [], general: [] },
     listCommitDates: async number => data.commits?.[number] ?? '',

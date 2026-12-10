@@ -55,7 +55,7 @@ export type Verdict = 'approve' | 'request-changes' | 'comment'
 export interface ReviewDraft {
   verdict: Verdict
   body: string
-  comments: Array<{ path: string; line: number; body: string }>
+  comments: Array<{ path: string; line: number; body: string; side?: 'new' | 'old'; endLine?: number }>
 }
 
 export interface PullDraft {
@@ -113,6 +113,7 @@ export interface ForgeProvider {
   getPull(number: number): Promise<PullRequest>
   listPullFiles(number: number): Promise<string[]>
   getCiStatus(sha: string): Promise<CiStatus>
+  getPullDiff(number: number): Promise<string>
   listCommitDates(number: number): Promise<string>
   listReviews(number: number): Promise<Review[]>
   listThreads(number: number): Promise<{ threads: Thread[]; general: Comment[] }>
