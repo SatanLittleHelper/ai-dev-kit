@@ -87,9 +87,9 @@ function submit({ root, cwd, id, draft, runners, now, agent, reviewJobId }: Subm
     skipPlannotator = policy.skipPlannotator && !sameManualStage
     if (!reviewJobId && state.reviews?.[stage]?.status !== 'waiting') {
       skipDocReview = policy.skipDocReview
-      // Человек уже работает с документом (показ возвращал замечания): до approved повторное
-      // ревью агентом не запускается — правки после его замечаний идут сразу на новый показ.
-      humanLoop = !skipDocReview && (state.annotated?.includes(stage) ?? false)
+      // Ревью не перезапускается до approved: человек в цикле (annotated) либо ревью уже сошлось (done).
+      const alreadyConverged = state.reviews?.[stage]?.status === 'done'
+      humanLoop = !skipDocReview && ((state.annotated?.includes(stage) ?? false) || alreadyConverged)
     }
   }
 

@@ -213,7 +213,7 @@ test('после restart повторный показ открывает тот
   assert.equal(readFileSync(join(root, TARGET), 'utf8'), updated)
 })
 
-test('U11: возобновляет ревью новой версии после прерванного finish', () => {
+test('U11: прерванный finish возобновляется; новая версия после схождения идёт на показ без ре-ревью', () => {
   const { draft, content, submit } = planDraft()
   const first = stubRunners({ review: [REVIEW] })
   first.runners.review.finish = () => { throw new Error('Ревью прервано') }
@@ -221,9 +221,10 @@ test('U11: возобновляет ревью новой версии посл�
   writeFileSync(draft, content.replace('testFixture = 1', 'testFixture = 2'))
 
   const resumed = stubRunners()
-  assert.equal(submit(resumed.runners).result, 'blocked')
+  assert.equal(submit(resumed.runners).result, 'blocked')   // возобновлённый finish проверил СТАРУЮ версию → расхождение хеша
   assert.equal(resumed.calls.plannotator.length, 0)
   const next = stubRunners({ review: [REVIEW] })
-  assert.equal(submit(next.runners).result, 'pending')
-  assert.equal(next.calls.review[0].draft, draft)
+  assert.equal(submit(next.runners).result, 'pending')      // ревью уже сошлось (done) → ре-ревью не перезапускается
+  assert.equal(next.calls.review.length, 0, 'после первого схождения док-ревью не перезапускается')
+  assert.equal(next.calls.plannotator.length, 1, 'актуальная версия идёт на новый показ')
 })
