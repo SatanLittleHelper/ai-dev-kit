@@ -21,10 +21,12 @@ Run from the repository root (the CLI reads `.claude/dev-conventions.json` relat
 `<base>` is the skill's base directory. Commands print JSON:
 
 ```bash
-node <base>/../../tools/forgejo/cli/main.mts pr session prepare <N> [--show <categories>] [--full]
+node <base>/../../tools/forgejo/cli/main.mts pr session prepare <N> [--show <categories>] [--full] [--checkout]
+node <base>/../../tools/forgejo/cli/main.mts pr session start <N> --title <title>
 node <base>/../../tools/forgejo/cli/main.mts pr session watch --url <session url> --patch <patch> --seen <file> [--snapshot <file>] [--wait <sec>]
 node <base>/../../tools/forgejo/cli/main.mts pr session answer --url <session url> --file <answers.json>
-node <base>/../../tools/forgejo/cli/main.mts pr session collect --url <session url> [--snapshot <file>] [--out <file>] [--carry <file>]
+node <base>/../../tools/forgejo/cli/main.mts pr session collect --url <session url> [--snapshot <file>] [--seen <file>] [--out <file>] [--carry <file>]
+node <base>/../../tools/forgejo/cli/main.mts pr session brief <N> --file <review.json> --out <brief.md>
 node <base>/../../tools/forgejo/cli/main.mts pr review <N> --file <draft.json> [--confirm --digest <hash>]
 ```
 
@@ -32,8 +34,9 @@ Exit code 2 with «фича выключена: features.forgejoPrReview» means
 
 ## 1. Prepare
 
-`pr session prepare <N>` writes `tmp/drafts/pr-<N>.patch` (hidden categories cut out) and prints `{ headSha, mode, baseSha, contextReduced, warnings, patchPath, seedsPath, title, hidden, hiddenAll, threads, seeds }`.
+`pr session prepare <N> --checkout` writes `tmp/drafts/pr-<N>.patch` (hidden categories cut out) and prints `{ headSha, head, mode, baseSha, contextReduced, warnings, patchPath, seedsPath, title, hidden, hiddenAll, threads, seeds }`.
 
+- `--checkout` switches a clean working tree onto the PR head branch (so explanations outside the diff read the right tree). When `head.switched` is `true`, say in one line which branch the tree is on now. A warning about a dirty tree or a refused switch: act as step 2 of `forgejo-pr-feedback` (clean → switch; dirty → ask the user about a worktree; declined → continue and warn that explanations outside the diff may follow the wrong branch).
 - `hiddenAll: true` → nothing to review: say so and stop.
 - `warnings` and `contextReduced: true` → tell the user in one line each.
 - `mode: "incremental"` → say that only changes since the user's previous review are shown; print the `threads` summary (closed / the author replied with the reply text / no reply). With `seedsPath`, push the seeds after the session starts (step 2) with `answer --file <seedsPath>`.
@@ -41,22 +44,23 @@ Exit code 2 with «фича выключена: features.forgejoPrReview» means
 
 ## 2. Open the session and answer questions
 
-1. Start `plannotator review --patch-file <patchPath> --title "<title>" --gate --json` in the background (do not wait for it). Take the session address from the line `Plannotator session ready: http://localhost:<port>` of its stderr. Before starting, delete `tmp/drafts/pr-<N>-seen.json` and `tmp/drafts/pr-<N>-draft.json` left from an earlier session.
+1. `pr session start <N> --title "<title>"` removes the files an earlier session left and prints `{ seenPath, snapshotPath, reviewCommand }`. Run `reviewCommand` in the background (do not wait for it); take the session address from the line `Plannotator session ready: http://localhost:<port>` of its stderr. Use the printed `seenPath`/`snapshotPath` for `watch` below.
 2. Loop while the background command runs: `pr session watch --url <address> --patch <patchPath> --seen tmp/drafts/pr-<N>-seen.json --snapshot tmp/drafts/pr-<N>-draft.json --wait 15`. For every returned item read only its `code` (and the file around it only if needed), write a short explanation in Russian and send it: `answer --file` with `[{ "filePath", "lineStart", "lineEnd", "side", "text" }]` taken from the item. Keep explanations to what the reviewer asked; do not review the code yourself.
 3. An empty answer means nothing new: check whether the background command has finished and continue or leave the loop. A watch error (session unavailable) is not fatal: say that explanations are unavailable and wait for the session result.
-4. The background command ends with `{ decision: "approved" | "annotated" | "dismissed", message }`; Plannotator closes the session server right after that, so `collect` uses the last successful `watch` snapshot. `dismissed` or no decision → stop, post nothing. «no feedback» is not approval. Compare the rendered feedback in `message` with the collected comments, including edits and deletions. If they differ, or if `message` does not let you verify the comments, ask the reviewer to confirm the collected list is complete or reopen the session to recover the final annotations before publishing.
+4. The background command ends with `{ decision: "approved" | "annotated" | "dismissed", message }`; Plannotator closes the session server right after that, so `collect` uses the last successful `watch` snapshot and the seen file (an answered question disappears from the draft; only the seen file keeps it). `dismissed` or no decision → stop, post nothing. «no feedback» is not approval. Compare the rendered feedback in `message` with the collected comments, including edits and deletions. If they differ, or if `message` does not let you verify the comments, ask the reviewer to confirm the collected list is complete or reopen the session to recover the final annotations before publishing.
 
-To show a hidden category mid-review (the reviewer asks to see tests, for example): `collect --url <address> --snapshot tmp/drafts/pr-<N>-draft.json --carry tmp/drafts/pr-<N>-carry.json` (items in `unattached` are not carried: show them in the chat and ask the reviewer to attach them to a line first, then run `collect … --carry` again), close nothing yet, run `prepare <N> --show <category>`, open a new session and restore the work with `answer --file tmp/drafts/pr-<N>-carry.json` (its items carry `source: "reviewer"`).
+To show a hidden category mid-review (the reviewer asks to see tests, for example): `collect --url <address> --snapshot tmp/drafts/pr-<N>-draft.json --seen tmp/drafts/pr-<N>-seen.json --carry tmp/drafts/pr-<N>-carry.json` (items in `unattached` are not carried: show them in the chat and ask the reviewer to attach them to a line first, then run `collect … --carry` again), close nothing yet, run `prepare <N> --show <category>`, open a new session and restore the work with `answer --file tmp/drafts/pr-<N>-carry.json` (its items carry `source: "reviewer"`).
 
 ## 3. Collect, show, publish
 
-1. `pr session collect --url <address> --snapshot tmp/drafts/pr-<N>-draft.json --out tmp/drafts/pr-<N>-comments.json`. Items in `unattached` are not bound to code and are not posted: show them in the chat and let the reviewer attach them to a line or drop them.
+1. `pr session collect --url <address> --snapshot tmp/drafts/pr-<N>-draft.json --seen tmp/drafts/pr-<N>-seen.json --out tmp/drafts/pr-<N>-comments.json` prints `{ comments, unattached, carried, briefNeeded }`. Comments may come from the seen file: their text is the reviewer's original annotation (e.g. an answered question); before publishing, phrase each such comment by the reviewer's verdict in `message`. Items in `unattached` are not bound to code and are not posted: show them in the chat and let the reviewer attach them to a line or drop them. `briefNeeded` is the CLI's decision on whether to agree the review as a document (step 3.4); do not compute a threshold yourself.
 2. In incremental mode, verify every comment's anchor against the full PR diff before building the draft. The incremental old side is the commit from the last review. If any comment targets that side, or if its new-side anchor is missing from the full diff, reopen with `prepare <N> --full` and ask the reviewer to anchor those comments in the full diff. Carry only comments whose anchors are valid on the new side of the full diff.
 3. Build `tmp/drafts/pr-<N>-review.json`: `{ "verdict", "body", "comments" }`. Copy the collected comments with verified anchors into `comments`. `verdict`: `approved` → `approve`; `annotated` → `request-changes`, unless the reviewer chose `comment` (remarks without blocking). `body` is the reviewer's summary; ask for it if there is none.
-4. Check the PR head via `pr get <N>`. If it differs from the `headSha` saved during preparation, ask the reviewer to reopen the review on the current revision.
-5. `pr review <N> --file tmp/drafts/pr-<N>-review.json` (dry run). Show the **full text of every comment** in the chat (place `path:line` and the exact text as a quote, copied from the dry run), then ask «Опубликовать ревью?». After the explicit yes, repeat step 4 to make sure the confirmation still applies to the current head, then run the same review command with `--confirm --digest <hash>`. Exit code 3 → do not retry; check `pr reviews <N>` and report.
-6. Delete the `tmp/drafts/pr-<N>*` files of this skill.
-7. Then act as step 7 of `forgejo-pr-feedback` («What next»): `pr next <N>`.
+4. When `collect` reported `briefNeeded: true`, agree the review as a document, not a chat list: `pr session brief <N> --file tmp/drafts/pr-<N>-review.json --out tmp/drafts/pr-<N>-brief.md`, open the brief with `plannotator annotate <absolute brief path> --gate` (background, do not poll). `annotated` → apply the annotations to `review.json` (texts and composition), regenerate the brief, open it again; `approved` → continue; `dismissed` → stop, post nothing. The gate agrees the content; publishing still needs the explicit chat «да» of step 6. When `briefNeeded` is `false` (one or zero comments) → skip the brief and the gate.
+5. Check the PR head via `pr get <N>`. If it differs from the `headSha` saved during preparation, ask the reviewer to reopen the review on the current revision.
+6. `pr review <N> --file tmp/drafts/pr-<N>-review.json` (dry run). Show the **full text of every comment** in the chat (place `path:line` and the exact text as a quote, copied from the dry run), then ask «Опубликовать ревью?». After the explicit yes, repeat step 5 to make sure the confirmation still applies to the current head, then run the same review command with `--confirm --digest <hash>`. Exit code 3 → do not retry; check `pr reviews <N>` and report.
+7. Delete the `tmp/drafts/pr-<N>*` files of this skill.
+8. Then act as step 7 of `forgejo-pr-feedback` («What next»): `pr next <N>`.
 
 ## Errors
 

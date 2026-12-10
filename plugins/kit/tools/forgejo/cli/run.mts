@@ -19,8 +19,8 @@ const UNKNOWN_STATUS_CODE = 3
 const FAILURE_CODE = 1
 const MERGE_METHODS: readonly MergeMethod[] = ['merge', 'squash', 'rebase']
 const isMergeMethod = (value: unknown): value is MergeMethod => MERGE_METHODS.includes(value as MergeMethod)
-const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'wait', 'show', 'patch', 'seen', 'carry', 'snapshot']
-const BOOLEAN_FLAGS: readonly string[] = ['confirm', 'no-approval', 'full']
+const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'wait', 'show', 'patch', 'seen', 'carry', 'snapshot', 'title']
+const BOOLEAN_FLAGS: readonly string[] = ['confirm', 'no-approval', 'full', 'checkout']
 const USAGE = `Использование:
   whoami
   pr list [--state open|closed]
@@ -37,10 +37,12 @@ const USAGE = `Использование:
   pr merge <N> [--method merge|squash|rebase] [--no-approval] [--confirm]
   pr review <N> --file draft.json [--confirm --digest <отпечаток из dry-run>]
   pr reply <N> --file replies.json [--confirm --digest <отпечаток из dry-run>]
-  pr session prepare <N> [--show <категории через запятую>] [--full]
+  pr session prepare <N> [--show <категории через запятую>] [--full] [--checkout]
+  pr session start <N> --title <заголовок>
   pr session watch --url <адрес сессии> --patch <файл патча> --seen <файл> [--snapshot <файл>] [--wait <сек>]
   pr session answer --url <адрес сессии> --file <ответы.json>
-  pr session collect --url <адрес сессии> [--snapshot <файл>] [--out <файл>] [--carry <файл>]
+  pr session collect --url <адрес сессии> [--snapshot <файл>] [--seen <файл>] [--out <файл>] [--carry <файл>]
+  pr session brief <N> --file <черновик-ревью.json> --out <бриф.md>
 Репозиторий — из git remote origin или флагов --host --owner --repo. Токен — переменная FORGEJO_TOKEN или GITEA_TOKEN.`
 
 export interface Io {
@@ -48,6 +50,7 @@ export interface Io {
   remoteUrl(): string
   readFile(path: string): string
   writeFile?(path: string, text: string): void
+  removeFile?(path: string): void
   git?(args: string[]): { code: number; stdout: string }
   listDir?(path: string): string[]
   out(text: string): void

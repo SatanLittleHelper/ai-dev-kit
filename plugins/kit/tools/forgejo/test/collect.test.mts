@@ -10,6 +10,7 @@ interface Collected {
   comments: Array<{ path: string; line: number; endLine?: number; side: string; body: string }>
   unattached: Array<{ filePath: string; text: string }>
   carried: Array<{ source: string; filePath: string; lineStart: number; lineEnd: number; side: string; text: string }>
+  briefNeeded: boolean
 }
 
 async function collect(annotations: SessionAnnotation[], extra: string[] = []) {
@@ -19,17 +20,19 @@ async function collect(annotations: SessionAnnotation[], extra: string[] = []) {
   return { h, code, result: code === 0 ? (h.json() as Collected) : undefined }
 }
 
-test('U42: в комментарии попадают аннотации без source и с source: reviewer', async () => {
+test('U42: в комментарии попадают аннотации без source и с source: reviewer; двух комментариев хватает на бриф', async () => {
   const { result } = await collect([
     note({ id: 'a', text: 'свой' }), note({ id: 'b', source: 'reviewer', text: 'перенесённый' }),
     note({ id: 'c', source: 'claude', text: 'пояснение' }), note({ id: 'd', source: 'claude-context', text: 'контекст' }),
   ])
   assert.deepEqual(result?.comments.map(comment => comment.body), ['свой', 'перенесённый'])
+  assert.equal(result?.briefNeeded, true)
 })
 
-test('U43: диапазон строк превращается в line и endLine, сторона сохраняется', async () => {
+test('U43: диапазон строк превращается в line и endLine, сторона сохраняется; одного комментария мало для брифа', async () => {
   const { result } = await collect([note({ lineStart: 10, lineEnd: 12, side: 'old', text: 'нужно ли?' })])
   assert.deepEqual(result?.comments, [{ path: 'src/a.ts', line: 10, endLine: 12, side: 'old', body: 'нужно ли?' }])
+  assert.equal(result?.briefNeeded, false)
 })
 
 test('U44: suggestedCode оформляется блоком кода в тексте комментария', async () => {
@@ -75,6 +78,26 @@ test('U61: пока сессия жива, берётся живой черно�
   const h = harness({ files: { ...config(), [SNAPSHOT]: snapshot }, session: sessionServer([note({ id: 'live', text: 'живой' })]).handler })
   assert.equal(await h.exec('pr', 'session', 'collect', '--url', URL_ARG, '--snapshot', SNAPSHOT), 0)
   assert.deepEqual((h.json() as Collected).comments.map(comment => comment.body), ['живой'])
+})
+
+test('U142: collect дополняет комментарии аннотациями из --seen, пропавшими из черновика (#376)', async () => {
+  const SNAPSHOT = 'tmp/drafts/pr-42-draft.json'
+  const SEEN = 'tmp/drafts/pr-42-seen.json'
+  const seen = JSON.stringify([{ id: 'q1', filePath: 'src/a.ts', lineStart: 5, lineEnd: 5, side: 'new', text: 'сделать так?' }])
+  const h = harness({ files: { ...config(), [SNAPSHOT]: '{"codeAnnotations":[],"draftGeneration":0}', [SEEN]: seen } })
+  assert.equal(await h.exec('pr', 'session', 'collect', '--url', URL_ARG, '--snapshot', SNAPSHOT, '--seen', SEEN), 0)
+  assert.deepEqual((h.json() as Collected).comments, [{ path: 'src/a.ts', line: 5, side: 'new', body: 'сделать так?' }])
+})
+
+test('U143: аннотация из черновика авторитетна: seen не дублирует её и не подменяет правку в UI', async () => {
+  const SEEN = 'tmp/drafts/pr-42-seen.json'
+  const seen = JSON.stringify([
+    { id: 'a1', filePath: 'src/a.ts', lineStart: 5, lineEnd: 5, side: 'new', text: 'старый текст' },
+    { id: 'q2', filePath: 'src/a.ts', lineStart: 8, lineEnd: 8, side: 'new', text: 'отвеченный вопрос' },
+  ])
+  const h = harness({ files: { ...config(), [SEEN]: seen }, session: sessionServer([note({ id: 'a1', text: 'исправлено в ui' })]).handler })
+  assert.equal(await h.exec('pr', 'session', 'collect', '--url', URL_ARG, '--seen', SEEN), 0)
+  assert.deepEqual((h.json() as Collected).comments.map(comment => comment.body), ['исправлено в ui', 'отвеченный вопрос'])
 })
 
 test('U48: аннотации ревьюера переносятся в новую сессию с source: reviewer', async () => {
