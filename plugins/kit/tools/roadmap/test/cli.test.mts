@@ -88,6 +88,24 @@ test('E1: CLI возвращает коды выхода, точные result и
   assert.equal(git(good.work, 'branch', '--show-current'), 'trunk')
 })
 
+test('I2: CLI передаёт --ticket, выбирает ветку и возвращает tracked command', () => {
+  const ticketed = repo([stepState('A2')], [stepLine('A2', { est: EST })])
+  const picked = cli(ticketed.work, ['pick', 'A2', '--step-slug', 'core', '--ticket', 'ABC-42'])
+
+  assert.deepEqual([picked.code, picked.json.result], [0, 'ok'])
+  assert.equal(git(ticketed.work, 'branch', '--show-current'), 'ABC-42')
+  assert.equal(picked.json.flowCommand, 'flow start ABC-42 --step-dir docs/feat/steps/core')
+})
+
+test('I1: предупреждение в --text стоит перед безтрекерной командой', () => {
+  const ticketless = repo([stepState('A1')], [stepLine('A1', { est: EST })])
+  const picked = cli(ticketless.work, ['pick', 'A1', '--branch', 'a1', '--step-slug', 's', '--text'])
+
+  assert.equal(picked.code, 0)
+  assert.match(picked.text, /Сначала получите явный выбор пользователя/i)
+  assert.ok(picked.text.indexOf('Сначала получите явный выбор пользователя') < picked.text.indexOf('flow start A1 --step-dir docs/feat/steps/s --no-tracker'))
+})
+
 test('E2: команды не коммитят, не пушат и не создают PR; PR-синхронизация реально вызывает pr list', async () => {
   const lines = [stepLine('A1', { est: EST }), stepLine('A2', { est: EST })]
   const steps = [stepState('A1'), stepState('A2')]

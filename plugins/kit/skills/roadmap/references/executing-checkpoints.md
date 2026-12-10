@@ -18,11 +18,11 @@ Use the named slug if given. If `status` lists several eligible roadmaps and the
 
 ### 2. Select the checkpoint
 
-Use the requested checkpoint if it is `ready` or `stackable`. Otherwise offer eligible steps from `status` and label stackable ones «стек на PR #N». If several are eligible, ask which to take. Report what blocked steps are waiting on. If all steps are closed, see "Finish the roadmap" below. For a checkpoint marked `Jira: TBD`, confirm whether to draft a ticket or proceed ticket-less.
+Use the requested checkpoint if it is `ready` or `stackable`. Otherwise offer eligible steps from `status` and label stackable ones «стек на PR #N». If several are eligible, ask which to take. Report what blocked steps are waiting on. If all steps are closed, see "Finish the roadmap" below. For a checkpoint marked `Jira: TBD`, stop before `pick` and ask whether to prepare a Jira task through `jira-writer` or proceed without a ticket. Choosing a checkpoint or not mentioning Jira is not consent to use the ticket-less route. If the user chooses Jira, follow `jira-writer`, get explicit confirmation before creating the issue, and use only the returned key. If no key is returned, stop and ask how to proceed. If the user chooses ticket-less work, only then use `--no-tracker`.
 
 ### 3. Pick the checkpoint
 
-Run `pick <id> --roadmap <slug> --step-slug <step-slug> [--branch <name>]`. Follow the repository's branch naming rules. If the checkpoint or branch name is ambiguous, ask the user. Report the selected base and work branch. For a stacked checkpoint, use the PR target branch named in the response.
+Run `pick <id> --roadmap <slug> --step-slug <step-slug> [--ticket <KEY>] [--branch <name>]`. After the user explicitly confirms creation through `jira-writer`, pass the returned key with `--ticket <KEY>`; this writes it to the roadmap and state in the new branch. After the user chooses ticket-less work, run without `--ticket`; the returned command uses `--no-tracker`. Follow the repository's branch naming rules. If the checkpoint or branch name is ambiguous, ask the user. Report the selected base and work branch. For a stacked checkpoint, use the PR target branch named in the response.
 
 ### 4. Hand over to task-flow
 

@@ -4,7 +4,7 @@ const COMMANDS = ['validate', 'init', 'estimate', 'status', 'pick', 'close', 'ma
 type Command = typeof COMMANDS[number]
 
 const VALUE_FLAGS = {
-  '--roadmap': 'roadmap', '--branch': 'branch', '--step-slug': 'stepSlug',
+  '--roadmap': 'roadmap', '--branch': 'branch', '--step-slug': 'stepSlug', '--ticket': 'ticket',
   '--days': 'days', '--gap': 'gap', '--status': 'status', '--spec': 'spec',
   '--plan': 'plan', '--test-plan': 'testPlan', '--manual': 'manual', '--agent': 'agent',
   '--basis': 'basis', '--clear': 'clear', '--blocked-by': 'blockedBy',
@@ -16,7 +16,7 @@ const FLAGS: Record<Command, string[]> = {
   init: [],
   estimate: ['--check'],
   status: [],
-  pick: ['--roadmap', '--branch', '--step-slug'],
+  pick: ['--roadmap', '--branch', '--step-slug', '--ticket'],
   close: ['--roadmap', '--days', '--gap', '--no-flow', '--dry-run'],
   mark: ['--roadmap', '--status', '--spec', '--plan', '--test-plan', '--manual', '--agent', '--basis', '--replace', '--clear', '--blocked-by', '--unblock'],
   finish: ['--dry-run'],
