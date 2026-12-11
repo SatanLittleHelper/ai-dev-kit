@@ -14,6 +14,8 @@ export interface Stage {
   hash?: string
 }
 
+export interface Disagreement { stage: DocumentStageName; target: string; note: string }
+
 export interface TaskState {
   id: string
   type?: TaskType
@@ -33,6 +35,8 @@ export interface TaskState {
   superseded?: { path: string; hash: string }[]
   drift?: Drift[]
   annotated?: DocumentStageName[]
+  // Документы, закрытые без показа человеку с неснятыми замечаниями ревью: агент обязан сообщить их на ближайшем шаге с человеком.
+  disagreements?: Disagreement[]
   restarts?: { from: StageName; reason: string; at: string }[]
   history?: HistoryEntry[]
 }
@@ -61,6 +65,7 @@ export interface OkResponse {
   instruction?: string
   reset?: ResetNotice
   drift?: { stage: DocumentStageName; file: string }[]
+  disagreements?: Disagreement[]
 }
 
 export interface TimeTask {
@@ -206,7 +211,7 @@ interface DecisionContext {
 }
 
 export type DecisionResponse = DecisionContext & (
-  | { result: 'approved'; target: string; feedback?: string; instruction?: string; plannotatorSkipped?: true; docReviewSkipped?: true }
+  | { result: 'approved'; target: string; feedback?: string; instruction?: string; plannotatorSkipped?: true; docReviewSkipped?: true; disagreement?: true }
   | { result: 'annotated'; feedback: string; annotationCount?: number; instruction?: string }
   | { result: 'dismissed'; instruction?: string }
 )

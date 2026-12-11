@@ -7,7 +7,8 @@ import { documentPolicy, isReviewedStage } from './document-policy.mts'
 import { finalizeDocument } from './document-finalization.mts'
 import { draftPath, targetPath } from './paths.mts'
 import { IMPLEMENTATION_LABEL, planReviewPath, releasePlanReview, selectPlanBlocks, writePlanReview } from './plan-review.mts'
-import { reviewDraft } from './review.mts'
+import { disagreementNote, reviewDraft } from './review.mts'
+import { recordDisagreement } from './disagreements.mts'
 import { blocked, currentStage } from './responses.mts'
 import type { Runners } from './runners.mts'
 import { isDocumentStage } from './stages.mts'
@@ -138,10 +139,23 @@ function submitDocument({ root, state, stage, draftFile, target, targetFile, run
     }
     const draftHash = reviewedHash ?? fileHash(root, draftFile)
     if (draftHash === null) return blocked(`Черновик не найден: ${draftFile}.`)
-    return finalizeDocument(root, state, {
+    // Исчерпанное ревью закрывается блоком «Не сошлись»: разногласие запоминается, чтобы сообщить его человеку на следующем шаге с ним.
+    const note = isReviewedStage(stage) && state.reviews?.[stage]?.status === 'exhausted'
+      ? disagreementNote(readFileSync(draftFile, 'utf8'), stage) : undefined
+    const before = state.disagreements
+    if (note !== undefined && isReviewedStage(stage)) recordDisagreement(state, { stage, target, note })
+    const closed = finalizeDocument(root, state, {
       stage, draft: draftFile, draftHash, target,
       ...(docReviewSkipped ? { docReviewSkipped: true as const } : {}),
     })
+    if (closed.result !== 'approved') {
+      if (before) state.disagreements = before
+      else delete state.disagreements
+      return closed
+    }
+    if (note === undefined) return closed
+    const tell = 'Документ закрыт без показа человеку, с неснятыми замечаниями ревью («Не сошлись»): сообщите о них пользователю на ближайшем шаге, где он подключён.'
+    return { ...closed, disagreement: true, instruction: [closed.instruction, tell].filter(Boolean).join(' ') }
   }
 
   const resultFile = join(root, 'tmp', 'flow-results', `${state.id}.${stage}.${randomUUID()}.json`)

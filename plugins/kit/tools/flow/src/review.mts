@@ -50,24 +50,38 @@ export function reviewFocus(root: string, state: TaskState, stage: ReviewedStage
   return `${specLine}${approved}${combinedLine}${rules} Отметьте лишние задачи и спекулятивные опции, зависимости, слои.`
 }
 
-const REVIEW_MAX = 3
+// Сколько раз документ передаётся между агентом и ревьюером: с человеком в цикле — 3, без человека (skipPlannotator) — 5.
+// После исчерпания лимит окончательный: новый цикл начинает только flow restart с причиной.
+const REVIEW_MAX_WITH_HUMAN = 3
+const REVIEW_MAX_WITHOUT_HUMAN = 5
+export const reviewMax = (withoutHuman: boolean): number => withoutHuman ? REVIEW_MAX_WITHOUT_HUMAN : REVIEW_MAX_WITH_HUMAN
 const UNMARKED_DISAGREEMENT = /^<!-- plan-review:disagreement -->\r?\n##[ \t]+Не сошлись[ \t]*\r?\n[\s\S]*?^<!-- plan-review-disagreement:end -->\r?\n/m
 const PLAN_DISAGREEMENT = /^([ \t\r\n]*<!-- plan-review:implementation -->\r?\n)##[ \t]+Не сошлись[ \t]*\r?\n[\s\S]*?^<!-- plan-review-disagreement:end -->\r?\n/m
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
-function disagreementInstruction(stage: ReviewedStage, requireConvergence: boolean): string {
+const RESTART_HINT = 'Текст после последнего ревью менять нельзя. Если документ нужно переписать, выполните flow restart <стадия> --reason "<причина>": только так начинается новый цикл ревью.'
+
+function disagreementInstruction(stage: ReviewedStage, withoutHuman: boolean): string {
+  const closing = withoutHuman
+    ? ' Стадия закроется без показа; замечания, с которыми не сошлись, агент сообщит пользователю на ближайшем шаге с его участием.'
+    : ''
   if (stage === 'plan') {
-    return requireConvergence
-      ? 'Измените текст черновика и повторите flow submit — начнётся новый цикл ревью. Чтобы закрыть стадию с разногласиями, вставьте раздел «Не сошлись» сразу после первого маркера implementation и закончите строкой <!-- plan-review-disagreement:end -->.'
-      : 'Добавьте в начало черновика раздел «Не сошлись». В размеченном плане вставьте его сразу после первого маркера implementation и закончите строкой <!-- plan-review-disagreement:end -->. Остальной текст оставьте прежним.'
+    return `Добавьте в начало черновика раздел «Не сошлись». В размеченном плане вставьте его сразу после первого маркера implementation и закончите строкой <!-- plan-review-disagreement:end -->. Остальной текст оставьте прежним.${closing} ${RESTART_HINT}`
   }
-  return requireConvergence
-    ? 'Измените текст черновика и повторите flow submit — начнётся новый цикл ревью. Чтобы закрыть стадию с разногласиями, добавьте раздел «Не сошлись» между строками <!-- plan-review:disagreement --> и <!-- plan-review-disagreement:end -->.'
-    : 'Добавьте в начало черновика раздел «Не сошлись», ограничив его строками <!-- plan-review:disagreement --> и <!-- plan-review-disagreement:end -->. Остальной текст оставьте прежним.'
+  return `Добавьте в начало черновика раздел «Не сошлись», ограничив его строками <!-- plan-review:disagreement --> и <!-- plan-review-disagreement:end -->. Остальной текст оставьте прежним.${closing} ${RESTART_HINT}`
 }
 
-export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage, draft: string, runners: Runners['review'], requireConvergence = false):
+// Текст раздела «Не сошлись» из начала черновика (без маркеров и заголовка) или undefined, если раздела нет.
+export function disagreementNote(markdown: string, stage: ReviewedStage): string | undefined {
+  const marked = stage === 'plan' && markdown.trimStart().startsWith('<!-- plan-review:implementation -->')
+  const match = (marked ? PLAN_DISAGREEMENT : UNMARKED_DISAGREEMENT).exec(markdown)
+  if (match?.index !== 0) return undefined
+  const section = match[0].replace(/^[\s\S]*?##[ \t]+Не сошлись[ \t]*\r?\n/, '').replace(/<!-- plan-review-disagreement:end -->\r?\n$/, '')
+  return section.trim()
+}
+
+export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage, draft: string, runners: Runners['review'], withoutHuman = false):
   { summary?: ReviewSummary } | { response: BlockedResponse | PendingResponse | ReviewFeedbackResponse | ReviewHandoffResponse } {
   const hash = fileHash(root, draft)
   const saved = state.reviews?.[stage]
@@ -79,7 +93,7 @@ export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage
   if (progress?.status === 'done') return {}
   if (progress?.status === 'exhausted') {
     const exhaustedResponse = (): { response: BlockedResponse } =>
-      ({ response: blocked(`Ревью исчерпало три итерации. ${disagreementInstruction(stage, requireConvergence)} Повторите flow submit.`) })
+      ({ response: blocked(`Ревью исчерпало лимит итераций (${reviewMax(withoutHuman)}). ${disagreementInstruction(stage, withoutHuman)} Повторите flow submit.`) })
     const markdown = readFileSync(draft, 'utf8')
     // Размеченный план: блок «Не сошлись» идёт сразу после первого маркера implementation; остальной Markdown: между двумя комментариями.
     const markedPlan = stage === 'plan' && markdown.trimStart().startsWith('<!-- plan-review:implementation -->')
@@ -87,18 +101,10 @@ export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage
     if (note?.index === 0) {
       const reviewed = markedPlan ? note[1] + markdown.slice(note[0].length) : markdown.slice(note[0].length)
       if (sha256(reviewed) === progress.draftHash) return {}
-      delete state.reviews?.[stage]
-      writeState(root, state)
-      return { response: blocked(`${stage === 'plan' ? 'План' : 'Документ'} изменён после последнего ревью. Уберите раздел «Не сошлись» и повторите flow submit для новой версии.`) }
+      // Исчерпание окончательно: запись ревью сохраняется, начать заново можно только через flow restart.
+      return { response: blocked(`${stage === 'plan' ? 'План' : 'Документ'} изменён после последнего ревью: раздел «Не сошлись» принимается только к проверенному тексту. ${RESTART_HINT}`) }
     }
-    // Без блока разногласий: исправленный черновик начинает новый цикл, неизменённый остаётся заблокированным.
-    if (requireConvergence && hash !== progress.draftHash) {
-      delete state.reviews?.[stage]
-      writeState(root, state)
-      progress = undefined
-    } else {
-      return exhaustedResponse()
-    }
+    return exhaustedResponse()
   }
 
   try {
@@ -117,7 +123,7 @@ export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage
       } })
       const focus = reviewFocus(root, state, stage)
       if (progress === undefined) runners.reset({ draft, cwd: root })
-      const options = { draft, type: stage === 'spec' ? 'design' as const : stage, max: REVIEW_MAX, focus, cwd: root, agent: state.agent }
+      const options = { draft, type: stage === 'spec' ? 'design' as const : stage, max: reviewMax(withoutHuman), focus, cwd: root, agent: state.agent }
       let result
       if (progress?.status === 'waiting' && runners.wait) {
         result = runners.wait({ draft, cwd: root, id: progress.jobId, timeoutMs: 0 })
@@ -143,7 +149,7 @@ export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage
       }
       const { atCap, ...outcome } = result
       summary = outcome
-      reason = summary.converged ? 'converged' : atCap || summary.iter >= REVIEW_MAX ? 'cap-hit' : undefined
+      reason = summary.converged ? 'converged' : atCap || summary.iter >= reviewMax(withoutHuman) ? 'cap-hit' : undefined
       if (reason) save({ draft, draftHash: hash, status: 'finishing', summary, reason })
     }
 
@@ -157,7 +163,7 @@ export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage
 
     const { iter, max, verdict, blocking, reportPath } = summary
     const instruction = reason === 'cap-hit'
-      ? `Предел итераций исчерпан. ${disagreementInstruction(stage, requireConvergence)} Укажите замечания и позиции сторон и повторите flow submit.`
+      ? `Предел итераций исчерпан. ${disagreementInstruction(stage, withoutHuman)} Укажите замечания и позиции сторон и повторите flow submit.`
       : `Исправьте замечания или объясните, почему их отклонили. Запишите решение командой ${recordIterationCommand(root, draft)} и повторите flow submit.`
 
     return { response: { result: 'review-feedback', task: state.id, stage, iter, max, verdict, blocking, reportPath, instruction } }

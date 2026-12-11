@@ -89,7 +89,7 @@ test('U4: сохранённая спека имеет хеш, а Plannotator н
   assert.equal(calls.plannotator.length, 0)
 })
 
-test('U5: блокирующий вердикт не закрывает стадию, а исправленный черновик начинает новый цикл', () => {
+test('U5: блокирующий вердикт не закрывает стадию, а исправленный после исчерпания черновик цикл не перезапускает', () => {
   const root = tempRoot()
   begin(root, 'A2')
   seedRules(root)
@@ -97,22 +97,19 @@ test('U5: блокирующий вердикт не закрывает стад
   mkdirSync(dirname(draft), { recursive: true })
   writeFileSync(draft, spec)
   config(root, { skipPlannotator: { spec: true } })
-  const { runners, calls } = stubRunners({ review: [issues, issues, { ...issues, iter: 3, atCap: true }, converged] })
+  const { runners, calls } = stubRunners({ review: [issues, issues, issues, issues, { ...issues, iter: 5, atCap: true }, converged] })
   const submit = () => submitDraft({ root, cwd: root, id: 'A2', runners, now })
 
-  assert.deepEqual([submit().result, submit().result, submit().result], ['review-feedback', 'review-feedback', 'review-feedback'])
+  assert.deepEqual([1, 2, 3, 4, 5].map(() => submit().result), Array(5).fill('review-feedback'))
   const target = join(root, targetPath(readState(root, 'A2')!, 'spec', now))
   assert.equal(existsSync(target), false, 'без чистого вердикта целевой файл не создаётся')
   assert.equal(submit().result, 'blocked', 'неизменённый исчерпанный черновик не перезапускает цикл')
-  assert.equal(calls.review.length, 3)
+  assert.equal(calls.review.length, 5)
 
   writeFileSync(draft, `${spec}\n\nУточнение по замечаниям.`)
-  const response = submit()
-  assert.equal(response.result, 'approved')
-  if (response.result !== 'approved') return
-  assert.equal(response.plannotatorSkipped, true)
-  assert.equal(calls.review.length, 4)
-  assert.equal(readFileSync(target, 'utf8'), `${spec}\n\nУточнение по замечаниям.`)
+  assert.equal(submit().result, 'blocked')
+  assert.equal(calls.review.length, 5)
+  assert.equal(existsSync(target), false)
 })
 
 test('U6: чужой целевой файл защищён от автоматической записи', () => {
