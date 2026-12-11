@@ -35,6 +35,12 @@ interface CreateContext {
   progress(message: string): void
   // Вызывается в пробном запуске после заполнения формы: в видимом окне ждёт, пока пользователь его закроет.
   pause?(): Promise<void>
+  // Пакетный вызывающий сохраняет key/url сразу после распознавания, до проверки открытия страницы.
+  onCreated?(key: string, url: string): Promise<void> | void
+  // Для пакета false: страницу открытия проверяет отдельный verifyParent, чтобы не глотать unknown до save.
+  verifyOpens?: boolean
+  // Для пакетной отправки один клик предотвращает повторный POST при задержке браузерного обработчика.
+  retryCreateClick?: boolean
 }
 
 async function chooseType(page: Page, dialog: Locator, type: string): Promise<void> {
@@ -83,12 +89,12 @@ const POST_WAIT_MS = 2_000
 const CLICK_ATTEMPTS = 3
 
 // Клик без POST ничего не отправил, поэтому его безопасно повторить. После ушедшего POST повторов нет.
-async function clickCreate(page: Page, dialog: Locator): Promise<void> {
+async function clickCreate(page: Page, dialog: Locator, retry = true): Promise<void> {
   let posted = false
   const onRequest = (req: Request): void => { if (req.method() === 'POST') posted = true }
   page.on('request', onRequest)
   try {
-    for (let attempt = 1; attempt <= CLICK_ATTEMPTS && !posted; attempt++) {
+    for (let attempt = 1; attempt <= (retry ? CLICK_ATTEMPTS : 1) && !posted; attempt++) {
       await sel.submitButton(dialog).click()
       const deadline = Date.now() + POST_WAIT_MS
       while (!posted && Date.now() < deadline) await page.waitForTimeout(50)
@@ -100,7 +106,7 @@ async function clickCreate(page: Page, dialog: Locator): Promise<void> {
 
 async function submit(page: Page, dialog: Locator, context: CreateContext): Promise<CreatedIssue> {
   // После ушедшего POST повторов нет; результаты клика и ожидания различаются.
-  try { await clickCreate(page, dialog) } catch (error) {
+  try { await clickCreate(page, dialog, context.retryCreateClick !== false) } catch (error) {
     throw unknownState(`Клик по кнопке Create: ${firstLine(error)}.`, 'submit')
   }
   try {
@@ -111,7 +117,8 @@ async function submit(page: Page, dialog: Locator, context: CreateContext): Prom
       const key = keyAtStart((await link.innerText()).trim())
       if (!key) throw unknownState('В ссылке на созданную задачу не распознан ключ.', 'confirmation')
       const url = issueUrl(context.baseUrl, key)
-      await verifyOpens(page, key, url, context)
+      await context.onCreated?.(key, url)
+      if (context.verifyOpens !== false) await verifyOpens(page, key, url, context)
       return { key, url }
     }
     const reason = (await errors.first().innerText()).trim().slice(0, 500)

@@ -1,13 +1,13 @@
 import type { Range } from '../src/types.mts'
 
-const COMMANDS = ['validate', 'init', 'estimate', 'status', 'pick', 'close', 'mark', 'finish'] as const
+const COMMANDS = ['validate', 'init', 'estimate', 'status', 'pick', 'close', 'mark', 'ticket', 'finish'] as const
 type Command = typeof COMMANDS[number]
 
 const VALUE_FLAGS = {
   '--roadmap': 'roadmap', '--branch': 'branch', '--step-slug': 'stepSlug',
   '--days': 'days', '--gap': 'gap', '--status': 'status', '--spec': 'spec',
   '--plan': 'plan', '--test-plan': 'testPlan', '--manual': 'manual', '--agent': 'agent',
-  '--basis': 'basis', '--clear': 'clear', '--blocked-by': 'blockedBy',
+  '--basis': 'basis', '--clear': 'clear', '--blocked-by': 'blockedBy', '--key': 'key',
 } as const
 
 const BOOLEAN_FLAGS = { '--check': 'check', '--no-flow': 'noFlow', '--dry-run': 'dryRun', '--replace': 'replace', '--unblock': 'unblock' } as const
@@ -19,6 +19,7 @@ const FLAGS: Record<Command, string[]> = {
   pick: ['--roadmap', '--branch', '--step-slug'],
   close: ['--roadmap', '--days', '--gap', '--no-flow', '--dry-run'],
   mark: ['--roadmap', '--status', '--spec', '--plan', '--test-plan', '--manual', '--agent', '--basis', '--replace', '--clear', '--blocked-by', '--unblock'],
+  ticket: ['--roadmap', '--key'],
   finish: ['--dry-run'],
 }
 
@@ -68,7 +69,7 @@ export function parseArgs(argv: string[]): Parsed {
 
   if (!args.target) {
     if (command === 'init' || command === 'finish') return error('Укажите слаг роадмапа.')
-    if (command === 'pick' || command === 'close' || command === 'mark') return error('Укажите идентификатор шага.')
+    if (command === 'pick' || command === 'close' || command === 'mark' || command === 'ticket') return error('Укажите идентификатор шага.')
   }
   return { args }
 }

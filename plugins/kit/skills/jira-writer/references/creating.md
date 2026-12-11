@@ -22,3 +22,16 @@ The browser profile with the user's Jira session lives in `~/.config/ai-dev-kit/
 6. Delete the `*.title.txt` and `*.body.txt` temporary files from the `draft split` output after a successful run.
 
 **Dry run for debugging the scenario.** Add `--dry-run` to `create`: Chrome opens with a visible window, the form is filled in front of the user, Create is not pressed and nothing is saved; the command ends when the user closes the window and prints `{"dryRun":true,…}`. Use it when checking the CLI against a real project (or after a Jira update); never use it as a substitute for the explicit confirmation in step 2. `jira.dryRun: true` in `.claude/dev-conventions.json` makes every `create` a dry run by default (stderr says so); `--no-dry-run` overrides it for one real creation, and the command-line flag always wins over the setting. With `jira.dryRun` on, ask for the explicit «да» of step 2 and only then add `--no-dry-run`.
+
+## Roadmap batches
+
+From the repository root, use the same Jira CLI as above. Gather the existing parent key (any issue type for which Jira permits subtasks), project and exact subtask type. Run `draft split` on each approved draft, using a distinct output directory. Include one draft per selected roadmap step whose ticket is `TBD`. Example manifest:
+
+```json
+{"id":"release-1","roadmap":"release","project":"ACD","type":"Подзадача","parent":"ACD-42","items":[{"step":"A1","titleFile":"tmp/drafts/a1/title.txt","bodyFile":"tmp/drafts/a1/body.txt"}]}
+```
+
+1. Run `batch inspect --manifest <file>`. This checks the form and parent without submitting. If the exact type is unavailable, show the available options, let the user choose, and repeat inspection. The CLI can also open the subtask form on the parent card.
+2. Show the returned texts in order with their step IDs, Jira instance, project, type, parent, and fingerprint. Ask once whether to create that exact batch. Draft approval alone permits no submission. On confirmation, run `batch create --manifest <file> --confirm <fingerprint>`. If `jira.dryRun` is enabled, use `--no-dry-run` only after that confirmation.
+3. Inspect the result with `batch status <id>`. The CLI saves each returned key, verifies the child's parent and updates both roadmap files. For an unreadable child or a failed local write, use `batch resume <id>` to verify the existing key and complete the write. The original snapshots cover the remaining queued steps; pass `--no-dry-run` when the project default enables `jira.dryRun` and submission should continue.
+4. For an unknown outcome, check Jira first. Record a found issue with `batch reconcile <id> <step> --key <KEY>`. If absence is positively confirmed, record it with `batch reconcile <id> <step> --absent`. To retry or change the remaining items, inspect a manifest for all remaining steps with the same batch ID, show its new fingerprint and exact contents, get one fresh confirmation, then run `batch resume <id> --manifest <file> --confirm <fingerprint>`. Pass `--no-dry-run` to `reconcile --key` or `resume` if `jira.dryRun` is enabled and submission should continue.

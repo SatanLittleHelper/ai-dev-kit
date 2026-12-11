@@ -55,7 +55,9 @@ function openDialog() {
   var typeWrap = document.createElement('div');
   typeWrap.appendChild(el('label', { 'for': 'f-type' }, 'Issue Type'));
   var select = el('select', { id: 'f-type' });
-  DATA.types.forEach(function (t) { select.appendChild(el('option', {}, t)); });
+  var subtasks = el('optgroup', {label: 'Sub-tasks'});
+  DATA.types.forEach(function (t) { ((DATA.subtaskTypes || []).includes(t) ? subtasks : select).appendChild(el('option', {}, t)); });
+  select.appendChild(subtasks);
   typeWrap.appendChild(select);
   dialog.appendChild(typeWrap);
   var summaryWrap = document.createElement('div');
@@ -81,8 +83,12 @@ function openDialog() {
   };
   dialog.appendChild(me);
   dialog.appendChild(combo('f-parent', 'Parent', function (q) {
-    return DATA.epics.filter(function (e) { return e.key.toLowerCase().indexOf(q) === 0; })
-      .map(function (e) { return { label: e.key + ' ' + e.title, value: e.key }; });
+    // Родители: epic-ссылки одиночного создания + ключи, которым разрешена подзадача (кроме явно запрещённых).
+    var epics = (DATA.epics || []).map(function (e) { return { label: e.key + ' ' + e.title, value: e.key }; })
+    var map = DATA.commonSubtaskParents || {}
+    var allowed = (DATA.parents || []).filter(function (k) { return map[k] !== false; })
+      .map(function (k) { return { label: k + ' Подзадача', value: k }; })
+    return epics.concat(allowed).filter(function (item) { return item.value.toLowerCase().indexOf(q) === 0; })
   }));
   dialog.appendChild(combo('f-sprint', 'Sprint', function (q) {
     return DATA.sprints.filter(function (s) { return s.toLowerCase().indexOf(q) >= 0; })
@@ -92,12 +98,15 @@ function openDialog() {
   var submit = el('button', { type: 'button' }, 'Create');
   submit.disabled = DATA.disableSubmit;
   submit.onclick = async function () {
+    await fetch('/create-click');
+    if (DATA.postDelayMs) await new Promise(function (resolve) { setTimeout(resolve, DATA.postDelayMs); });
     var response = await fetch('/api/issue', {
       method: 'POST',
       body: JSON.stringify({
         project: values['f-project'], type: dialog.querySelector('#f-type').value,
         summary: dialog.querySelector('#f-summary').value, description: description(),
         assignee: values['f-assignee'], parent: values['f-parent'], sprint: values['f-sprint'],
+        route: 'create-dialog',
       }),
     });
     if (!response.ok) { showAlert('Ошибка Jira: ' + response.status); return; }

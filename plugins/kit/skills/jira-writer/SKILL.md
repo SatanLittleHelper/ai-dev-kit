@@ -125,11 +125,11 @@ Approval flow (no native Plan Mode; see `rules/skills/document-approval.md`):
 3. Open it with `plannotator annotate --gate --json` (version history on) and wait for the final decision.
 4. If annotation feedback comes back — revise the same file and reopen it.
 5. `dismissed` — stop, nothing is approved.
-6. Once approved as-is (no annotation feedback) — do NOT reprint the issue text in chat. The user already saw and approved the exact draft via Plannotator/the approval flow; repeating it in chat is a pure duplicate. Next, offer to create the issue in Jira (see «Creating the issue in Jira»); if the user declines, or Jira is not configured, move on to the next step (e.g. writing-plans).
+6. Once approved as-is, do not reprint the draft. For selected roadmap drafts without keys, offer to create the set as one batch of subtasks of an existing parent. For a standalone draft, offer the single-issue workflow below. If the user declines, continue with the next step.
 
 ## Creating the issue in Jira
 
-After approval offer to create the issue. Before the first `create` read `references/creating.md`: the session check, the explicit confirmation, `draft split`, the `create` flags, the assignee rules and the exit codes. Creating is visible to other people: never create without an explicit yes.
+Read `references/creating.md` before creating issues. For approved roadmap drafts, show the selected steps, exact texts, project, issue type, parent and fingerprint returned by batch inspection. Get one explicit confirmation for this version. For a standalone issue, follow the single `create` workflow and its confirmation step.
 
 ## Other operations on an existing issue
 

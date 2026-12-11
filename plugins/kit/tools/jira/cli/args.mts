@@ -12,6 +12,11 @@ export const USAGE = `Использование:
   edit <ключ> [--title-file <файл>] [--body-file <файл>] [--dry-run | --no-dry-run]
   draft split <черновик.md> [--out-dir <каталог>]
   draft lint <файл> [--kind issue|markup]
+  batch inspect --manifest <файл>
+  batch create --manifest <файл> --confirm <fingerprint> [--no-dry-run]
+  batch status <id>
+  batch reconcile <id> <шаг> --key <КЛЮЧ> | --absent [--no-dry-run]
+  batch resume <id> [--manifest <файл> --confirm <fingerprint>] [--no-dry-run]
 Настройки — .claude/dev-conventions.json в текущем каталоге: jira.baseUrl, jira.defaultIssueType, jira.dryRun, ticketPrefix.
 --dry-run открывает видимое окно и проверяет операцию без сохранения.
 jira.dryRun: true включает пробный запуск по умолчанию. Флаг --no-dry-run включает реальную операцию.
@@ -263,4 +268,71 @@ export function parseEditArgs(argv: string[], readFile: (path: string) => string
     if (!body.trim()) throw usageError(`файл описания ${bodyPath} пуст`)
   }
   return { key: issueKey, title, body, dryRun }
+}
+
+export type BatchArgs =
+  | { action: 'inspect'; manifest: string }
+  | { action: 'create'; manifest: string; confirm: string; dryRun?: boolean }
+  | { action: 'status'; id: string }
+  | { action: 'reconcile'; id: string; step: string; key?: string; absent?: boolean; dryRun?: boolean }
+  | { action: 'resume'; id: string; manifest?: string; confirm?: string; dryRun?: boolean }
+
+// Разбор подкоманды batch: ровно значения manifest/id/confirm/reconcile из контракта интерфейсов.
+export function parseBatchArgs(argv: string[]): BatchArgs {
+  const [action, ...rest] = argv
+  const allowed: Record<string, string[]> = { inspect: ['manifest'], create: ['manifest','confirm','no-dry-run'], status: [],
+    reconcile: ['key','absent','no-dry-run'], resume: ['manifest','confirm','no-dry-run'] }
+  const flags = new Map<string,string>()
+  const positionals: string[] = []
+  const switches = new Set<string>()
+  for (let i = 0; i < rest.length; i++) {
+    const token = rest[i]
+    if (!token.startsWith('--')) { positionals.push(token); continue }
+    const name = token.slice(2)
+    if (!allowed[action]?.includes(name) || flags.has(name)) throw usageError(`Лишний аргумент ${token}.`)
+    const value = ['absent','no-dry-run'].includes(name) ? 'yes' : rest[++i]
+    if (!value || value.startsWith('--')) throw usageError(`Нет значения для ${token}.`)
+    flags.set(name,value)
+    if (name === 'dry-run' || name === 'no-dry-run') switches.add(name)
+  }
+  const dryRun = dryRunFlag(switches)
+  const count = action === 'reconcile' ? 2 : ['status','resume'].includes(action) ? 1 : 0
+  if (positionals.length !== count) throw usageError('Неверные позиционные аргументы batch.')
+  const flagValue = (name: string) => flags.get(name)
+  if (action === 'inspect') {
+    const manifest = flagValue('manifest')
+    if (!manifest) throw usageError('batch inspect требует --manifest <файл>')
+    return { action, manifest }
+  }
+  if (action === 'create') {
+    const manifest = flagValue('manifest')
+    const confirm = flagValue('confirm')
+    if (!manifest) throw usageError('batch create требует --manifest <файл>')
+    if (!confirm) throw usageError('batch create требует --confirm <fingerprint>')
+    return { action, manifest, confirm, ...(dryRun !== undefined ? { dryRun } : {}) }
+  }
+  if (action === 'status') {
+    const id = positionals[0]
+    if (!id) throw usageError('batch status требует <id>')
+    return { action, id }
+  }
+  if (action === 'reconcile') {
+    const [id, step] = positionals
+    if (!id || !step) throw usageError('batch reconcile требует <id> <шаг>')
+    const absent = rest.includes('--absent')
+    const key = flagValue('key')
+    if (!absent && !key) throw usageError('batch reconcile требует --key <КЛЮЧ> или --absent')
+    if (absent && key) throw usageError('--key и --absent взаимоисключающие')
+    if (key) requireIssueKey(key)
+    return { action, id, step, ...(key ? { key } : {}), ...(absent ? { absent: true } : {}), ...(dryRun !== undefined ? { dryRun } : {}) }
+  }
+  if (action === 'resume') {
+    const id = positionals[0]
+    if (!id) throw usageError('batch resume требует <id>')
+    const manifest = flagValue('manifest')
+    const confirm = flagValue('confirm')
+    if ((manifest && !confirm) || (!manifest && confirm)) throw usageError('batch resume с --manifest требует --confirm')
+    return { action, id, ...(manifest ? { manifest, confirm } : {}), ...(dryRun !== undefined ? { dryRun } : {}) }
+  }
+  throw usageError('batch принимает inspect, create, status, reconcile или resume.')
 }

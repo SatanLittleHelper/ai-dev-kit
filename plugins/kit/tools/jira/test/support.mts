@@ -23,6 +23,9 @@ export function useFakeJira(): FakeJira {
     get state() { return started!.state },
     reset: () => started!.reset(),
     close: () => started!.close(),
+    holdCreate: key => started!.holdCreate(key),
+    releaseCreate: key => started!.releaseCreate(key),
+    waitForSubmits: n => started!.waitForSubmits(n),
   }
 }
 
