@@ -84,7 +84,7 @@ export const subtaskSel = {
   summary: (dialog: Locator): Locator => dialog.locator('#subtask-summary, #summary'),
   description: (dialog: Locator): Locator => dialog.locator('#subtask-description, #description'),
   submit: (dialog: Locator): Locator => dialog.locator('#subtask-submit, #create-subtask-submit, #create-issue-submit, input[type=submit], button[type=submit]').first(),
-  createdLink: (page: Page): Locator => page.getByRole('status').getByRole('link', { name: ISSUE_KEY }).or(page.locator('a.issue-created-key')).first(),
+  listRows: (page: Page): Locator => page.locator('#view-subtasks tr.issuerow, #view-subtasks .issuerow, #view-subtasks li'),
 }
 
 // Селекторы фактической связи дочерней карточки с родителем.

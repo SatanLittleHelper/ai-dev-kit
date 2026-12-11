@@ -61,6 +61,8 @@ export interface FakeState {
   creationRoute: string
   parentActionsUsed: number
   hideChildRead: boolean
+  // Реальная Jira после отправки формы родителя не обновляет список подзадач на странице (проверка статуса unknown).
+  freezeSubtaskList: boolean
   keySeq: number | undefined
 }
 export interface FakeJira {
@@ -113,6 +115,7 @@ const defaultState = (): FakeState => ({
   creationRoute: '',
   parentActionsUsed: 0,
   hideChildRead: false,
+  freezeSubtaskList: false,
   keySeq: undefined,
 })
 
@@ -223,6 +226,8 @@ export async function startFakeJira(): Promise<FakeJira> {
           parent,
           // Страница родителя: есть ли действие создания подзадачи и какие типы оно предлагает.
           createSubtask: state.parentCreateActions[key] === true,
+          freezeSubtaskList: state.freezeSubtaskList,
+          subtasks: state.issues.filter(candidate => candidate.parent === key).map(child => ({ key: child.key, summary: child.summary })),
           subtaskTypes: state.subtaskTypes,
           details: issue && (issue.reporter || issue.keepDetails) ? { type: issue.type, created: issue.created, login: issue.reporter, name: state.users.find(user => user.login === issue.reporter)?.name ?? issue.reporter } : null,
           assignee: issue?.assignee && state.assignmentDisplayName ? state.assignmentDisplayName : issue?.assignee ?? '',

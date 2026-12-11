@@ -15,7 +15,7 @@ export const USAGE = `Использование:
   batch inspect --manifest <файл>
   batch create --manifest <файл> --confirm <fingerprint> [--no-dry-run]
   batch status <id>
-  batch reconcile <id> <шаг> --key <КЛЮЧ> | --absent [--no-dry-run]
+  batch reconcile <id> <шаг> --key <КЛЮЧ> | --absent   (только записывает результат шага; очередь продолжает batch resume)
   batch resume <id> [--manifest <файл> --confirm <fingerprint>] [--no-dry-run]
 Настройки — .claude/dev-conventions.json в текущем каталоге: jira.baseUrl, jira.defaultIssueType, jira.dryRun, ticketPrefix.
 --dry-run открывает видимое окно и проверяет операцию без сохранения.
@@ -274,14 +274,14 @@ export type BatchArgs =
   | { action: 'inspect'; manifest: string }
   | { action: 'create'; manifest: string; confirm: string; dryRun?: boolean }
   | { action: 'status'; id: string }
-  | { action: 'reconcile'; id: string; step: string; key?: string; absent?: boolean; dryRun?: boolean }
+  | { action: 'reconcile'; id: string; step: string; key?: string; absent?: boolean }
   | { action: 'resume'; id: string; manifest?: string; confirm?: string; dryRun?: boolean }
 
 // Разбор подкоманды batch: ровно значения manifest/id/confirm/reconcile из контракта интерфейсов.
 export function parseBatchArgs(argv: string[]): BatchArgs {
   const [action, ...rest] = argv
   const allowed: Record<string, string[]> = { inspect: ['manifest'], create: ['manifest','confirm','no-dry-run'], status: [],
-    reconcile: ['key','absent','no-dry-run'], resume: ['manifest','confirm','no-dry-run'] }
+    reconcile: ['key','absent'], resume: ['manifest','confirm','no-dry-run'] }
   const flags = new Map<string,string>()
   const positionals: string[] = []
   const switches = new Set<string>()
@@ -324,7 +324,7 @@ export function parseBatchArgs(argv: string[]): BatchArgs {
     if (!absent && !key) throw usageError('batch reconcile требует --key <КЛЮЧ> или --absent')
     if (absent && key) throw usageError('--key и --absent взаимоисключающие')
     if (key) requireIssueKey(key)
-    return { action, id, step, ...(key ? { key } : {}), ...(absent ? { absent: true } : {}), ...(dryRun !== undefined ? { dryRun } : {}) }
+    return { action, id, step, ...(key ? { key } : {}), ...(absent ? { absent: true } : {}) }
   }
   if (action === 'resume') {
     const id = positionals[0]

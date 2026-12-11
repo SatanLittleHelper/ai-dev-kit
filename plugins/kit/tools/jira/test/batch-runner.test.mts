@@ -61,3 +61,20 @@ test('U4: изменённый пакет нельзя возобновить с
   assert.equal(readBatch(race.path).items[0]?.key, 'ACD-102')
   assert.deepEqual(readBatch(race.path).items[0]?.rejectedKeys, ['ACD-101'])
 })
+
+test('U5: reconcile --key записывает ключ шага и не запускает остальную очередь', async () => {
+  const h = batchFixture(['A1', 'A2'], { A1: { status: 'unknown', reason: 'обрыв после POST' } })
+  const result = await reconcileBatch(h.path, 'A1', { kind: 'key', key: 'ACD-101', url: 'u/ACD-101' }, h.deps())
+  assert.equal(h.calls.create, 0)
+  assert.equal(h.calls.inspect, 0)
+  assert.equal(h.calls.write, 1)
+  assert.deepEqual(result.report, [{ step: 'A1', key: 'ACD-101', url: 'u/ACD-101' }, { queued: ['A2'] }])
+  assert.equal(readBatch(h.path).items[1]?.status, 'queued')
+})
+
+test('U6: reconcile --key с несовпавшим родителем останавливается без записи в роадмап', async () => {
+  const h = batchFixture(['A1'], { A1: { status: 'unknown', reason: 'обрыв после POST' } })
+  const result = await reconcileBatch(h.path, 'A1', { kind: 'key', key: 'ACD-101', url: 'u/ACD-101' }, h.deps({ verifyParent: async () => 'mismatch' }))
+  assert.equal(result.result, 'stopped')
+  assert.equal(h.calls.write, 0)
+})
