@@ -30,6 +30,11 @@ There is no application build or lint step here — the repo is markdown content
 
 ## Commands
 
+Enable the repo's git pre-commit hook once per clone (worktrees share it). When a commit stages the source of the plugin copies (`tools/forgejo/{src,cli}`, `tools/shared`, `tools/pr-flow/src`), it runs `generate` and adds the copies to the same commit; `generate --check` in CI stays as the backstop (`git commit --no-verify` skips the hook):
+```bash
+git config core.hooksPath .githooks
+```
+
 Set up a consuming project (idempotent, safe to rerun; adds the submodule, wires `CLAUDE.md`, registers the flow-guard and kit-sync hooks, removes old `npx skills` copies, enables the kit plugins — skills, mods and stack-detected best-practices — with `autoUpdate`, and optionally sets up Codex):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/SatanLittleHelper/ai-dev-kit/main/setup.sh | bash

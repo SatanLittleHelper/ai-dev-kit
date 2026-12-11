@@ -18,6 +18,12 @@ import { getIssue } from '../src/scenarios/get-issue.mts'
 import type { BatchArgs } from './args.mts'
 import type { Io } from './run.mts'
 
+// Сохранённый корень мог исчезнуть (проект перенесли): тогда это другой корень, а не ошибка файловой системы.
+function sameRoot(saved: string, current: string): boolean {
+  const real = (p: string): string => { try { return realpathSync(p) } catch { return resolve(p) } }
+  return real(saved) === real(current)
+}
+
 function checkTicket(root: string, roadmap: string, step: string, key?: string): void {
   const found = locateStep(root, step, roadmap)
   if ('result' in found) throw new Error('reason' in found ? found.reason : `Неоднозначный шаг ${step}`)
@@ -58,7 +64,7 @@ export async function runBatch(args: BatchArgs, io: Io, session: <T>(config: Jir
       manifest = readBatch(batchPath(root, args.id)).manifest
     }
     const path = batchPath(root, manifest.id)
-    if (args.action !== 'inspect' && ((existsSync(path) && realpathSync(readBatch(path).projectRoot) !== realpathSync(root)) || realpathSync(manifest.projectRoot) !== realpathSync(root))) {
+    if (args.action !== 'inspect' && ((existsSync(path) && !sameRoot(readBatch(path).projectRoot, root)) || !sameRoot(manifest.projectRoot, root))) {
       throw new Error('Корень проекта изменился относительно сохранённого пакета; сверка и запись в роадмап остановлены.')
     }
     if ('id' in args && args.id !== manifest.id) throw new Error('id в manifest не совпадает с выбранным пакетом.')
