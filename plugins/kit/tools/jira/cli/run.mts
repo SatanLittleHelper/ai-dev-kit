@@ -14,7 +14,9 @@ import type { PlaywrightModule } from '../src/profile.mts'
 import { createIssue } from '../src/scenarios/create-issue.mts'
 import { transitionIssue } from '../src/scenarios/transition-issue.mts'
 import { getIssue } from '../src/scenarios/get-issue.mts'
-import { parseDraftArgs, parseCommentArgs, parseEditArgs, parseAfterMergeArgs, parseCreateArgs, parseTransitionArgs, parseGetArgs, usageError } from './args.mts'
+import { parseDraftArgs, parseCommentArgs, parseEditArgs, parseAfterMergeArgs, parseCreateArgs, parseTransitionArgs, parseGetArgs, parseBatchArgs, usageError } from './args.mts'
+
+import { runBatch } from './batch.mts'
 
 const DEFAULT_TIMEOUT_MS = 30_000
 
@@ -214,7 +216,6 @@ function draft(rest: string[], io: Io): number {
   return errors.length === 0 ? 0 : EXIT.FAILURE
 }
 
-// Общая обвязка записи в существующую задачу. Пробный запуск открывает видимое окно и ждёт его закрытия; JIRA_HEADLESS=1 отключает это для автотестов.
 async function writeToIssue<T>(
   io: Io,
   config: JiraConfig,
@@ -258,6 +259,8 @@ async function edit(rest: string[], io: Io): Promise<number> {
 export async function run(argv: string[], io: Io): Promise<number> {
   try {
     const [command, ...rest] = argv
+    if (command === 'batch') return await runBatch(parseBatchArgs(rest), io, (config, action) =>
+      withProfile(io, config, (pw, home) => withSession(pw, profilePath(home, config.host), true, action)))
     if (command === 'create') return await create(rest, io)
     if (command === 'transition') return await transition(rest, io)
     if (command === 'after-merge') return await afterMerge(rest, io)

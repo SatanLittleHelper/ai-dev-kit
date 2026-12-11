@@ -6,6 +6,7 @@ import { ISSUE_KEY } from './issue-key.mts'
 const FIELD_IDS: Record<string, string> = {
   Project: '#project-field',
   'Issue Type': '#issuetype-field',
+  Parent: '#parent-field, #parentIssue-field',
   Summary: '#summary',
   Description: '#description',
   Assignee: '#assignee-field',
@@ -73,4 +74,20 @@ export const commentSel = {
   textTab: (page: Page): Locator => page.locator('#addcomment [data-mode="source"] button'),
   submit: (page: Page): Locator => page.locator('#addcomment #issue-comment-add-submit'),
   comments: (page: Page): Locator => page.locator('.activity-comment'),
+}
+
+// Селекторы страницы родительской карточки: действие создания подзадачи и поля её формы.
+export const subtaskSel = {
+  createAction: (page: Page): Locator => page.locator('#create-subtask-action, #create-subtask, a[href*="CreateSubTaskIssue"]'),
+  dialog: (page: Page): Locator => page.locator('#subtask-dialog, #create-subtask-dialog, #create-subtask-issue-dialog, #create-subtask, #create-issue-dialog').filter({ has: page.locator('#summary, #subtask-summary') }).first(),
+  type: (dialog: Locator): Locator => dialog.locator('#subtask-type, #issuetype-field, select#issuetype').filter({ visible: true }).first(),
+  summary: (dialog: Locator): Locator => dialog.locator('#subtask-summary, #summary'),
+  description: (dialog: Locator): Locator => dialog.locator('#subtask-description, #description'),
+  submit: (dialog: Locator): Locator => dialog.locator('#subtask-submit, #create-subtask-submit, #create-issue-submit, input[type=submit], button[type=submit]').first(),
+  createdLink: (page: Page): Locator => page.getByRole('status').getByRole('link', { name: ISSUE_KEY }).or(page.locator('a.issue-created-key')).first(),
+}
+
+// Селекторы фактической связи дочерней карточки с родителем.
+export const issueSel = {
+  parentValue: (page: Page): Locator => page.locator('#parent-val, #parent_issue_summary, #parent-issuekey, #parentIssueKey, .parentIssue a.issue-link').first(),
 }

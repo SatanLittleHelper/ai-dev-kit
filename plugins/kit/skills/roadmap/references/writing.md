@@ -31,7 +31,7 @@ Concretely this usually means: additive changes (new module, new table, dual-wri
 8. Save the roadmap and any step folders under `docs/<feature-slug>/`. Run `init <slug>`, then `estimate <slug>` and `validate <slug>` using the CLI described in `roadmap/SKILL.md`. Keep the roadmap and state Git-tracked until `close` of the last step deletes the completed roadmap.
 9. Self-review pass (placeholders, internal contradictions, the Core Principle check on step ordering, ambiguous checkpoints, `Context` actually states goals and constraints) — fix inline, no separate round.
 10. Ask the user to review the written roadmap before proceeding.
-11. After approval, ask the user (don't auto-start) how to continue. Offer, alongside "just save it for later": **running ticket-drafting and plan-drafting in parallel** — a Jira-drafting skill (e.g. `jira-writer`) producing one paste-ready draft per ticket, and `references/batch-plan-validate.md` drafting/validating each checkpoint's implementation plan — both fed from the same roadmap checklist. Note explicitly that a Jira-drafting skill typically only *drafts* text for the user to paste into Jira's UI; it does not create tickets via API, so real ticket IDs come back from the user afterward and replace the `TBD` placeholders in the roadmap doc.
+11. After approval, offer to prepare Jira drafts and checkpoint plans in parallel from the same checklist (use `jira-writer` and `references/batch-plan-validate.md`), or save the roadmap for later. When the selected drafts are approved, offer to create them as one batch of subtasks of an existing parent, continue with another step, or defer. The batch workflow in `jira-writer/references/creating.md` checks the type and parent, presents the exact drafts for one confirmation, and writes verified keys to both roadmap files.
 
 ## Existing roadmaps
 
@@ -88,7 +88,7 @@ A roadmap carries no code — verification happens per-checkpoint, in that check
 - **Batch-asking all clarifying questions in one message.** Breaks the `brainstorming` dialogue discipline this reference inherits — one question at a time.
 - **Writing a PRD anyway.** The flow has no PRD documents — put goals and constraints in `Context`, step requirements in the step's design doc.
 - **Nesting every step into its own folder "to be safe."** Most steps are simple enough to stay a flat checklist line; over-nesting produces a pile of near-empty step folders nobody reads.
-- **Inventing Jira ticket numbers.** A ticket-drafting skill produces text to paste, not a created ticket — use `TBD` until the user reports back a real id.
+- **Inventing Jira ticket numbers.** Keep `TBD` until Jira returns a key and the batch verifies its parent.
 - **Deleting the roadmap by hand.** `close` of the last step removes it in the same PR; `finish` is only for roadmaps that were closed without that.
 - **Auto-starting ticket/plan drafting right after `approved`.** Design approval isn't "start coding" — ask how to proceed, same reasoning as after any other Plan Mode exit.
 - **A single number instead of a range.** Gives false precision; always `min–max`, in both flavours (manual and agent).

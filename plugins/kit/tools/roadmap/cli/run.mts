@@ -6,6 +6,7 @@ import { initRoadmap } from '../src/init.mts'
 import { markStep } from '../src/mark.mts'
 import { pickStep } from '../src/pick.mts'
 import { statusOf } from '../src/status.mts'
+import { setStepTicket } from '../src/ticket.mts'
 import { blocked, errorMessage, ok } from '../src/types.mts'
 import type { CommandResponse, Estimate, Range, Runner } from '../src/types.mts'
 import { validateRoadmaps } from '../src/validate.mts'
@@ -158,6 +159,9 @@ export function run(argv: string[], io: CliIo): number {
           : markStep(root, args.target ?? '', { ...args, manual, agent })
         break
       }
+      case 'ticket':
+        response = setStepTicket(root, args.target ?? '', { roadmap: args.roadmap, key: args.key ?? '' })
+        break
       case 'finish':
         response = finishRoadmap(root, args.target ?? '', {
           dryRun: args.dryRun,

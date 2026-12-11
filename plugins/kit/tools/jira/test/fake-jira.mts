@@ -29,6 +29,8 @@ export interface FakeState {
   users: FakeUser[]
   projects: { key: string; name: string }[]
   epics: { key: string; title: string }[]
+  // Ключи, для которых общая форма может предложить родителя подзадачи; пустой список — только epic (одиночное создание).
+  parents: string[]
   sprints: string[]
   types: string[]
   failMode: 'none' | 'noKey' | 'error' | 'fieldError' | 'linkWithoutKey'
@@ -38,6 +40,8 @@ export interface FakeState {
   serverVisualEditor: boolean
   issues: FakeIssue[]
   submits: number
+  createClicks: number
+  postDelayMs: number
   transitionLayout: 'classic' | 'classic-overflow' | 'menu'
   transitionOptions: { label: string; destination: string }[]
   transitionMode: 'success' | 'rejected' | 'unchanged' | 'redirect-after'
@@ -50,12 +54,24 @@ export interface FakeState {
   writeMode: 'ok' | 'rejected' | 'noReply'
   commentSaves: number
   editSaves: number
+  // Пакетное создание подзадач: типы, доступные формы, родительские действия и наблюдаемые результаты.
+  subtaskTypes: string[]
+  commonSubtaskParents: Record<string, boolean>
+  parentCreateActions: Record<string, boolean>
+  creationRoute: string
+  parentActionsUsed: number
+  hideChildRead: boolean
+  keySeq: number | undefined
 }
 export interface FakeJira {
   url: string
   state: FakeState
   reset(): void
   close(): Promise<void>
+  // Ожидание для I1: блокирует POST пункта (summary === hold) до releaseCreate.
+  holdCreate(key: string): void
+  releaseCreate(key: string): void
+  waitForSubmits(n: number): Promise<void>
 }
 
 const ivanov: FakeUser = { login: 'ivanov', name: 'Иван Иванов', email: 'ivanov@example.com' }
@@ -67,6 +83,7 @@ const defaultState = (): FakeState => ({
   users: [ivanov, { login: 'petrov', name: 'Пётр Петров', email: 'petrov@example.com' }],
   projects: [{ key: 'ABCD', name: 'Alpha D' }, { key: 'ABC', name: 'Alpha' }],
   epics: [{ key: 'ABC-12', title: 'Эпик' }],
+  parents: [],
   sprints: ['Спринт 5'],
   types: ['Task', 'Bug'],
   failMode: 'none',
@@ -76,6 +93,8 @@ const defaultState = (): FakeState => ({
   serverVisualEditor: false,
   issues: [],
   submits: 0,
+  createClicks: 0,
+  postDelayMs: 0,
   transitionLayout: 'menu',
   transitionOptions: [{ label: 'In Progress', destination: 'In Progress' }],
   transitionMode: 'success',
@@ -88,6 +107,13 @@ const defaultState = (): FakeState => ({
   writeMode: 'ok',
   commentSaves: 0,
   editSaves: 0,
+  subtaskTypes: ['Подзадача'],
+  commonSubtaskParents: {},
+  parentCreateActions: {},
+  creationRoute: '',
+  parentActionsUsed: 0,
+  hideChildRead: false,
+  keySeq: undefined,
 })
 
 const APP_HTML = readFileSync(new URL('./fake-jira-app.html', import.meta.url), 'utf8')
@@ -107,6 +133,10 @@ const send = (res: ServerResponse, status: number, type: string, body: string): 
 
 export async function startFakeJira(): Promise<FakeJira> {
   const state = defaultState()
+  // Управляемая задержка POST для I1: пока summary входит в holdKeys, сервер не отвечает.
+  const holdKeys = new Set<string>()
+  const holdResolvers = new Map<string, () => void>()
+  const awaitHold = (summary: string): Promise<void> => new Promise(resolve => { holdResolvers.set(summary, resolve) })
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://fake')
     if (req.method === 'GET' && !state.loggedIn && (url.pathname === '/' || url.pathname.startsWith('/browse/'))) {
@@ -139,6 +169,11 @@ export async function startFakeJira(): Promise<FakeJira> {
       send(res, 200, 'text/html', '<!doctype html><meta charset="utf-8"><h1>Login</h1>')
       return
     }
+    if (req.method === 'GET' && url.pathname === '/create-click') {
+      state.createClicks++
+      send(res, 200, 'text/plain', 'ok')
+      return
+    }
     if (req.method === 'POST' && url.pathname === '/api/issue') {
       const body = JSON.parse(await readBody(req))
       state.submits++
@@ -149,32 +184,48 @@ export async function startFakeJira(): Promise<FakeJira> {
         send(res, 500, 'application/json', '{"error":"boom"}')
         return
       }
-      const key = `${body.project}-${state.issues.length + 1}`
+      // I1: удержать ответ по выбранному пункту, пока тест не вызовет releaseCreate.
+      if (holdKeys.has(body.summary)) await awaitHold(body.summary)
+      const key = state.keySeq !== undefined ? `${body.project}-${state.keySeq++}` : `${body.project}-${state.issues.length + 1}`
+      if (body.route === 'parent-action') {
+        state.creationRoute = 'parent'
+        state.parentActionsUsed++
+      } else if (body.route === 'create-dialog') {
+        state.creationRoute = 'create-dialog'
+      }
       state.issues.push({ key, project: body.project, type: body.type, summary: body.summary, description: body.description, assignee: body.assignee, parent: body.parent, sprint: body.sprint })
       send(res, 200, 'application/json', JSON.stringify({ key, summary: body.summary }))
       return
     }
     const browse = url.pathname.match(/^\/browse\/([A-Z0-9_]+-\d+)$/)
     if (req.method === 'GET' && browse && !state.hideBrowse) {
-      const issue = state.issues.find(candidate => candidate.key === browse[1])
-      if (issue) {
+      const key = browse[1]
+      const issue = state.issues.find(candidate => candidate.key === key)
+      // Родительская карточка может не быть созданной задачей: страница родителя достижима по ключу.
+      const isParent = !issue && (state.parentCreateActions[key] !== undefined || state.commonSubtaskParents[key] !== undefined)
+      if (issue || isParent) {
         state.issueReads++
-        if (issue.key === 'ABC-42' && (state.redirectIssue || (state.transitionMode === 'redirect-after' && state.transitions > 0))) {
+        if (issue?.key === 'ABC-42' && (state.redirectIssue || (state.transitionMode === 'redirect-after' && state.transitions > 0))) {
           res.writeHead(302, { location: '/browse/ABC-43' })
           res.end()
           return
         }
+        const parent = issue && !state.hideChildRead ? issue.parent ?? null : null
         const data = JSON.stringify({
-          key: issue.key,
-          summary: issue.summary,
-          description: issue.description,
-          comments: issue.comments ?? [],
-          status: issue.status ?? 'Open',
+          key: issue?.key ?? key,
+          summary: issue?.summary ?? key,
+          description: issue?.description ?? '',
+          comments: issue?.comments ?? [],
+          status: issue?.status ?? 'Open',
           options: state.transitionOptions,
           layout: state.transitionLayout,
           users: state.users,
-          details: issue.reporter || issue.keepDetails ? { type: issue.type, created: issue.created, login: issue.reporter, name: state.users.find(user => user.login === issue.reporter)?.name ?? issue.reporter } : null,
-          assignee: issue.assignee && state.assignmentDisplayName ? state.assignmentDisplayName : issue.assignee ?? '',
+          parent,
+          // Страница родителя: есть ли действие создания подзадачи и какие типы оно предлагает.
+          createSubtask: state.parentCreateActions[key] === true,
+          subtaskTypes: state.subtaskTypes,
+          details: issue && (issue.reporter || issue.keepDetails) ? { type: issue.type, created: issue.created, login: issue.reporter, name: state.users.find(user => user.login === issue.reporter)?.name ?? issue.reporter } : null,
+          assignee: issue?.assignee && state.assignmentDisplayName ? state.assignmentDisplayName : issue?.assignee ?? '',
         }).replace(/</g, '\\u003c')
         send(res, 200, 'text/html', ISSUE_HTML.replace('__DATA__', () => data))
         return
@@ -229,7 +280,22 @@ export async function startFakeJira(): Promise<FakeJira> {
   return {
     url: `http://127.0.0.1:${port}`,
     state,
-    reset: () => { Object.assign(state, defaultState()) },
+    reset: () => {
+      holdKeys.clear()
+      for (const resolve of holdResolvers.values()) resolve()
+      holdResolvers.clear()
+      Object.assign(state, defaultState())
+    },
+    holdCreate: (key: string) => { holdKeys.add(key) },
+    releaseCreate: (key: string) => {
+      holdKeys.delete(key)
+      holdResolvers.get(key)?.()
+      holdResolvers.delete(key)
+    },
+    waitForSubmits: (n: number) => new Promise<void>(resolve => {
+      const check = () => { if (state.submits >= n) resolve(); else setTimeout(check, 10) }
+      check()
+    }),
     close: () => new Promise<void>(resolve => {
       server.closeAllConnections()
       server.close(() => resolve())
