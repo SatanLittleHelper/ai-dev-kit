@@ -33,11 +33,12 @@ function bugLines(decision: BugDecision | undefined, diagnosisPath: string | und
 
 const NATIVE_SIMPLIFY_AGENTS = ['claude']
 
-export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string; quick?: boolean; closeCommand?: string; decision?: BugDecision; diagnosisPath?: string } = {}): AgentPackage {
+export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { disagreements?: string[]; method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string; quick?: boolean; closeCommand?: string; decision?: BugDecision; diagnosisPath?: string } = {}): AgentPackage {
   if (stage === 'review') {
     return { stage, instructions: [
       'Ревью кода запускает код: выполните flow submit, затем flow wait.',
       'Ответ annotated содержит замечания: исправьте их и снова выполните flow submit. Ответ approved закрывает стадию сам.',
+      ...(options.disagreements ?? []),
     ] }
   }
   if (stage === 'pr') {

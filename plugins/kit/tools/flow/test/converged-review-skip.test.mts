@@ -185,15 +185,15 @@ test('U8: exhausted на ручном маршруте — правка даёт
   assert.equal(calls.review.length, 3, 'новый цикл не начат')
 })
 
-// U9 · exhausted на авто-маршруте: правка перезапускает цикл (сторожевой).
-test('U9: exhausted на авто-маршруте — правка перезапускает цикл', () => {
+// U9 · exhausted на авто-маршруте окончателен: правка цикл не перезапускает.
+test('U9: exhausted на авто-маршруте — правка не перезапускает цикл', () => {
   const root = tempRoot(); begin(root, 'A2'); seedRules(root)
   config(root, { skipPlannotator: { spec: true } })
   const draft = designDraft(root)
-  const { runners, calls } = stubRunners({ review: [issues, issues, atCap, converged] })
+  const { runners, calls } = stubRunners({ review: [issues, issues, issues, issues, atCap, converged] })
   const submit = () => submitDraft({ root, cwd: root, id: 'A2', runners, now })
-  submit(); submit(); submit()                           // → exhausted
+  for (let i = 0; i < 5; i += 1) submit()                // → exhausted после пятой итерации
   writeFileSync(draft, `${spec}\n\nПравка для новой версии.`)
-  assert.equal(submit().result, 'approved')              // новый цикл сошёлся и авто-закрылся
-  assert.equal(calls.review.length, 4, 'после правки exhausted стартовал новый цикл')
+  assert.equal(submit().result, 'blocked')               // цикл не перезапускается
+  assert.equal(calls.review.length, 5, 'после правки новый цикл не стартовал')
 })

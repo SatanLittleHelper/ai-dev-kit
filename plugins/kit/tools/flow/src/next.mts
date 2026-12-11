@@ -9,9 +9,11 @@ import { blocked, currentStage } from './responses.mts'
 import { loadRules } from './rules.mts'
 import { detectStacks } from './stack.mts'
 import { IMPLEMENT_METHODS, isAgentStage } from './stages.mts'
-import type { AgentStageName } from './stages.mts'
+import type { AgentStageName, DocumentStageName } from './stages.mts'
 import { closeCommand } from './roadmap-sync.mts'
 import { agentPackage, isImplementMethod, methodQuestion } from './stage-work.mts'
+import { disagreementInstructions } from './disagreements.mts'
+import { documentPolicy, isReviewedStage } from './document-policy.mts'
 import { writeState } from './store.mts'
 import { resolve } from 'node:path'
 import { loadTask, withTaskLock } from './task-access.mts'
@@ -101,9 +103,19 @@ if (stage === 'implement' && method !== undefined) {
       ...(testPlan ? { testPlan } : {}),
       rulesDir: loadedRules.dir,
       rules: loadedRules.rules,
-      instructions: instructionsFor(stage, stacks, { testPlan, bug: state.type === 'bug', jira: state.tracker === 'jira', agent }),
+      instructions: [...instructionsFor(stage, stacks, { testPlan, bug: state.type === 'bug', jira: state.tracker === 'jira', agent }), ...(humanConnected(root, stage) ? disagreementInstructions(state) : [])],
     },
     ...(reset ? { reset } : {}),
+  }
+}
+
+// Человек подключён к документной стадии, если её показ в Plannotator не отключён настройкой.
+const humanConnected = (root: string, stage: DocumentStageName): boolean => {
+  if (!isReviewedStage(stage)) return true
+  try {
+    return !documentPolicy(root, stage).skipPlannotator
+  } catch {
+    return true
   }
 }
 
@@ -119,6 +131,6 @@ const diagnosisPath = (root: string, state: TaskState): string | undefined => {
 }
 
 function agentResponse(root: string, state: TaskState, stage: AgentStageName | 'review' | 'pr', agent: string | undefined, reset: ResetNotice | undefined): FlowResponse {
-  const options = { decision: state.decision, diagnosisPath: diagnosisPath(root, state), method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, quick: state.type === 'quick', closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
+  const options = { disagreements: stage === 'review' ? disagreementInstructions(state) : undefined, decision: state.decision, diagnosisPath: diagnosisPath(root, state), method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, quick: state.type === 'quick', closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
   return { result: 'ok', task: state.id, stage, agentPackage: agentPackage(state.id, stage, options), ...(reset ? { reset } : {}) }
 }
