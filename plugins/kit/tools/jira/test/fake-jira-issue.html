@@ -3,7 +3,7 @@
 <h1 id="key-val"></h1>
 <div id="opsbar-opsbar-transitions"></div>
 <script>
-  const { key, status, options, layout, users, assignee, summary, description, comments: savedComments, details, parent: parentKey, createSubtask, subtaskTypes } = __DATA__
+  const { key, status, options, layout, users, assignee, summary, description, comments: savedComments, details, parent: parentKey, createSubtask, subtaskTypes, subtasks, freezeSubtaskList } = __DATA__
   const toolbar = document.querySelector('#opsbar-opsbar-transitions')
   document.querySelector('#key-val').textContent = key
 
@@ -62,6 +62,14 @@
     // Фактическая связь дочерней карточки с родителем: читается get-issue для проверки.
     newElement('a', { id: 'parent-val', href: '/browse/' + parentKey, textContent: parentKey }, document.body)
   }
+  // Блок подзадач родителя, как #view-subtasks в Jira Server: ссылки с ключами обновляются на месте.
+  const subtaskList = newElement('div', { id: 'view-subtasks' }, document.body)
+  const addSubtaskRow = child => {
+    const row = newElement('div', { className: 'issuerow' }, subtaskList)
+    newElement('a', { className: 'issue-link', href: '/browse/' + child.key, textContent: child.key }, row)
+    newElement('span', { className: 'stsummary', textContent: child.summary }, row)
+  }
+  subtasks.forEach(addSubtaskRow)
   if (createSubtask) {
     // Действие создания подзадачи из контекста родителя; список типовparentId формы подзадач.
     const action = newElement('button', { id: 'create-subtask-action', type: 'button', textContent: 'Create sub-task' }, document.body)
@@ -80,8 +88,11 @@
         }) })
         const created = await result.json()
         dialog.remove()
-        const toast = newElement('div', { role: 'status' }, document.body)
-        newElement('a', { href: '/browse/' + created.key, textContent: created.key }, toast)
+        // Реальная Jira: уведомление называет родителя и не ссылается на новую задачу.
+        const flag = newElement('div', { className: 'aui-flag' }, document.body)
+        flag.setAttribute('role', 'alert')
+        newElement('div', { className: 'aui-message-success', textContent: key + ' был обновлен.' }, flag)
+        if (!freezeSubtaskList) addSubtaskRow({ key: created.key, summary: summaryField.value })
       })
     })
   }

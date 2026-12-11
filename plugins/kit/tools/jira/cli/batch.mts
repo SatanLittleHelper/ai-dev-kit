@@ -12,7 +12,7 @@ import { issueUrl, loadConfig } from '../src/config.mts'
 import type { JiraConfig } from '../src/config.mts'
 import { CliError, EXIT, firstLine } from '../src/errors.mts'
 import { assertNoLintErrors, lintMarkup, lintTitle } from '../src/draft/lint.mts'
-import { createSubtaskIssue, inspectSubtask } from '../src/scenarios/create-subtask.mts'
+import { createSubtaskIssue, inspectSubtask, takeParentInWork } from '../src/scenarios/create-subtask.mts'
 import type { SubtaskPreflight } from '../src/scenarios/create-subtask.mts'
 import { getIssue } from '../src/scenarios/get-issue.mts'
 import type { BatchArgs } from './args.mts'
@@ -41,7 +41,7 @@ export async function runBatch(args: BatchArgs, io: Io, session: <T>(config: Jir
     }
 
     const config = loadConfig(root, io.readFile)
-    const maySubmit = args.action === 'create' || args.action === 'resume' || (args.action === 'reconcile' && Boolean(args.key))
+    const maySubmit = args.action === 'create' || args.action === 'resume'
     const dryRun = 'dryRun' in args ? args.dryRun : undefined
     if (maySubmit && (dryRun ?? config.dryRun ?? false)) {
       throw new CliError('Пробный запуск включён. Для отправки пакетных карточек укажите --no-dry-run.', EXIT.FAILURE, 'batch')
@@ -77,9 +77,16 @@ export async function runBatch(args: BatchArgs, io: Io, session: <T>(config: Jir
     let page: Page
     let route: SubtaskPreflight
     let confirmed: BatchManifest
+    const warnings: string[] = []
     const deps: BatchDependencies = {
       withSession: action => session(config, p => { page = p; return action() }),
-      inspect: async m => { confirmed = m; return route = await inspect(page,m) },
+      inspect: async m => {
+        confirmed = m
+        route = await inspect(page,m)
+        const warning = await takeParentInWork(page, config, m.parent, timeoutMs)
+        if (warning) warnings.push(warning)
+        return route
+      },
       create: async (_item, snapshot, onCreated) => {
         try {
           const created = await createSubtaskIssue(page, { request: request(confirmed), preflight: route, item: snapshot,
@@ -105,7 +112,7 @@ export async function runBatch(args: BatchArgs, io: Io, session: <T>(config: Jir
       ? await reconcileBatch(path, args.step, args.key ? { kind: 'key', key: args.key, url: issueUrl(config.baseUrl,args.key) } : { kind: 'absent' }, deps)
       : await processBatch(path, { manifest, confirm: args.confirm ?? fingerprintBatch(manifest),
         mode: args.action === 'create' ? 'create' : args.manifest ? 'replace' : 'resume' }, deps)
-    io.out(JSON.stringify(result))
+    io.out(JSON.stringify(warnings.length ? { ...result, warnings } : result))
     return result.result === 'completed' ? 0 : EXIT.FAILURE
   } catch (error) {
     if (error instanceof CliError) throw error

@@ -125,13 +125,16 @@ test('I11: ключ сохраняется до недоступного чте�
   assert.equal(readBatch(h.statePath).items[0]?.parentCheck, 'unknown')
 })
 
-test('I12: найденный вручную ключ восстанавливает unknown и продолжает очередь', async () => {
+test('I12: найденный вручную ключ восстанавливает unknown, очередь продолжает только resume', async () => {
   const h = batchSandbox(fake, ['A1', 'A2'], { A1: { status: 'unknown', reason: 'обрыв после POST' } })
   const submitsBeforeReconcile = fake.state.submits
   fake.state.issues.push({ key: 'ACD-101', project: 'ACD', type: 'Подзадача', summary: 'A1', description: '', parent: 'ACD-42' })
   const recovered = await h.run(['batch', 'reconcile', 'roadmap-release', 'A1', '--key', 'ACD-101'])
+  assert.equal(recovered.code, 0, recovered.stderr + recovered.stdout)
+  assert.equal(fake.state.submits, submitsBeforeReconcile)
+  assert.equal(h.roadmapTicket('A1'), 'ACD-101')
   const resumed = await h.run(['batch', 'resume', 'roadmap-release'])
-  assert.equal(recovered.code, 0, recovered.stderr + recovered.stdout); assert.equal(resumed.code, 0)
+  assert.equal(resumed.code, 0)
   assert.equal(fake.state.submits - submitsBeforeReconcile, 1); assert.equal(fake.state.issues.filter(issue => issue.summary === 'A2').length, 1)
   assert.equal(h.roadmapTicket('A1'), 'ACD-101')
   const duplicate = batchSandbox(fake, ['A1','A2'], { A1: { status: 'created', key: 'ACD-101', parentCheck: 'match', roadmapWritten: true } })
@@ -231,4 +234,54 @@ test('I15: подтверждённое отсутствие разрешает 
   const out = await h.run(['batch', 'resume', 'roadmap-release', '--manifest', updated, '--confirm', reinspected.fingerprint])
   assert.equal(out.code, 0, out.stderr + out.stdout); assert.equal(fake.state.submits, 2)
   assert.match(readBatch(h.statePath).items[0]?.key ?? '', /^ACD-/)
+})
+
+test('I16: родитель в начальном статусе берётся в работу один раз перед первой подзадачей', async () => {
+  const h = batchSandbox(fake, ['A1', 'A2'], { type: 'Подзадача', parent: 'ACD-42' })
+  fake.state.types = ['Задача']
+  fake.state.issues.push({ key: 'ACD-42', project: 'ACD', type: 'Задача', summary: 'Родитель', description: '', status: 'Open' })
+  fake.state.transitionOptions = [{ label: 'В работе', destination: 'В работе' }]
+  const inspected = await h.inspect()
+  const out = await h.run(['batch', 'create', '--manifest', h.manifest, '--confirm', inspected.fingerprint])
+  assert.equal(out.code, 0, out.stderr + out.stdout)
+  assert.equal(fake.state.transitions, 1)
+  assert.equal(fake.state.issues.find(issue => issue.key === 'ACD-42')?.status, 'В работе')
+  assert.equal(fake.state.issues.filter(issue => issue.parent === 'ACD-42').length, 2)
+})
+
+test('I17: родитель уже в работе не переводится', async () => {
+  const h = batchSandbox(fake, ['A1'], { type: 'Подзадача', parent: 'ACD-42' })
+  fake.state.types = ['Задача']
+  fake.state.issues.push({ key: 'ACD-42', project: 'ACD', type: 'Задача', summary: 'Родитель', description: '', status: 'В работе' })
+  fake.state.transitionOptions = [{ label: 'В работе', destination: 'В работе' }]
+  const inspected = await h.inspect()
+  const out = await h.run(['batch', 'create', '--manifest', h.manifest, '--confirm', inspected.fingerprint])
+  assert.equal(out.code, 0, out.stderr + out.stdout)
+  assert.equal(fake.state.transitions, 0)
+})
+
+test('I18: отказ перехода родителя не отменяет создание и попадает в отчёт', async () => {
+  const h = batchSandbox(fake, ['A1'], { type: 'Подзадача', parent: 'ACD-42' })
+  fake.state.types = ['Задача']
+  fake.state.issues.push({ key: 'ACD-42', project: 'ACD', type: 'Задача', summary: 'Родитель', description: '', status: 'Open' })
+  fake.state.transitionOptions = [{ label: 'В работе', destination: 'В работе' }]
+  fake.state.transitionMode = 'rejected'
+  const inspected = await h.inspect()
+  const out = await h.run(['batch', 'create', '--manifest', h.manifest, '--confirm', inspected.fingerprint])
+  assert.equal(out.code, 0, out.stderr + out.stdout)
+  assert.equal(fake.state.issues.filter(issue => issue.parent === 'ACD-42').length, 1)
+  assert.match(JSON.parse(out.stdout).warnings.join('\n'), /ACD-42/)
+})
+
+test('I19: ключ подзадачи, не появившейся в списке родителя, даёт unknown с названием и родителем', async () => {
+  const h = batchSandbox(fake, ['A1'], { type: 'Подзадача', parent: 'ACD-42' })
+  fake.state.types = ['Задача']; fake.state.freezeSubtaskList = true
+  const inspected = await h.inspect()
+  const out = await h.run(['batch', 'create', '--manifest', h.manifest, '--confirm', inspected.fingerprint])
+  assert.notEqual(out.code, 0)
+  assert.equal(fake.state.submits, 1)
+  const item = readBatch(h.statePath).items[0]!
+  assert.equal(item.status, 'unknown')
+  assert.match(item.reason ?? '', /A1/)
+  assert.match(item.reason ?? '', /ACD-42/)
 })

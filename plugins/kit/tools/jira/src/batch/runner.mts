@@ -213,6 +213,9 @@ export async function processBatch(path: string, req: Request, deps: BatchDepend
         if (item.manualKey && item.key && item.key !== decision.key) item.rejectedKeys = [...(item.rejectedKeys ?? []), item.key]
         item.manualKey = true
         saveKey(path,state,item,decision)
+        // Сверка только записывает результат шага (родитель, роадмап); очередь продолжает batch resume.
+        const finish = async () => await finishItem(path, state, item, deps) ? { result: 'completed' as const, report: buildReport(state) } : stop(state, step)
+        return deps.withSession ? deps.withSession(finish) : finish()
       }
       const run = () => advance(path, state, req, deps)
       return deps.withSession ? deps.withSession(run) : run()

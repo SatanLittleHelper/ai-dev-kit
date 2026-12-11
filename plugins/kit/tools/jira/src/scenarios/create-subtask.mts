@@ -1,13 +1,17 @@
 // Предварительная проверка типов/родителя и создание подзадачи через общую форму или карточку родителя.
 // В обоих маршрутах ключ распознаётся и сохраняется (onCreated) до чтения самой карточки.
 import type { Locator, Page } from 'playwright-core'
-import { readIssue } from './transition-issue.mts'
+import { readIssue, transitionIssue } from './transition-issue.mts'
+import type { JiraConfig } from '../config.mts'
+import { JIRA_STATUS } from '../statuses.mts'
 import { openJira } from '../browser.mts'
 import { issueUrl } from '../config.mts'
 import { CliError, EXIT, firstLine } from '../errors.mts'
 import { sel, subtaskSel } from '../selectors.mts'
 import { keyAtStart } from '../issue-key.mts'
 import { choose, fieldOptions, notFoundWithOptions } from '../choose.mts'
+
+const POLL_MS = 250
 
 export interface SubtaskRequest {
   baseUrl: string
@@ -99,16 +103,31 @@ async function createViaDialog(page: Page, context: Context, request: SubtaskReq
   return result
 }
 
-// POST формы родителя: ждём всплывающую ссылку и извлекаем ключ.
-async function createdFromParent(page: Page, context: Context): Promise<{ key: string; url: string }> {
-  const link = subtaskSel.createdLink(page).filter({ visible: true })
-  try {
-    await link.first().waitFor({ timeout: context.timeoutMs })
-  } catch (error) {
-    throw new CliError(`Ожидание ссылки на подзадачу: ${firstLine(error)}. Состояние неизвестно, проверьте Jira.`, EXIT.UNKNOWN, 'confirmation')
+// Ключи подзадач из блока #view-subtasks карточки родителя; в реальной Jira это единственное место,
+// где новая подзадача появляется после отправки формы (уведомление называет только родителя).
+async function listedSubtasks(page: Page): Promise<{ key: string; text: string }[]> {
+  const rows = await subtaskSel.listRows(page).evaluateAll(items => items.map(item => ({
+    link: item.querySelector('a.issue-link')?.textContent?.trim() ?? '', text: item.textContent ?? '',
+  })))
+  return rows.flatMap(row => { const key = keyAtStart(row.link); return key ? [{ key, text: row.text }] : [] })
+}
+
+const unknownSubtask = (item: { title: string }, request: SubtaskRequest, reason: string): CliError =>
+  new CliError(`${reason} Подзадача «${item.title}» под ${request.parent}: проверьте список подзадач в Jira и не создавайте её повторно. Состояние неизвестно.`, EXIT.UNKNOWN, 'confirmation')
+
+// После POST формы родителя ждём в списке подзадач строку с названием шага, которой не было до отправки.
+async function createdFromParent(page: Page, context: Context, request: SubtaskRequest, item: { title: string }, before: Set<string>): Promise<{ key: string; url: string }> {
+  const deadline = Date.now() + context.timeoutMs
+  let candidates: string[] = []
+  do {
+    candidates = (await listedSubtasks(page)).filter(row => !before.has(row.key) && row.text.includes(item.title)).map(row => row.key)
+    if (candidates.length) break
+    await page.waitForTimeout(POLL_MS)
+  } while (Date.now() < deadline)
+  if (candidates.length !== 1) {
+    throw unknownSubtask(item, request, candidates.length ? `Найдено несколько новых подзадач (${candidates.join(', ')}).` : 'Новая подзадача не появилась в списке родителя.')
   }
-  const key = keyAtStart((await link.first().innerText()).trim())
-  if (!key) throw new CliError('В ссылке на подзадачу не распознан ключ. Состояние неизвестно.', EXIT.UNKNOWN, 'confirmation')
+  const key = candidates[0]
   const url = issueUrl(context.baseUrl, key)
   await context.onCreated?.(key, url)
   return { key, url }
@@ -123,8 +142,9 @@ async function createViaParent(page: Page, context: Context, request: SubtaskReq
   const text = dialog.locator('.field-group:has(#description) [data-mode="source"] button')
   if (await text.isVisible()) await text.click()
   await subtaskSel.description(dialog).fill(item.body)
+  const before = new Set((await listedSubtasks(page)).map(row => row.key))
   await subtaskSel.submit(dialog).click()
-  return createdFromParent(page, context)
+  return createdFromParent(page, context, request, item, before)
 }
 
 export interface SubtaskCreate {
@@ -141,4 +161,19 @@ export async function createSubtaskIssue(page: Page, create: SubtaskCreate): Pro
   return preflight.route === 'parent-action'
     ? createViaParent(page, context, request, preflight, item)
     : createViaDialog(page, context, request, item)
+}
+
+const INITIAL_STATUSES = [JIRA_STATUS.NEW, 'New', 'Open', 'To Do', 'Backlog'].map(name => name.toLowerCase())
+
+// Перед первой подзадачей берёт родителя в работу, если он ещё в начальном статусе. Ошибка не мешает
+// созданию: возвращается текст предупреждения для отчёта.
+export async function takeParentInWork(page: Page, config: JiraConfig, parent: string, timeoutMs: number): Promise<string | undefined> {
+  try {
+    const { status } = await readIssue(page, issueUrl(config.baseUrl, parent), parent)
+    if (!INITIAL_STATUSES.includes(status.toLowerCase())) return undefined
+    await transitionIssue(page, { key: parent, config, dryRun: false, timeoutMs })
+    return undefined
+  } catch (error) {
+    return `Родитель ${parent} не переведён в работу: ${error instanceof CliError ? error.message : firstLine(error)}`
+  }
 }
