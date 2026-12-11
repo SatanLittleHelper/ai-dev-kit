@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Перегенерирует копии общего кода в плагинах pr-flow, когда в коммит попал их источник, и добавляет копии в тот же коммит.
+# Включается один раз на клон: git config core.hooksPath .githooks (подробнее — «Commands» в CLAUDE.md).
+# Список каталогов копий должен совпадать с GROUPS в plugins/kit/tools/kit/src/copies.mts — это проверяет copies.test.mts.
+# Обходится git commit --no-verify; страхует от пропуска проверка `generate --check` в CI.
+
+set -euo pipefail
+
+SOURCES='^plugins/kit/tools/(forgejo/(src|cli)|shared|pr-flow/src)/'
+COPIES=(
+  mods/pr-flow/forgejo
+  mods/pr-flow/shared
+  mods/pr-flow/hooks/shared
+  plugins/pr-flow-codex/forgejo
+  plugins/pr-flow-codex/shared
+  plugins/pr-flow-codex/hooks/shared
+  plugins/pr-flow-codex/skills/pr-flow/SKILL.md
+)
+
+cd "$(git rev-parse --show-toplevel)"
+git diff --cached --name-only | grep -Eq "$SOURCES" || exit 0
+command -v node >/dev/null 2>&1 || { echo "pre-commit: нужен node, чтобы перегенерировать копии плагинов" >&2; exit 1; }
+
+echo "pre-commit: источники копий изменены, запускаю generate" >&2
+node plugins/kit/tools/kit/cli/main.mts generate >&2
+# Каталога копии может ещё не быть: git add на несуществующий путь падает.
+for path in "${COPIES[@]}"; do
+  if [ -e "$path" ] || [ -n "$(git ls-files -- "$path")" ]; then git add -A -- "$path"; fi
+done
+exit 0
