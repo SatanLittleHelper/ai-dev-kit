@@ -31,7 +31,7 @@ test('PL-U20: Orca доступна — выбирается Orca с полны�
   assert.equal(flagValue(args, '--base-branch'), 'origin/trunk')
   assert.equal(args.includes('--agent'), false)
   assert.equal(args.includes('--prompt'), false)
-  assert.equal(flagValue(args, '--reference'), 'KEY-1')
+  assert.equal(args.includes('--reference'), false)
   const launched = agentCall(runner.calls)?.args ?? []
   assert.equal(flagValue(launched, '--agent'), 'claude')
   assert.equal(flagValue(launched, '--worktree'), `path:${join(dirname(work), 'orca-rm-1')}`)
@@ -129,7 +129,7 @@ test('PL-U10: ключ из --ticket допускает шаг с Jira: TBD, з�
 
   assert.equal(res.result, 'ok')
   assert.notEqual(git(work, 'branch', '--list', 'ACD-300'), '')
-  assert.equal(flagValue(createCall(runner.calls)?.args ?? [], '--reference'), 'ACD-300')
+  assert.equal((createCall(runner.calls)?.args ?? []).includes('--reference'), false)
 })
 
 test('PL-U40: успешный запуск пишет запись реестра с путём из ответа Orca', () => {
