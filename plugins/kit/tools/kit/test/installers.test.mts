@@ -4,7 +4,7 @@ import { DEPS, REG, baseEntries, makeRepo, readJson, write, writeRegistry } from
 import { validate } from '../src/validate.mts'
 import { expectDrift, expectParity } from './support.mts'
 
-const BASE_OK = '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions pr-flow)\n'
+const BASE_OK = '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions)\n'
 const DEPS_OK = [
   { plugin: 'superpowers', marketplace: 'superpowers-marketplace', repo: 'obra/superpowers-marketplace' },
   { plugin: 'plannotator', marketplace: 'plannotator', repo: 'backnotprop/plannotator' },
@@ -16,7 +16,7 @@ const depFinding = (r: ReturnType<typeof validate>) => {
 }
 
 test('U44 забытый компонент в BASE_PLUGINS', () => {
-  const root = makeRepo(r => write(r, 'setup.sh', '#!/usr/bin/env bash\nBASE_PLUGINS=(kit pr-flow)\n'))
+  const root = makeRepo(r => write(r, 'setup.sh', '#!/usr/bin/env bash\nBASE_PLUGINS=(kit)\n'))
   expectDrift(validate(root), 'parity-setup', undefined, /quick-actions/)
   write(root, 'setup.sh', BASE_OK)
   expectParity(validate(root))
@@ -26,7 +26,7 @@ test('U45 BASE_PLUGINS содержит компонент с delivery.claude=fa
   const root = makeRepo(r => {
     const doc = readJson(r, REG)
     write(r, REG, JSON.stringify({ ...doc, components: [...doc.components, { id: 'no-claude', kind: 'mod', source: './mods/no-claude', delivery: { claude: false } }] }))
-    write(r, 'setup.sh', BASE_OK.replace('pr-flow)', 'pr-flow no-claude)'))
+    write(r, 'setup.sh', BASE_OK.replace('quick-actions)', 'quick-actions no-claude)'))
   })
   expectDrift(validate(root), 'parity-setup', undefined, /no-claude/)
   // контроль: восстанавливаем и список, и реестр (запись no-claude без каталога ломала бы fs-paths)
@@ -36,7 +36,7 @@ test('U45 BASE_PLUGINS содержит компонент с delivery.claude=fa
 })
 
 test('U46 BASE_PLUGINS содержит external-plugin', () => {
-  const root = makeRepo(r => write(r, 'setup.sh', BASE_OK.replace('pr-flow)', 'pr-flow angular-best-practices)')))
+  const root = makeRepo(r => write(r, 'setup.sh', BASE_OK.replace('quick-actions)', 'quick-actions angular-best-practices)')))
   expectDrift(validate(root), 'parity-setup', undefined, /angular-best-practices/)
   write(root, 'setup.sh', BASE_OK)
   expectParity(validate(root))

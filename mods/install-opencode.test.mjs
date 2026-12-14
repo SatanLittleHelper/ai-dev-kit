@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 // Реальный install-opencode.sh в git-репозитории с копией кита в .claude/ai-dev-kit.
 // Регрессия: расчёт KIT_REL через `node -e` читал аргументы из process.argv[2]/[3],
@@ -14,7 +14,7 @@ function fixture(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const cwd = join(root, 'project', '.claude', 'ai-dev-kit')
   mkdirSync(cwd, { recursive: true })
-  for (const dir of ['mods', 'rules', 'registry']) cpSync(dir, join(cwd, dir), { recursive: true })
+  for (const dir of ['mods', 'rules', 'registry', 'plugins/kit']) cpSync(dir, join(cwd, dir), { recursive: true })
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: join(root, 'project') }).status, 0)
   const run = (args = []) => spawnSync('bash', ['.claude/ai-dev-kit/mods/install-opencode.sh', ...args],
     { cwd: join(root, 'project'), encoding: 'utf8', timeout: 30_000 })
@@ -62,4 +62,22 @@ test('O4: путь к скиллам остаётся относительным
 
   assert.equal(result.status, 0, result.stdout + result.stderr)
   assert.deepEqual(f.config().skills, ['./.claude/ai-dev-kit/plugins/kit/skills'])
+})
+
+test('I9: OpenCode после install-opencode.sh получает навыки кита и плагин pr-flow-opencode, импорты которого разрешаются', t => {
+  const f = fixture(t)
+  assert.equal(f.run().status, 0)
+  const cfg = f.config()
+  const registry = JSON.parse(readFileSync(join(f.project, '.claude/ai-dev-kit/registry/components.json'), 'utf8'))
+  assert.ok(registry.components.some(entry => entry.id === 'pr-flow-opencode' && entry.source === './mods/pr-flow-opencode'),
+    'реестр должен описывать поставку OpenCode отдельной записью pr-flow-opencode')
+  assert.ok(cfg.skills.includes('./.claude/ai-dev-kit/plugins/kit/skills'))
+  const rel = cfg.plugins.find(path => path.endsWith('mods/pr-flow-opencode'))
+  assert.ok(rel, 'плагин pr-flow-opencode не подключён')
+  const dir = join(f.project, rel)
+  for (const file of ['index.ts', 'hooks.ts', 'forgejo.mts', 'package.json']) assert.ok(existsSync(join(dir, file)), `нет ${file}`)
+  // относительные импорты точки входа и обёртки существуют в установленной копии
+  for (const file of ['index.ts', 'forgejo.mts']) {
+    for (const [, spec] of readFileSync(join(dir, file), 'utf8').matchAll(/from '(\.[^']+)'/g)) assert.ok(existsSync(resolve(dir, spec)), `${file}: ${spec}`)
+  }
 })

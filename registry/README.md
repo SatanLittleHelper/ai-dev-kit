@@ -29,7 +29,7 @@
 - `{ … }` — остаётся в агенте, но с оверрайдом/extra (`source`, `skillsFrom`, `strict`, `skills`);
 - `true` — редкий явный «добавить сюда», на текущем составе не встречается.
 
-На сегодняшнем составе `delivery` есть лишь у 4 записей (`kit`, `quick-actions`, `pr-flow`, `nestjs-best-practices`) — всего 6 отклонений. Остальные 29 записей используют доставку по умолчанию (33 компонента всего).
+Запись `pr-flow-opencode` описывает мод OpenCode. Для Claude Code и Codex PR-flow доставляет `kit`.
 
 ## Классы (`kind`)
 
@@ -62,7 +62,7 @@ node plugins/kit/tools/kit/cli/main.mts generate --check
 node plugins/kit/tools/kit/cli/main.mts registry validate
 ```
 
-Команда `generate` обновляет оба marketplace-манифеста, `BASE_PLUGINS` в `setup.sh`, блок `skills` в `opencode.jsonc` и блок импортов в `rules/RULES.md`. Она же обновляет копии ядра `pr-flow` в `hooks/shared/` и копии `src/` и `cli/` Forgejo CLI в `forgejo/` для `mods/pr-flow` и `plugins/pr-flow-codex`. Из общего шаблона она генерирует `plugins/pr-flow-codex/skills/pr-flow/SKILL.md`. Установщик OpenCode подставляет путь к сабмодулю и добавляет недостающие источники. Скрипт `rules/build-agents-md.sh` читает порядок правил из `rule:RULES.imports` и обновляет свой блок в проектном `AGENTS.md`.
+Команда `generate` обновляет оба marketplace-манифеста, `BASE_PLUGINS` в `setup.sh`, блок `skills` в `opencode.jsonc` и блок импортов в `rules/RULES.md`. Из шаблона инструкций PR-flow команда генерирует единственную копию `plugins/kit/skills/pr-flow/SKILL.md`. Хуки внутри `kit` используют исходники PR-flow и Forgejo CLI из того же плагина. Установщик OpenCode подставляет путь к сабмодулю и добавляет недостающие источники. Скрипт `rules/build-agents-md.sh` читает порядок правил из `rule:RULES.imports` и обновляет свой блок в проектном `AGENTS.md`.
 
 `generate --check` сверяет сгенерированный вывод без записи. `registry validate` проверяет состав, поля и пути компонентов и выдаёт подробную диагностику расхождений.
 

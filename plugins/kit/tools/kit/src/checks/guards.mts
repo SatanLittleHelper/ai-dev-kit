@@ -7,6 +7,7 @@ export function checkGuards(
   doc: unknown,
   exists: (path: string) => boolean,
   hooks: Readonly<Record<'claude' | 'codex', readonly string[]>>,
+  declared: (agent: 'claude' | 'codex') => boolean = () => true,
 ): Finding[] {
   const findings: Finding[] = []
   const report = (message: string, channel?: Agent) => findings.push({ check: 'guards', message, channel })
@@ -17,7 +18,7 @@ export function checkGuards(
   }
 
   const modSource = (id: unknown, agent: Agent): unknown => {
-    const entry = entries.find(item => item.id === id && item.kind === 'mod')
+    const entry = entries.find(item => item.id === id && (item.kind === 'mod' || item.kind === 'skill-plugin'))
     return entry && channelSource(entry, agent)
   }
   const listed: Record<string, Set<string>> = { claude: new Set(), codex: new Set(), opencode: new Set() }
@@ -40,6 +41,9 @@ export function checkGuards(
       } else if (typeof impl.core === 'string') {
         if (!exists(impl.core)) report(`${where}: нет файла ${impl.core}`, agent)
         if (modSource(impl.mod, agent) === undefined) report(`${where}: мод «${String(impl.mod)}» этому агенту не доставляется`, agent)
+        if (impl.mod === 'kit' && agent !== 'opencode' && !declared(agent)) {
+          report(`${where}: нет декларации хука PR-flow в kit для этого агента`, agent)
+        }
       } else if (typeof impl.plugin === 'string' && agent === 'opencode') {
         const source = modSource(impl.plugin, agent)
         if (typeof source !== 'string' || !exists(source)) {

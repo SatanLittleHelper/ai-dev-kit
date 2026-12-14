@@ -5,7 +5,7 @@ const GENERIC = { tempDir: 'во временной папке системы', 
 export const claudeParams = (pluginRoot: string): Params => ({
   tempDir: 'в scratchpad',
   writeTool: 'инструментом Write',
-  forgejoCli: `${pluginRoot}/forgejo.mts`,
+  forgejoCli: `${pluginRoot}/hooks/forgejo.mts`,
 })
 
 export const openCodeParams = (kitRoot: string): Params => ({
@@ -15,7 +15,7 @@ export const openCodeParams = (kitRoot: string): Params => ({
 
 export const CODEX_PARAMS: Params = {
   ...GENERIC,
-  forgejoCli: '<каталог-навыка>/../../forgejo.mts',
+  forgejoCli: '<каталог-навыка>/../../hooks/forgejo.mts',
   validate: 'sh "<каталог-навыка>/../../hooks/validate.sh" "<base>" "<файл-описания>"',
 }
 
@@ -49,7 +49,7 @@ export function buildInstructions({ tempDir, writeTool, forgejoCli, validate }: 
 export const codexSkill = (): string => [
   '---',
   'name: pr-flow',
-  'description: Используй по запросу создать PR, например «сделай ПР», «открой pull request» или «create a PR».',
+  'description: Только для Codex: используй по запросу создать PR, например «сделай ПР», «открой pull request» или «create a PR». В Claude Code и OpenCode PR-flow обеспечивают их мод и плагин, этот навык там не применяй.',
   '---',
   '',
   '`<каталог-навыка>` — абсолютный каталог этого SKILL.md из подключённого навыка или контекста хука. Если определить его не удалось, остановись и предложи восстановить плагин.',

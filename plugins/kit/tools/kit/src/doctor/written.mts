@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { join } from 'node:path'
 import { claudeImport, projectClaudeImport, projectClaudeSettings } from '../adapters/claude.mts'
-import { appendCodexPlugin, CodexConfigMergeBlocked, codexPluginHeader, codexPluginNames, projectCodexConfig, projectCodexHooks } from '../adapters/codex.mts'
+import { appendCodexPlugin, CodexConfigMergeBlocked, codexPluginNames, projectCodexConfig, projectCodexHooks } from '../adapters/codex.mts'
 import { parseOpenCodeConfig, projectOpenCodeConfig } from '../adapters/opencode.mts'
 import { MARKETPLACE, parseJson, sessionHooks, type Hook } from '../adapters/shared.mts'
 import type { Artifact } from '../adapter.mts'
@@ -75,11 +75,13 @@ function checkToggles(states: Doc, keys: string[], field: string): void {
   }
 }
 
-// Проверка коммита живёт в ядре pr-flow: выключенный мод выключает и её, молчать об этом нельзя.
+// Проверка коммита живёт в ядре PR-flow, которое доставляет kit: выключенный kit выключает и её, молчать об этом нельзя.
 function commitGuard(agent: 'claude' | 'codex', path: string, states: Doc): DoctorCheck[] {
-  const key = pluginKey('pr-flow')
+  const key = pluginKey('kit')
   return states[key] === false
-    ? [check(agent, 'written', 'guard:commit-message', 'warning', `${path}: проверка сообщения коммита не работает, отключён мод pr-flow`, `включите ${key} в ${path}`)]
+    ? [check(agent, 'written', 'guard:commit-message', 'warning',
+      `${path}: новые защиты PR-flow выключены, включите kit; работа прежних защит зависит от доступной копии старого плагина и состояния агента`,
+      `включите ${key} в ${path}`)]
     : []
 }
 
@@ -115,14 +117,14 @@ function claudeSettings(doc: Doc, existing: Record<string, string>, context: Con
 function codexSettings(doc: Doc, existing: Record<string, string>, context: Context, state: WrittenState): DoctorCheck[] {
   const sections = object(doc.plugins)
   const toggles = Object.fromEntries(Object.entries(sections)
-    .filter(([, section]) => isObject(section) && Object.hasOwn(section, 'enabled'))
-    .map(([key, section]) => [key, object(section).enabled]))
+    .filter(([, section]) => section === false || (isObject(section) && Object.hasOwn(section, 'enabled')))
+    .map(([key, section]) => [key, section === false ? false : object(section).enabled]))
   const stacks = stackSelection(context, 'codex', toggles)
   const names = codexPluginNames(context.entries, [...stacks.selected, ...stacks.disabled])
   const keys = names.map(pluginKey)
   checkToggles(toggles, [...keys, ...stacks.available.map(pluginKey)], 'plugins')
   for (const key of keys) {
-    if (Object.hasOwn(sections, key) && !isObject(sections[key])) throw new Error(`plugins.${key}: ожидалась таблица`)
+    if (Object.hasOwn(sections, key) && sections[key] !== false && !isObject(sections[key])) throw new Error(`plugins.${key}: ожидалась таблица`)
   }
 
   let next = doc
@@ -150,16 +152,11 @@ function codexSettings(doc: Doc, existing: Record<string, string>, context: Cont
   return checks
 }
 
-// Установщик распознаёт только буквальный заголовок. Установка kit также добавляет pr-flow.
+// Установщик добавляет секцию лишь для ключа, которого ещё нет в разобранном конфиге.
 export function canInstallCodexPlugin(text: string, key: string): boolean {
-  const keys = key === pluginKey('kit') ? [key, pluginKey('pr-flow')] : [key]
-  const lines = text.split('\n').map(line => line.trim())
-  let merged = text
-  for (const id of keys) {
-    if (!lines.includes(codexPluginHeader(id))) merged = appendCodexPlugin(merged, id)
-  }
   try {
-    parseCodexConfig(merged)
+    const plugins = object(parseCodexConfig(text).plugins)
+    if (!Object.hasOwn(plugins, key)) parseCodexConfig(appendCodexPlugin(text, key))
     return true
   } catch {
     return false

@@ -33,4 +33,12 @@ describe('инструкции pr-flow', () => {
     assert.match(codex, /validate\.sh/)
     for (const text of [claude, opencode]) assert.doesNotMatch(text, /validate\.sh/)
   })
+
+  test('U4: шаблон навыка Codex содержит запуск проверки и остановку при отказе', () => {
+    const codex = buildInstructions(CODEX_PARAMS)
+    assert.match(codex, /hooks\/validate\.sh/)
+    assert.match(codex, /При ненулевом статусе покажи диагностику и остановись/)
+    assert.match(codex, /Этот шаг нужен и при включённых хуках/)
+    assert.match(codex, /<каталог-навыка>\/\.\.\/\.\.\/hooks\/forgejo\.mts/)
+  })
 })

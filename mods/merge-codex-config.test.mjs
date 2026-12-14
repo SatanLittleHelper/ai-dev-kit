@@ -31,3 +31,21 @@ test('C2: существующее содержимое сохраняется, 
   assert.match(text, /\[plugins\."kit@ai-dev-kit"\]\nenabled = false/);
   assert.match(text, /\[plugins\."quick-actions@ai-dev-kit"\]\nenabled = true/);
 });
+
+for (const config of [
+  'plugins = { "kit@ai-dev-kit" = { enabled = true } }\n',
+  "plugins.'kit@ai-dev-kit'.enabled = false\n",
+]) {
+  test(`миграция сохраняет существующую запись: ${config.trim()}`, () => {
+    const file = fresh(config);
+    assert.equal(run(file, 'kit@ai-dev-kit').status, 0);
+    assert.equal(readFileSync(file, 'utf8'), config);
+  });
+}
+
+test('миграция не меняет невалидный TOML', () => {
+  const config = '[plugins\nнекорректно';
+  const file = fresh(config);
+  assert.equal(run(file, 'kit@ai-dev-kit').status, 1);
+  assert.equal(readFileSync(file, 'utf8'), config);
+});

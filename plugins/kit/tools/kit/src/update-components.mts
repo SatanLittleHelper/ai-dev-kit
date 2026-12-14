@@ -15,7 +15,13 @@ export function componentRows(root: string, agents: Agent[], runner: Runner, ste
   for (const channel of ['claude', 'codex'] as const) {
     if (!agents.includes(channel)) continue
     const names = channel === 'claude' ? marketplaceNames(root) : ['kit', ...Object.keys(STACK_PLUGINS)]
-    const states: Record<string, unknown> = channel === 'claude' ? claudePlugins(root) : codexPlugins(root)
+    let states: Record<string, unknown>
+    try {
+      states = channel === 'claude' ? claudePlugins(root) : codexPlugins(root)
+    } catch (error) {
+      rows.push({ id: 'config', channel, status: 'failed', reason: (error as Error).message })
+      continue
+    }
     const selected = selectPlugins(root, names, states)
     for (const id of names) {
       const add = (status: ComponentRow['status'], reason?: string) => rows.push({ id, channel, status, ...(reason ? { reason } : {}) })

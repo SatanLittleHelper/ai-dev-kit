@@ -67,15 +67,15 @@
       "agents": {
         "claude": {
           "core": "plugins/kit/tools/pr-flow/src/commit.ts",
-          "mod": "pr-flow"
+          "mod": "kit"
         },
         "codex": {
           "core": "plugins/kit/tools/pr-flow/src/commit.ts",
-          "mod": "pr-flow"
+          "mod": "kit"
         },
         "opencode": {
           "core": "plugins/kit/tools/pr-flow/src/commit.ts",
-          "mod": "pr-flow"
+          "mod": "pr-flow-opencode"
         }
       }
     },

@@ -140,17 +140,25 @@ export function parseCodexConfig(text: string): Record<string, unknown> {
 }
 
 export function codexPlugins(root: string): Record<string, boolean> {
+  const plugins = parseCodexConfig(readText(root, '.codex/config.toml')).plugins
   const result: Record<string, boolean> = {}
-  let current: string | null = null
-  for (const line of readText(root, '.codex/config.toml').split('\n')) {
-    const header = line.match(/^\s*\[plugins\."([^"]+)"\]\s*$/)
-    if (header) {
-      current = header[1]
-      result[current] = true
-    } else if (/^\s*\[/.test(line)) current = null
-    else if (current && /^\s*enabled\s*=\s*false\b/.test(line)) result[current] = false
+  if (isObject(plugins)) {
+    for (const [key, value] of Object.entries(plugins)) result[key] = !(value === false || (isObject(value) && value.enabled === false))
   }
   return result
+}
+
+export function channelStates(root: string, agents: Agent[]): Partial<Record<'claude' | 'codex', Record<string, unknown>>> {
+  const states: Partial<Record<'claude' | 'codex', Record<string, unknown>>> = {}
+  for (const [agent, read] of [['claude', claudePlugins], ['codex', codexPlugins]] as const) {
+    if (!agents.includes(agent)) continue
+    try { states[agent] = read(root) } catch { /* ошибку сообщает шаг выбранного канала */ }
+  }
+  return states
+}
+
+export function channelPluginIds(root: string, agents: Agent[]): string[] {
+  return [...new Set(Object.values(channelStates(root, agents)).flatMap(Object.keys))]
 }
 
 export function selectPlugins(root: string, names: string[], states: Record<string, unknown>): string[] {

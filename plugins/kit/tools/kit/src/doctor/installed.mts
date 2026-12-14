@@ -1,14 +1,19 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { claudeImport } from '../adapters/claude.mts'
 import { KIT_PATH, MARKETPLACE, sessionHooks } from '../adapters/shared.mts'
+import { claudeInstance, codexInstance } from '../delivery.mts'
+import { LEGACY } from '../migrate-pr-flow.mts'
+import { claudePlugins, codexPlugins } from '../update-config.mts'
+import { prFlowChecks } from './pr-flow.mts'
 import { overrideOf } from '../project.mts'
 import { isObject, type Agent } from '../types.mts'
 import { script } from './fix.mts'
 import { check, type DoctorCheck } from './report.mts'
 import { canInstallCodexPlugin, configuredPaths, hookCommands, type Context, type WrittenState } from './written.mts'
 
-type Listing = { installed: Set<string> } | { reason: string }
+type Listing = { installed: Set<string>; doc: unknown } | { reason: string }
 
 const TIMEOUT = 5_000
 
@@ -47,10 +52,22 @@ function list(agent: 'claude' | 'codex', { root, runner }: Context): Listing {
   const r = runner.run(agent, args, root, { timeout: TIMEOUT, readOnly: true })
   if (r.code !== 0) return { reason: `${command}: код ${r.code} ${r.stderr.trim()}` }
   try {
-    const found = ids(JSON.parse(r.stdout), root)
-    if (found) return { installed: new Set(found) }
+    const doc: unknown = JSON.parse(r.stdout)
+    const found = ids(doc, root)
+    if (found) return { installed: new Set(found), doc }
   } catch {}
   return { reason: `${command}: неожиданный формат вывода` }
+}
+
+function prFlow(agent: 'claude' | 'codex', root: string, listing: Listing): DoctorCheck[] {
+  let states: Record<string, unknown>
+  try { states = agent === 'claude' ? claudePlugins(root) : codexPlugins(root) } catch { return [] }
+  const key = `kit@${MARKETPLACE}`
+  const kit = states[key] === true ? 'enabled' : states[key] === false ? 'disabled' : 'absent'
+  const instance = 'reason' in listing ? { unknown: listing.reason }
+    : agent === 'claude' ? claudeInstance(listing.doc, root)
+      : codexInstance(process.env.CODEX_HOME ?? join(homedir(), '.codex'), listing.doc)
+  return prFlowChecks(agent, { kit, instance, leftover: Object.hasOwn(states, LEGACY) })
 }
 
 function installedChecks(agent: 'claude' | 'codex', context: Context, written: WrittenState): DoctorCheck[] {
@@ -58,7 +75,7 @@ function installedChecks(agent: 'claude' | 'codex', context: Context, written: W
   const codexConfig = written.files.get('.codex/config.toml')?.text ?? ''
   if (!keys.length) return []
   const listing = list(agent, context)
-  return keys.map(key => {
+  const rows = keys.map(key => {
     const item = `installed:${key}`
     if ('reason' in listing) return check(agent, 'confirmed', item, 'unchecked', `${key}: ${listing.reason}`)
     if (listing.installed.has(key)) return check(agent, 'confirmed', item, 'ok', `${key} установлен`)
@@ -68,6 +85,7 @@ function installedChecks(agent: 'claude' | 'codex', context: Context, written: W
       : marketplace === MARKETPLACE ? script('mods/install-mods.sh', name) : script('dependencies/install.sh')
     return check(agent, 'confirmed', item, 'error', `${key} не установлен`, fix)
   })
+  return [...rows, ...prFlow(agent, context.root, listing)]
 }
 
 type Target = { path: string; type: 'file' | 'directory'; from: string; imports?: string }

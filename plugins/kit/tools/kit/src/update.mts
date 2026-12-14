@@ -2,13 +2,14 @@ import { spawnSync } from 'node:child_process'
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { delimiter, join, resolve, sep } from 'node:path'
 import {
-  MARKETPLACE, STACK_PLUGINS, SUBMODULE, UpdateBlocked, claudePlugins, codexPlugins, kitMissingDiagnosis,
+  MARKETPLACE, STACK_PLUGINS, SUBMODULE, UpdateBlocked, channelPluginIds, channelStates, claudePlugins, codexPlugins, kitMissingDiagnosis,
   marketplaceNames, readText, resolveAgents, saveAgents, selectPlugins, usesPrettier, validateAgentConfig,
 } from './update-config.mts'
 import { AGENTS, type Agent } from './types.mts'
 import { KIT_CLI } from './install/confirm.mts'
 import { componentRows, remainingActions, type ComponentRow, type Ran } from './update-components.mts'
 import { previewUpdate, renderPreviewText, workflowOf, type PreviewReport } from './update-preview.mts'
+import { migratePrFlow } from './migrate-pr-flow.mts'
 import { appendAfter, rollback, writeBefore, type RollbackReport } from './update-rollback.mts'
 
 export type RunResult = { code: number; stdout: string; stderr: string }
@@ -215,10 +216,6 @@ function formatPlan(root: string, agentsMdBefore: string): Plan {
   }
 }
 
-function pluginIds(root: string): string[] {
-  return [...new Set([...Object.keys(claudePlugins(root)), ...Object.keys(codexPlugins(root))])]
-}
-
 // old-объект может быть недоступен (shallow-клон): тогда остаётся пометка, остальной отчёт живой
 function appliedWorkflow(root: string, before: string, after: string, runner: Runner): NonNullable<UpdateReport['workflow']> {
   const git = (...args: string[]) => runner.run('git', ['-C', join(root, SUBMODULE), ...args], root)
@@ -227,11 +224,13 @@ function appliedWorkflow(root: string, before: string, after: string, runner: Ru
 }
 
 function apply(root: string, agents: Agent[], before: string, after: string, runner: Runner): UpdateReport {
-  const known = pluginIds(root)
+  const statesBefore = channelStates(root, agents)
+  const known = Object.values(statesBefore).flatMap(Object.keys)
   const agentsMd = readText(root, 'AGENTS.md')
   const steps: Step[] = [{ id: 'submodule', status: 'ok' }]
   const ran: Ran[] = []
   for (const plan of stepPlans(root, agents, runner)) steps.push(execute(plan, runner, root, ran))
+  steps.push(migratePrFlow(root, agents, runner, statesBefore))
   steps.push(execute(formatPlan(root, agentsMd), runner, root))
   try { appendAfter(root, before, after) } catch { /* журнал best-effort: его сбой не роняет обновление */ }
   const status = runner.run('git', ['status', '--short'], root).stdout
@@ -240,7 +239,7 @@ function apply(root: string, agents: Agent[], before: string, after: string, run
   return report(steps.some(step => step.status === 'failed') ? 'failed' : 'ok', {
     submodule: { before, after },
     steps,
-    addedPlugins: pluginIds(root).filter(id => !known.includes(id)),
+    addedPlugins: channelPluginIds(root, agents).filter(id => !known.includes(id)),
     changedFiles: status.split('\n').filter(Boolean),
     restartRequired: restartAgents.length > 0,
     components,
@@ -312,7 +311,7 @@ export function update(options: UpdateOptions, runner: Runner): { code: 0 | 1 | 
     if (options.preview) return finishPreview(previewUpdate(root, runner), options.text)
     if (options.agents !== undefined) validateAgentConfig(root)
     const agents = resolveAgents(root, options.agents)
-    claudePlugins(root) // невалидный settings.json останавливает команду до любых изменений
+    if (agents?.includes('claude')) claudePlugins(root) // сохраняем ранний отказ для выбранного канала Claude Code
     if (!agents) {
       return finish(report('needs-input', { question: QUESTION, agents: AGENTS.map(id => ({ id, selected: true })) }))
     }

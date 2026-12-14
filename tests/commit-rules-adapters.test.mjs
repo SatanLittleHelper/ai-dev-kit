@@ -20,6 +20,6 @@ test('U18 OpenCode отклоняет коммит с подписью', async (
 })
 
 test('U18 Codex отклоняет коммит с подписью', () => {
-  const out = JSON.parse(run('plugins/pr-flow-codex/hooks/codex.mts', { hook_event_name: 'PreToolUse', cwd: repo, tool_input: { command: COMMAND } }))
+  const out = JSON.parse(run('plugins/kit/hooks/codex.mts', { hook_event_name: 'PreToolUse', cwd: repo, tool_input: { command: COMMAND } }))
   assert.equal(out.hookSpecificOutput.permissionDecision, 'deny')
 })

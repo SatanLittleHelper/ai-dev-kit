@@ -1,31 +1,39 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { OC, REG, makeRepo, write } from './fixtures.mts'
+import { AG, OC, REG, makeRepo, write } from './fixtures.mts'
 import { validate } from '../src/validate.mts'
 import { expectDrift, expectParity } from './support.mts'
 
 test('U33 несуществующий канонический ./-путь и путь вне корня', () => {
-  const root = makeRepo(r => rmSync(join(r, 'mods/pr-flow'), { recursive: true }))
-  expectDrift(validate(root), 'fs-paths', undefined, /mods\/pr-flow/)
-  mkdirSync(join(root, 'mods/pr-flow'), { recursive: true })
+  const root = makeRepo(r => rmSync(join(r, 'mods/pr-flow-opencode'), { recursive: true }))
+  expectDrift(validate(root), 'fs-paths', undefined, /mods\/pr-flow-opencode/)
+  mkdirSync(join(root, 'mods/pr-flow-opencode'), { recursive: true })
   expectParity(validate(root))
   // H2: «внутри корня» обеспечивает FS-слой по realpath, а не строка inRoot: симлинк на
   // СУЩЕСТВУЮЩИЙ объект вне дерева — тоже дрейф (иначе `./link → ../outside` проходил бы)
   const outside = mkdtempSync(join(dirname(root), 'kit-outside-'))
   write(outside, 'placeholder', '')
-  rmSync(join(root, 'mods/pr-flow'), { recursive: true })
-  symlinkSync(outside, join(root, 'mods/pr-flow'), 'dir')
-  expectDrift(validate(root), 'fs-paths', undefined, /mods\/pr-flow/)
-  rmSync(join(root, 'mods/pr-flow'))
-  mkdirSync(join(root, 'mods/pr-flow'), { recursive: true })
+  rmSync(join(root, 'mods/pr-flow-opencode'), { recursive: true })
+  symlinkSync(outside, join(root, 'mods/pr-flow-opencode'), 'dir')
+  expectDrift(validate(root), 'fs-paths', undefined, /mods\/pr-flow-opencode/)
+  rmSync(join(root, 'mods/pr-flow-opencode'))
+  mkdirSync(join(root, 'mods/pr-flow-opencode'), { recursive: true })
   expectParity(validate(root))
 })
 
 test('U34 несуществующий путь delivery.codex.source', () => {
-  const root = makeRepo(r => rmSync(join(r, 'plugins/pr-flow-codex'), { recursive: true }))
-  expectDrift(validate(root), 'fs-paths', undefined, /pr-flow-codex/)
-  mkdirSync(join(root, 'plugins/pr-flow-codex'), { recursive: true })
+  const alternate = 'plugins/kit-codex-fixture'
+  const root = makeRepo(r => {
+    const registry = JSON.parse(readFileSync(join(r, REG), 'utf8'))
+    registry.components.find((entry: { id: string }) => entry.id === 'kit').delivery.codex = { source: `./${alternate}` }
+    write(r, REG, JSON.stringify(registry))
+    const catalog = JSON.parse(readFileSync(join(r, AG), 'utf8'))
+    catalog.plugins.find((entry: { name: string }) => entry.name === 'kit').source = `./${alternate}`
+    write(r, AG, JSON.stringify(catalog))
+  })
+  expectDrift(validate(root), 'fs-paths', undefined, /kit-codex-fixture/)
+  mkdirSync(join(root, alternate), { recursive: true })
   expectParity(validate(root))
 })
 

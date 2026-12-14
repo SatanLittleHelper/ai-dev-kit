@@ -3,6 +3,8 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'n
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { checkInventory, checkPaths } from './checks/fs.mts'
 import { sessionHooks } from './adapters/shared.mts'
+import { channelSource } from './project.mts'
+import { declaredHookProblems } from './hooks-declaration.mts'
 import { checkGuards } from './checks/guards.mts'
 import { checkDependencies, checkSetup, parseBasePlugins } from './checks/installers.mts'
 import { checkClaude, checkCodex, checkOpenCode } from './checks/parity.mts'
@@ -171,10 +173,15 @@ export function validate(root: string): Report {
   if (has('registry/guards.json') || has('rules/hooks')) {
     const guards = readDocument({ root, path: 'registry/guards.json', check: 'guards' })
     if ('error' in guards) return stop(guards.error)
+    const kit = entries.find(item => item.id === 'kit')
+    const declaredHooks = (agent: 'claude' | 'codex'): boolean => {
+      const source = kit && channelSource(kit, agent)
+      return typeof source === 'string' && declaredHookProblems(agent, join(root, source)).length === 0
+    }
     findings.push(...checkGuards(entries, guards.value, has, {
       claude: sessionHooks('claude').map(hook => hook.marker),
       codex: sessionHooks('codex').map(hook => hook.marker),
-    }))
+    }, declaredHooks))
   }
 
   return { ok: findings.length === 0, code: findings.length ? 1 : 0, findings }

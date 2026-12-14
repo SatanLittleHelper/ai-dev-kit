@@ -19,7 +19,8 @@ export function baseEntries(): RegistryEntry[] {
   return [
     { id: 'kit', kind: 'skill-plugin', source: './plugins/kit', delivery: { opencode: { skillsFrom: './plugins/kit/skills' } } },
     { id: 'quick-actions', kind: 'mod', source: './mods/quick-actions', delivery: { codex: false, opencode: { source: './mods/quick-actions-opencode' } } },
-    { id: 'pr-flow', kind: 'mod', source: './mods/pr-flow', delivery: { codex: { source: './plugins/pr-flow-codex' }, opencode: false } },
+    { id: 'pr-flow-opencode', kind: 'mod', source: './mods/pr-flow-opencode', delivery: { claude: false, codex: false } },
+    { id: 'pr-flow', kind: 'skill', source: './plugins/kit/skills/pr-flow' },
     { id: 'angular-best-practices', kind: 'external-plugin', source: { ...ANGULAR } },
     { id: 'nestjs-best-practices', kind: 'external-plugin', source: { ...NESTJS }, delivery: { claude: { strict: false, skills: ['./skills/nestjs-best-practices'] } } },
     { id: 'superpowers', kind: 'external-tool', source: { marketplace: 'superpowers-marketplace', repo: 'obra/superpowers-marketplace' } },
@@ -49,13 +50,11 @@ export function baseArtifacts(root: string): void {
   write(root, CC, `${JSON.stringify({ name: 'ai-dev-kit', plugins: [
     { name: 'kit', source: './plugins/kit', description: 'скиллы кита — униформа канала, не сравнивается' },
     { name: 'quick-actions', source: './mods/quick-actions', description: 'кнопки' },
-    { name: 'pr-flow', source: './mods/pr-flow', description: 'поток ПР' },
     { name: 'angular-best-practices', source: { source: 'url', ...ANGULAR } },
     { name: 'nestjs-best-practices', source: { source: 'url', ...NESTJS }, strict: false, skills: ['./skills/nestjs-best-practices'] },
   ] }, null, 2)}\n`)
   write(root, AG, `${JSON.stringify({ name: 'ai-dev-kit', plugins: [
     { name: 'kit', source: './plugins/kit' },
-    { name: 'pr-flow', source: './plugins/pr-flow-codex' },
     { name: 'angular-best-practices', source: { source: 'url', ...ANGULAR } },
     { name: 'nestjs-best-practices', source: { source: 'url', ...NESTJS } },
   ] }, null, 2)}\n`)
@@ -63,11 +62,11 @@ export function baseArtifacts(root: string): void {
   write(root, OC, `{
   // скиллы кита
   "skills": ["./plugins/kit/skills"],
-  "plugins": ["./mods/quick-actions-opencode"],
+  "plugins": ["./mods/quick-actions-opencode", "./mods/pr-flow-opencode"],
   "commands": ["./extra/command"],
 }
 `)
-  write(root, SETUP, '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions pr-flow)\n')
+  write(root, SETUP, '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions)\n')
   write(root, DEPS, `${JSON.stringify([
     { plugin: 'superpowers', marketplace: 'superpowers-marketplace', repo: 'obra/superpowers-marketplace' },
     { plugin: 'plannotator', marketplace: 'plannotator', repo: 'backnotprop/plannotator' },
@@ -75,7 +74,7 @@ export function baseArtifacts(root: string): void {
 }
 
 export function baseDirs(root: string): void {
-  for (const dir of ['plugins/kit/skills/roadmap', 'plugins/kit/tools/flow/cli', 'mods/quick-actions', 'mods/pr-flow', 'mods/quick-actions-opencode', 'plugins/pr-flow-codex', 'rules/base']) mkdirSync(join(root, dir), { recursive: true })
+  for (const dir of ['plugins/kit/skills/roadmap', 'plugins/kit/tools/flow/cli', 'mods/quick-actions', 'mods/pr-flow-opencode', 'mods/quick-actions-opencode', 'plugins/kit/skills/pr-flow', 'rules/base']) mkdirSync(join(root, dir), { recursive: true })
   write(root, 'plugins/kit/tools/flow/cli/main.mts', '')
   write(root, 'rules/core.md', '')
 }

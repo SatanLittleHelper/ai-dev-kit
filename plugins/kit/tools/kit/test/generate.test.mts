@@ -36,7 +36,7 @@ test('generate исправляет дрейф, сохраняет осталь�
   const manifest = join(sandbox, artifacts[0])
   writeFileSync(manifest, readFileSync(manifest, 'utf8') + '\n')
   const setup = join(sandbox, 'setup.sh')
-  writeFileSync(setup, readFileSync(setup, 'utf8').replace('BASE_PLUGINS=(kit quick-actions pr-flow)', 'BASE_PLUGINS=(wrong)'))
+  writeFileSync(setup, readFileSync(setup, 'utf8').replace('BASE_PLUGINS=(kit quick-actions)', 'BASE_PLUGINS=(wrong)'))
 
   const check = dispatch(['generate', '--check'], sandbox)
   assert.equal(check.code, 1, check.stdout + check.stderr)

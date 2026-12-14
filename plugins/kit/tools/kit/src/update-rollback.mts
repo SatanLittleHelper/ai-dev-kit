@@ -5,8 +5,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { KIT_CLI } from './install/confirm.mts'
-import { SUBMODULE, claudePlugins, codexPlugins } from './update-config.mts'
-import type { Agent } from './types.mts'
+import { SUBMODULE, channelPluginIds, parseCodexConfig } from './update-config.mts'
+import { isObject, type Agent } from './types.mts'
 
 export const JOURNAL_DIR = 'tmp/kit-update'
 // Снимковые ключи — ОДНА статика из 8 путей: вселенная projectArtifacts трёх адаптеров (settings/hooks/
@@ -45,7 +45,16 @@ const registryPath = (root: string): string => {
 // Ключи снимка — объединение before/after-карт манифеста (продюсер держит 8 статики; сид может нести и
 // будущий чужой путь — откат идёт по ключам манифеста, «вне 8» файлов не выдумывает).
 const snapshotKeys = (man: Manifest): string[] => [...new Set([...Object.keys(man.before ?? {}), ...Object.keys(man.after ?? {})])].sort()
-const pluginIds = (root: string): string[] => [...Object.keys(claudePlugins(root)), ...Object.keys(codexPlugins(root))]
+function idsInSnapshot(images: Record<string, string>, agent: 'claude' | 'codex'): string[] {
+  try {
+    const plugins = agent === 'claude'
+      ? JSON.parse(images['.claude/settings.json']).enabledPlugins
+      : parseCodexConfig(images['.codex/config.toml']).plugins
+    return isObject(plugins) ? Object.keys(plugins) : []
+  } catch {
+    return []
+  }
+}
 
 // Before-фаза: родитель `update` (диск ещё старый, ни одной записи в дерево проекта — только журнал).
 export function writeBefore(root: string, before: string, agents: Agent[]): { runId?: string; skipped?: string } {
@@ -54,7 +63,7 @@ export function writeBefore(root: string, before: string, agents: Agent[]): { ru
   for (const rel of UNDO_PATHS) images[rel] = readOrAbsent(root, rel)
   const man: Manifest = {
     runId: before, agents, finished: false,
-    pluginIdsBefore: pluginIds(root), registryBefore: registryPath(root), before: images,
+    pluginIdsBefore: channelPluginIds(root, agents), registryBefore: registryPath(root), before: images,
   }
   // в образах — конфиги агентов целиком: журнал не должен попасть в коммит проекта
   writeAtomic(join(root, JOURNAL_DIR, '.gitignore'), '*\n')
@@ -72,7 +81,7 @@ export function appendAfter(root: string, runId: string, after: string): void {
   for (const rel of UNDO_PATHS) man.after[rel] = readOrAbsent(root, rel)
   man.afterSha = after
   man.registryAfter = registryPath(root)
-  man.pluginIdsAfter = pluginIds(root)
+  man.pluginIdsAfter = channelPluginIds(root, man.agents)
   man.finished = true
   writeAtomic(file, `${JSON.stringify(man, null, 2)}\n`)
   ringKeep(root)
@@ -83,11 +92,16 @@ export function appendAfter(root: string, runId: string, after: string): void {
 function foldIntoPrevious(root: string, repeat: Manifest): void {
   rmSync(join(root, JOURNAL_DIR, repeat.runId), { recursive: true, force: true })
   const base = listRuns(root).filter(run => run.afterSha === repeat.runId).at(-1)
-  if (!base?.after) return
+  const after = base?.after
+  if (!base || !after) return
+  const channels = ['claude', 'codex'] as const
+  const selected = channels.filter(agent => repeat.agents.includes(agent)).flatMap(agent => idsInSnapshot(after, agent))
+  const unselected = channels.filter(agent => !repeat.agents.includes(agent)).flatMap(agent => idsInSnapshot(after, agent))
+  const retained = (base.pluginIdsAfter ?? []).filter(id => !selected.includes(id) || unselected.includes(id))
   for (const rel of UNDO_PATHS) {
-    if ((repeat.before[rel] ?? ABSENT) === (base.after[rel] ?? ABSENT)) base.after[rel] = readOrAbsent(root, rel)
+    if ((repeat.before[rel] ?? ABSENT) === (after[rel] ?? ABSENT)) after[rel] = readOrAbsent(root, rel)
   }
-  base.pluginIdsAfter = pluginIds(root)
+  base.pluginIdsAfter = [...new Set([...retained, ...channelPluginIds(root, repeat.agents)])]
   base.agents = [...new Set([...base.agents, ...repeat.agents])]
   writeAtomic(join(root, JOURNAL_DIR, base.runId, 'manifest.json'), `${JSON.stringify(base, null, 2)}\n`)
 }

@@ -28,18 +28,14 @@
       }
     },
     {
-      "id": "pr-flow",
+      "id": "pr-flow-opencode",
       "kind": "mod",
       "title": "Поток создания ПР",
       "description": "Поток создания ПР: инструкции на «сделай ПР», запрет коммита в trunk, проверка серьёзности и описания перед созданием ПР",
-      "source": "./mods/pr-flow",
+      "source": "./mods/pr-flow-opencode",
       "delivery": {
-        "codex": {
-          "source": "./plugins/pr-flow-codex"
-        },
-        "opencode": {
-          "source": "./mods/pr-flow-opencode"
-        }
+        "claude": false,
+        "codex": false
       }
     },
     {
@@ -107,6 +103,11 @@
         "marketplace": "plannotator",
         "repo": "backnotprop/plannotator"
       }
+    },
+    {
+      "id": "pr-flow",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/pr-flow"
     },
     {
       "id": "doc-review",
