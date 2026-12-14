@@ -49,6 +49,7 @@ export interface FakeState {
   transitions: number
   assignmentDisplayName: string
   assignmentNoReply: boolean
+  hideAjs: boolean
   assignments: number
   issueReads: number
   writeMode: 'ok' | 'rejected' | 'noReply'
@@ -104,6 +105,7 @@ const defaultState = (): FakeState => ({
   transitions: 0,
   assignmentDisplayName: '',
   assignmentNoReply: false,
+  hideAjs: false,
   assignments: 0,
   issueReads: 0,
   writeMode: 'ok',
@@ -230,6 +232,7 @@ export async function startFakeJira(): Promise<FakeJira> {
           subtasks: state.issues.filter(candidate => candidate.parent === key).map(child => ({ key: child.key, summary: child.summary })),
           subtaskTypes: state.subtaskTypes,
           details: issue && (issue.reporter || issue.keepDetails) ? { type: issue.type, created: issue.created, login: issue.reporter, name: state.users.find(user => user.login === issue.reporter)?.name ?? issue.reporter } : null,
+          loggedInUser: state.hideAjs ? null : state.currentUser.login,
           assignee: issue?.assignee && state.assignmentDisplayName ? state.assignmentDisplayName : issue?.assignee ?? '',
         }).replace(/</g, '\\u003c')
         send(res, 200, 'text/html', ISSUE_HTML.replace('__DATA__', () => data))

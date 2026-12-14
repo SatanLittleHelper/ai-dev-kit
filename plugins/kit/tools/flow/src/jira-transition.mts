@@ -20,13 +20,23 @@ export type JiraTransition = (root: string, key: string, noDryRun: boolean, inst
 
 export const JIRA_CLI = fileURLToPath(new URL('../../jira/cli/main.mts', import.meta.url))
 
-export const runJiraTransition: JiraTransition = (root, key, noDryRun, instance, target) => {
-  const args = [JIRA_CLI, 'transition', key]
-  if (target) args.push('--to', target)
-  if (target === 'testing') args.push('--assignee-reporter')
-  if (noDryRun) args.push('--no-dry-run')
-  return runJira(root, args, instance)
+const ASSIGNEE_ARGS: Record<Target | 'take', string[]> = {
+  take: ['--assignee-self'],
+  review: [],
+  testing: ['--assignee-reporter'],
 }
+
+export function transitionArgs(key: string, noDryRun: boolean, target?: Target): string[] {
+  return [
+    JIRA_CLI, 'transition', key,
+    ...(target ? ['--to', target] : []),
+    ...ASSIGNEE_ARGS[target ?? 'take'],
+    ...(noDryRun ? ['--no-dry-run'] : []),
+  ]
+}
+
+export const runJiraTransition: JiraTransition = (root, key, noDryRun, instance, target) =>
+  runJira(root, transitionArgs(key, noDryRun, target), instance)
 
 export function runJira(root: string, args: string[], instance?: string): JiraOutput {
   const run = spawnSync(process.execPath, args, {
