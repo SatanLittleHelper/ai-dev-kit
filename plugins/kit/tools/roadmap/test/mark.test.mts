@@ -44,7 +44,7 @@ test('U17: повышение статуса с путями, черновой �
   const root = stepRepo({})
   assert.equal(markStep(root, 'B1', { roadmap: 'rm', status: 'spec-validated', spec }).result, 'ok')
   const step = stepOf(root, 'B1')
-  assert.notEqual((JSON.parse(read(root, statePath)) as RoadmapState).updatedAt, '2026-01-01T00:00:00.000Z')
+  assert.equal('updatedAt' in JSON.parse(read(root, statePath)), false)
   assert.deepEqual([step.status, step.specPath, step.stepFolder], ['spec-validated', spec, 'docs/rm/steps/b1/'])
   assert.equal(markStep(stepRepo({}), 'B1', { roadmap: 'rm', status: 'spec-drafted' }).result, 'ok')
   assert.equal(markStep(root, 'B1', { roadmap: 'rm', status: 'plan-drafted', spec }).result, 'ok')
@@ -97,7 +97,6 @@ test('U22: запись оценки пересчитывает теги и та
   assert.equal(markStep(root, 'B1', { roadmap: 'rm', manual: { min: 2, max: 3 }, agent: { min: 1, max: 2 }, basis: 'spec-validated' }).result, 'ok')
   assert.deepEqual([stepOf(root, 'B1').estimate?.manual.min, stepOf(root, 'B1').estimate?.basis], [2, 'spec-validated'])
   assert.match(read(root, 'docs/rm/2026-12-01-rm-roadmap.md'), /\(est: 2–3д \/ agent: 1–2д\)/)
-  assert.match(read(root, 'docs/rm/2026-12-01-rm-roadmap.md'), /Сумма[^\n]*3–5д/) // B1 2–3д + B2 по умолчанию 1–2д
 
   for (const bad of [{ manual: { min: 3, max: 2 }, agent: { min: 1, max: 2 }, basis: 'initial' }, { manual: { min: 1, max: 2 }, basis: 'initial' }, { manual: { min: 1, max: 2 }, agent: { min: 1, max: 2 }, basis: 'левое' }]) {
     assert.equal(markStep(root, 'B1', { roadmap: 'rm', ...bad } as never).result, 'blocked')

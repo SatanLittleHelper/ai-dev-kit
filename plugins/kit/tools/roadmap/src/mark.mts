@@ -108,11 +108,10 @@ export function markStep(root: string, id: string, options: MarkOptions, hooks?:
     if (nextStatus && STATUSES.indexOf(nextStatus) > STATUSES.indexOf(step.status)) step.status = nextStatus
     if (estimate) step.estimate = estimate
 
-    const nextMarkdown = estimate ? renderEstimate(markdown, state.steps).text : markdown
+    const nextMarkdown = estimate ? renderEstimate(markdown, [step]).text : markdown
     const changedMarkdown = nextMarkdown !== markdown
     if (!changedMarkdown && JSON.stringify(step) === original) return ok({ id })
 
-    state.updatedAt = new Date().toISOString()
     if (changedMarkdown) {
       hooks?.beforeWrite?.(ref.roadmapFile)
       writeIfUnchanged(ref.roadmapFile, markdown, nextMarkdown)

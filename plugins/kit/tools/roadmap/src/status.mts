@@ -1,5 +1,10 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { resolveForeign } from './deps.mts'
+import { computeTotals } from './estimate.mts'
+import type { Totals } from './estimate.mts'
 import { behind, defaultBranch, fetchOrigin, revision, SnapshotError } from './git.mts'
+import { launchesFile, readLaunches, updateLaunches } from './launches.mts'
 import { syncPulls } from './overlay.mts'
 import type { PrSync, PullSnapshot } from './overlay.mts'
 import { gitRef } from './source.mts'
@@ -17,6 +22,7 @@ export interface StepStatus {
   baseSha?: string
   pr?: { number: number; status: string; specPath: string | null }
   base?: { branch: string; pr: number }
+  local?: { branch: string; path: string; missing?: boolean }
 }
 
 interface StatusDetails {
@@ -24,7 +30,7 @@ interface StatusDetails {
   default: string
   behind: number
   prSync: PrSync
-  roadmaps: { slug: string; steps: StepStatus[] }[]
+  roadmaps: { slug: string; steps: StepStatus[]; totals?: Totals; finish?: boolean }[]
   warnings?: string[]
 }
 export type StatusResponse = StatusDetails | Blocked
@@ -97,7 +103,46 @@ function classify(
   return { id, title, status: 'blocked', waitingFor: [...waitingFor, ...externalStack], waitingPrs }
 }
 
-export function statusOf(root: string, options: { slug?: string; run: Runner; env?: NodeJS.ProcessEnv }): StatusResponse {
+function applyLaunches(root: string, run: Runner, result: Map<string, Map<string, StepStatus>>, known: Set<string>, slug: string | undefined, warn: (message: string) => void, prune: boolean): void {
+  try {
+    const file = launchesFile(run, root)
+    const stale: { roadmap: string; id: string }[] = []
+    for (const launch of readLaunches(file)) {
+      if ((slug === undefined || slug === launch.roadmap) && !known.has(launch.roadmap)) {
+        stale.push(launch)
+        continue
+      }
+      const steps = result.get(launch.roadmap)
+      const step = steps?.get(launch.id)
+      if (!steps || !step || step.status === 'in-flight') continue
+      if (step.status === 'closed') {
+        stale.push(launch)
+        continue
+      }
+      const local = { branch: launch.branch, path: launch.path, ...(existsSync(launch.path) ? {} : { missing: true }) }
+      steps.set(launch.id, { id: step.id, title: step.title, status: 'in-flight', local })
+    }
+    if (prune && stale.length) {
+      updateLaunches(file, current => current.filter(launch => !stale.some(item => item.roadmap === launch.roadmap && item.id === launch.id)))
+    }
+  } catch (error) {
+    warn(`Реестр запусков: ${errorMessage(error)}`)
+  }
+}
+
+function summary(root: string, slug: string, main: Map<string, Map<string, StateStep>>, warn: (message: string) => void): { totals?: Totals; finish?: boolean } {
+  const steps = main.get(slug)
+  if (!steps) return {}
+  const states = [...steps.values()]
+  try {
+    return { totals: computeTotals(states), finish: states.every(step => step.status === 'closed') && existsSync(join(root, 'docs', slug)) }
+  } catch (error) {
+    warn(`${slug}: ${errorMessage(error)}`)
+    return {}
+  }
+}
+
+export function statusOf(root: string, options: { slug?: string; run: Runner; env?: NodeJS.ProcessEnv; prune?: boolean }): StatusResponse {
   const { run, env = process.env } = options
   try {
     fetchOrigin(run, root)
@@ -126,9 +171,11 @@ export function statusOf(root: string, options: { slug?: string; run: Runner; en
       }
     }
 
+    applyLaunches(root, run, result, new Set(source.listRoadmapDirs()), options.slug, warn, options.prune !== false)
+
     return ok({
       default: branch, behind: distance, prSync,
-      roadmaps: [...result].map(([slug, steps]) => ({ slug, steps: [...steps.values()] })),
+      roadmaps: [...result].map(([slug, steps]) => ({ slug, steps: [...steps.values()], ...summary(root, slug, main, warn) })),
       ...(warnings.size && { warnings: [...warnings] }),
     })
   } catch (error) {

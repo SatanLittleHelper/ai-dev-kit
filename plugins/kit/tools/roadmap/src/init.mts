@@ -9,7 +9,7 @@ import type { CommandResponse, Io, RoadmapState } from './types.mts'
 
 type InitResponse = CommandResponse<{ slug: string }>
 
-export function initRoadmap(root: string, slug: string, options: { io?: Io; now?: () => Date } = {}): InitResponse {
+export function initRoadmap(root: string, slug: string, options: { io?: Io } = {}): InitResponse {
   try {
     const roadmap = listRoadmaps(root, slug)[0]
     if (!roadmap) return blocked(`Роадмап «${slug}» не найден.`)
@@ -22,7 +22,6 @@ export function initRoadmap(root: string, slug: string, options: { io?: Io; now?
     const state: RoadmapState = {
       feature: slug,
       roadmapPath: relative(root, roadmap.roadmapFile),
-      updatedAt: (options.now?.() ?? new Date()).toISOString(),
       steps: steps.map(step => ({
         id: step.id,
         title: step.title,

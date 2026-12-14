@@ -2,7 +2,7 @@ import type { Estimate, ParsedStep, Problem, Range } from './types.mts'
 
 const SECTIONS = ['Задачи', 'Список задач', 'Шаги']
 const STEP = /^- \[( |x)\] (\S+)(?:\s+(?:[—-]\s*)?(.*))?$/
-const TAG = /\((Jira|est|depends):\s*([^()]*)\)/g
+const TAG = /\((Jira|est|depends|touches):\s*([^()]*)\)/g
 const RANGE = '(\\d+(?:[.,]\\d+)?)[–-](\\d+(?:[.,]\\d+)?)д'
 const EST = new RegExp(`^${RANGE}\\s*/\\s*agent:\\s*${RANGE}$`)
 const DEP = /^[\w.-]+(?::[\w.-]+)?$/
@@ -35,10 +35,10 @@ export function parseRoadmap(markdown: string): { steps: ParsedStep[]; problems:
     const [, mark, id, rest = ''] = match
     const line = index + 1
     const title = rest.replace(TAG, '').trim()
-    const step: ParsedStep = { id, title, checked: mark === 'x', line, dependsOn: [] }
+    const step: ParsedStep = { id, title, checked: mark === 'x', line, dependsOn: [], touches: [] }
     const report = (message: string) => problems.push({ line, step: id, message })
 
-    for (const [, tag] of title.matchAll(/\((Jira|est|depends):/g)) {
+    for (const [, tag] of title.matchAll(/\((Jira|est|depends|touches):/g)) {
       report(`Тег ${tag} не закрыт скобкой.`)
     }
     for (const [, tag, value] of rest.matchAll(TAG)) {
@@ -48,6 +48,10 @@ export function parseRoadmap(markdown: string): { steps: ParsedStep[]; problems:
         const parsed = EST.exec(value.trim())
         if (parsed) step.estimate ??= { manual: pair(parsed[1], parsed[2]), agent: pair(parsed[3], parsed[4]) }
         else report(`Тег est не разобран: «${value.trim()}». Ожидается «1–2д / agent: 0.5–1д».`)
+      } else if (tag === 'touches') {
+        const items = value.split(',').map(item => item.trim()).filter(Boolean)
+        if (!items.length) report('Тег touches пуст.')
+        else if (!step.touches.length) step.touches = items
       } else {
         const items = value.split(',').map(item => item.trim())
         if (items.some(item => !DEP.test(item))) report(`Тег depends не разобран: «${value.trim()}».`)

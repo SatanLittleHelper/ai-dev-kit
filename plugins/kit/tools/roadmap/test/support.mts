@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { addLaunches, launchesFile } from '../src/launches.mts'
+import type { Launch } from '../src/launches.mts'
 import { fileURLToPath } from 'node:url'
 import { run } from '../../flow/cli/run.mts'
 import { STAGE_NAMES } from '../../flow/src/stages.mts'
@@ -68,8 +70,8 @@ export const stepState = (id: string, over: Partial<StateStep> = {}): StateStep 
 export const stateJson = (steps: StateStep[], feature = 'feat'): string => `${JSON.stringify({ feature, roadmapPath: `docs/${feature}/2026-01-01-${feature}-roadmap.md`, updatedAt: '2026-01-01T00:00:00.000Z', steps } satisfies RoadmapState, null, 2)}\n`
 
 // Шаг в строке роадмапа: stepLine('A1', { est: '1–2д / agent: 0.5–1д', depends: ['A0'] }).
-export function stepLine(id: string, o: { checked?: boolean; title?: string; est?: string; depends?: string[]; jira?: string } = {}): string {
-  const tags = [`(Jira: ${o.jira ?? 'TBD'})`, ...(o.est ? [`(est: ${o.est})`] : []), ...(o.depends ? [`(depends: ${o.depends.join(', ')})`] : [])]
+export function stepLine(id: string, o: { checked?: boolean; title?: string; est?: string; depends?: string[]; jira?: string; touches?: string[] } = {}): string {
+  const tags = [`(Jira: ${o.jira ?? 'TBD'})`, ...(o.est ? [`(est: ${o.est})`] : []), ...(o.depends ? [`(depends: ${o.depends.join(', ')})`] : []), ...(o.touches ? [`(touches: ${o.touches.join(', ')})`] : [])]
   return `- [${o.checked ? 'x' : ' '}] ${id} — ${o.title ?? id} ${tags.join(' ')}`
 }
 
@@ -299,3 +301,144 @@ export function finishRepo({ lagging, behindOrigin, scenario, tasks = [] }: Fini
 
 export const snapshotWithRefs = (root: string): string =>
   JSON.stringify([snapshot(root), git(root, 'for-each-ref'), git(root, 'status', '--porcelain')])
+
+export const estimateOf = (manual: [number, number], agent: [number, number]): StateStep['estimate'] =>
+  ({ manual: { min: manual[0], max: manual[1] }, agent: { min: agent[0], max: agent[1] }, basis: 'initial', actualDays: null })
+
+// Шаг 1 закрыт, 2–4 независимы, 5 зависит от 2, 3, 4: сумма 8–13д / 4.5–8д, осталось 7–11д / 4–7д, критический путь 4 → 5 (4–6д / 2.5–4д).
+export const TOTALS_STEP_LINES = [
+  stepLine('1', { checked: true, est: '1–2д / agent: 0.5–1д' }),
+  stepLine('2', { est: '2–3д / agent: 1–2д' }),
+  stepLine('3', { est: '1–2д / agent: 0.5–1д' }),
+  stepLine('4', { est: '3–4д / agent: 2–3д' }),
+  stepLine('5', { est: '1–2д / agent: 0.5–1д', depends: ['2', '3', '4'] }),
+]
+export const TOTALS_STATE_STEPS = [
+  stepState('1', { status: 'closed', estimate: estimateOf([1, 2], [0.5, 1]) }),
+  stepState('2', { estimate: estimateOf([2, 3], [1, 2]) }),
+  stepState('3', { estimate: estimateOf([1, 2], [0.5, 1]) }),
+  stepState('4', { estimate: estimateOf([3, 4], [2, 3]) }),
+  stepState('5', { dependsOn: ['2', '3', '4'], estimate: estimateOf([1, 2], [0.5, 1]) }),
+]
+
+export interface LaunchStep { id: string; jira?: string; touches?: string[]; checked?: boolean; depends?: string[]; status?: StateStep['status'] }
+
+const LAUNCH_EST = '1–2д / agent: 0.5–1д'
+
+function launchFiles(work: string, slug: string, steps: LaunchStep[]): void {
+  const md = `docs/${slug}/2026-12-01-${slug}-roadmap.md`
+  write(work, md, roadmapMd(...steps.map(step => stepLine(step.id, { checked: step.checked, jira: step.jira ?? `KEY-${step.id}`, est: LAUNCH_EST, depends: step.depends, touches: step.touches }))))
+  write(work, `docs/${slug}/roadmap-state.json`, stateJson(steps.map(step => stepState(step.id, {
+    ticket: step.jira ?? `KEY-${step.id}`, dependsOn: step.depends ?? [], status: step.status ?? (step.checked ? 'closed' : 'not-started'),
+  })), slug).replace(`docs/${slug}/2026-01-01-${slug}-roadmap.md`, md))
+}
+
+// Репозиторий и origin лежат в уникальном каталоге-родителе: соседние worktree (repo-rm-1, orca-rm-1, linked) не пересекаются между тестами.
+function repoUnder(parent: string, branch = 'trunk'): { work: string; origin: string } {
+  const origin = join(parent, 'origin.git')
+  const work = join(parent, 'repo')
+  mkdirSync(origin)
+  mkdirSync(work)
+  git(origin, 'init', '-q', '--bare', '-b', branch)
+  git(work, 'init', '-q', '-b', branch)
+  git(work, 'config', 'user.email', 't@example.com')
+  git(work, 'config', 'user.name', 'T')
+  git(work, 'remote', 'add', 'origin', origin)
+  return { work, origin }
+}
+
+// Репозиторий с origin и роадмапом rm (шаги KEY-<id>); more — другие роадмапы под своими слагами.
+export function launchRepo(steps: LaunchStep[], more: Record<string, LaunchStep[]> = {}): { work: string; origin: string } {
+  const { work, origin } = repoUnder(tempDir())
+  launchFiles(work, 'rm', steps)
+  for (const [slug, list] of Object.entries(more)) launchFiles(work, slug, list)
+  commitAll(work, 'init')
+  pushAll(work)
+  return { work, origin }
+}
+
+export interface RunnerCall { command: string; args: string[]; cwd?: string }
+
+// git выполняется по-настоящему (git подменяет отдельные вызовы), gh отдаёт пустой список PR, orca — только по заданной заглушке.
+export function launchRunner(over: {
+  orca?: (args: string[]) => RunResult | undefined
+  git?: (args: string[], cwd?: string) => RunResult | undefined
+  gh?: (args: string[]) => RunResult
+} = {}): { run: Runner; calls: RunnerCall[] } {
+  const calls: RunnerCall[] = []
+  const run: Runner = (command, args, options) => {
+    calls.push({ command, args, cwd: options?.cwd })
+    if (command === 'git') {
+      if (args.join(' ') === 'remote get-url origin') return { code: 0, stdout: `${GITHUB}\n`, stderr: '' }
+      const fake = over.git?.(args, options?.cwd)
+      if (fake) return fake
+      const result = spawnSync('git', args, { cwd: options?.cwd, encoding: 'utf8' })
+      return { code: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
+    }
+    if (command === 'gh') return (over.gh ?? (() => okJson([])))(args)
+    if (command === 'orca') return over.orca?.(args) ?? { code: 127, stdout: '', stderr: 'orca: не найден' }
+    return { code: 127, stdout: '', stderr: `${command}: не найден` }
+  }
+  return { run, calls }
+}
+
+export const flagValue = (args: string[], name: string): string | undefined => {
+  const index = args.indexOf(name)
+  return index < 0 ? undefined : args[index + 1]
+}
+
+// Заглушка Orca: status/repo list/agent installed/worktree create/rm. create по умолчанию создаёт настоящий worktree; rm, как в справке Orca, ветку не удаляет — её удаляет откат launch.
+export function orcaStub(repo: string, over: { reachable?: boolean; repos?: string[]; create?: (args: string[]) => RunResult; failAgentFor?: string[] } = {}): (args: string[]) => RunResult | undefined {
+  return args => {
+    const [group, action] = args
+    if (group === 'status') return over.reachable === false ? { code: 1, stdout: '', stderr: 'Orca не запущена' } : okJson({ ok: true, result: { runtime: { reachable: true } } })
+    if (group === 'repo' && action === 'list') return okJson({ ok: true, result: { repos: (over.repos ?? [repo]).map(path => ({ path })) } })
+    if (group === 'agent' && action === 'installed') return okJson({ ok: true, result: { agents: ['claude', 'codex', 'opencode2'].map(id => ({ id })) } })
+    if (group === 'worktree' && action === 'create') return (over.create ?? orcaCreate(repo))(args)
+    if (group === 'agent' && action === 'launch') {
+      const path = (flagValue(args, '--worktree') ?? '').replace(/^path:/, '')
+      if ((over.failAgentFor ?? []).some(id => path.endsWith(`-rm-${id}`))) return { code: 1, stdout: '', stderr: 'агент не стартовал' }
+      return okJson({ ok: true, result: { launch: { outcome: { kind: 'terminal', handle: `s-${basename(path)}` } } } })
+    }
+    if (group === 'worktree' && action === 'rm') {
+      const path = (flagValue(args, '--worktree') ?? '').replace(/^path:/, '')
+      spawnSync('git', ['worktree', 'remove', '--force', path], { cwd: repo })
+      return okJson({ ok: true, result: {} })
+    }
+    return undefined
+  }
+}
+
+// Ответ create: настоящий git worktree рядом с репозиторием; suffix имитирует занятое имя ветки, missing — успех без каталога.
+export function orcaCreate(repo: string, options: { suffix?: string; missing?: boolean } = {}): (args: string[]) => RunResult {
+  return args => {
+    const name = flagValue(args, '--name') ?? 'x'
+    const branch = `${flagValue(args, '--branch')}${options.suffix ?? ''}`
+    const path = join(dirname(repo), `orca-${name}`)
+    if (!options.missing) {
+      const base = (flagValue(args, '--base-branch') ?? 'origin/trunk').replace(/^origin\//, '')
+      execFileSync('git', ['worktree', 'add', '-q', path, '-b', branch, `refs/remotes/origin/${base}`], { cwd: repo })
+    }
+    return okJson({ ok: true, result: { worktree: { path, branch: `refs/heads/${branch}` } } })
+  }
+}
+
+// PR-ветка: настоящий коммит с состоянием роадмапа slug на origin.
+export function inFlightPr(work: string, branch: string, steps: StateStep[], slug = 'rm'): void {
+  git(work, 'switch', '-q', '-c', branch)
+  write(work, `docs/${slug}/roadmap-state.json`, stateJson(steps, slug))
+  commitAll(work, branch)
+  git(work, 'push', '-q', 'origin', branch)
+  git(work, 'switch', '-q', 'trunk')
+}
+
+// Настоящий worktree рядом с основным чекаутом на ветке branch от origin/trunk.
+export function addWorktree(work: string, branch: string): string {
+  const path = join(dirname(work), `${basename(work)}-${branch}`)
+  git(work, 'worktree', 'add', '-q', path, '-b', branch, 'origin/trunk')
+  return path
+}
+
+export function recordLaunch(work: string, entry: Partial<Launch> & { id: string; branch: string }, roadmap = 'rm'): void {
+  addLaunches(launchesFile(processRunner(process.env), work), [{ roadmap, path: join(dirname(work), `${basename(work)}-wt`), backend: 'git', launchedAt: '2026-12-11T10:00:00.000Z', ...entry }])
+}

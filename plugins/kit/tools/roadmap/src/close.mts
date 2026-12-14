@@ -1,7 +1,6 @@
 import { appendFileSync, existsSync, lstatSync, realpathSync, rmSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { archiveCopy, assertInside, classifyArchive, isInside, removeEmpty, sha256, verifyArchive } from './archive.mts'
-import { renderEstimate } from './estimate.mts'
 import { isolationPlan, releaseIsolation } from './isolation.mts'
 import { FLOW_CLI } from './flow-cli.mts'
 import { forget, knownArtifact, workingFiles } from './finish.mts'
@@ -249,8 +248,7 @@ export function closeStep(root: string, id: string, options: CloseOptions): Comm
     step.planPath = null
     step.testPlanPath = null
     if (step.estimate) step.estimate.actualDays = actualDays
-    state.updatedAt = new Date().toISOString()
-    const rendered = renderEstimate(lines.join(''), state.steps).text
+    const rendered = lines.join('')
 
     const isolation = isolationPlan(run, root)
     const warning = isolation.warning

@@ -34,7 +34,8 @@ function stepProblems(value: unknown, position: number): string[] {
 function stateProblems(value: unknown): string[] {
   if (!isObject(value)) return ['корень файла должен быть объектом']
   const problems: string[] = []
-  for (const key of ['feature', 'roadmapPath', 'updatedAt'] as const) if (typeof value[key] !== 'string') problems.push(`${key} должен быть строкой`)
+  for (const key of ['feature', 'roadmapPath'] as const) if (typeof value[key] !== 'string') problems.push(`${key} должен быть строкой`)
+  if (value.updatedAt != null && typeof value.updatedAt !== 'string') problems.push('updatedAt должен быть строкой')
   if (!Array.isArray(value.steps)) return [...problems, 'steps должен быть массивом']
   return [...problems, ...value.steps.flatMap((step, index) => stepProblems(step, index + 1))]
 }
@@ -57,6 +58,7 @@ export function parseStateText(text: string): ParsedState {
       return { kind: 'error', message: `Неверная структура roadmap-state.json: ${shown}${problems.length > 5 ? ` (и ещё ${problems.length - 5})` : ''}.` }
     }
     const state = value as RoadmapState
+    delete state.updatedAt
     return { kind: 'ok', state: { ...state, steps: state.steps.map(normalizeStep) } }
   } catch (error) {
     return { kind: 'error', message: `Не удалось разобрать roadmap-state.json: ${errorMessage(error)}` }
