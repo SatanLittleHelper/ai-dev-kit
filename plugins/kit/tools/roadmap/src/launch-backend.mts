@@ -94,7 +94,7 @@ export function orcaBackend({ run, root, agent }: { run: Runner; root: string; a
     create(request) {
       const args = [
         'worktree', 'create', '--repo', repo, '--name', `${request.roadmap}-${request.id}`, '--branch', request.branch,
-        '--base-branch', `origin/${request.base}`, '--reference', request.ticket, '--json',
+        '--base-branch', `origin/${request.base}`, '--json',
       ]
       const reply = run('orca', args, { cwd: root })
       if (reply.code !== 0) throw new Error(`orca worktree create: ${reply.stderr.trim() || reply.stdout.trim() || `код ${reply.code}`}`)
