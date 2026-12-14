@@ -25,6 +25,7 @@ interface Request {
   statusName?: string
   assignee?: string
   assignReporter?: boolean
+  assignSelf?: boolean
   key: string
   config: JiraConfig
   dryRun: boolean
@@ -38,6 +39,11 @@ interface TransitionResult extends IssueDetails {
   status: 'transitioned' | AlreadyThere | 'dry-run'
   issueStatus: string
   assignee?: string
+}
+
+async function readLoggedInUser(page: Page): Promise<string | undefined> {
+  const login = await page.evaluate(() => (globalThis as { AJS?: { params?: { loggedInUser?: unknown } } }).AJS?.params?.loggedInUser)
+  return typeof login === 'string' && login.trim() ? login.trim() : undefined
 }
 
 async function assertIssue(page: Page, url: string, key: string, available = true, status?: number): Promise<void> {
@@ -143,7 +149,11 @@ export async function transitionIssue(page: Page, request: Request): Promise<Tra
 
   const initial = await readIssue(page, url, key)
   const details = await readDetails(page, config.bugTypes)
-  const assignee = request.assignReporter ? details.reporter?.login : request.assignee
+  const self = request.assignSelf ? await readLoggedInUser(page) : undefined
+  if (request.assignSelf && !self) {
+    throw new CliError(`Не удалось определить текущего пользователя Jira (AJS.params.loggedInUser) на карточке ${key}. Статус не изменён.`, EXIT.NOT_FOUND, 'assign.read')
+  }
+  const assignee = request.assignSelf ? self : request.assignReporter ? details.reporter?.login : request.assignee
   const extra = { ...details, ...(assignee ? { assignee } : {}) }
   const alreadyThere = matches(initial.status, names)
   const selected = alreadyThere ? null : await step('selection', 'Выбор', `перехода задачи ${key}`, () => chooseAction(page, request, names, initial.status))

@@ -18,6 +18,8 @@ The browser profile with the user's Jira session lives in `~/.config/ai-dev-kit/
 - **Batch creation from a roadmap** (the issues are checkpoints of a roadmap, drafted several at a time, the `roadmap` skill or `references/writing.md` is in play) → do NOT pass `--assignee`: the issues stay unassigned until someone picks them up. Pass it only if the user explicitly named an assignee.
 - **Unclear which of the two it is** → ask once together with the confirmation of step 2.
 
+When the task is later taken into work, `flow next` on the `in-progress` stage assigns the session owner itself (`transition --assignee-self`), so unassigned roadmap issues need no manual assignee.
+
 5. **Exit codes:** `0` created; `1` configuration or usage error or markup validation failed (`create` checks title and markup; read stderr, fix the input); `2` sign in required; `3` a field value was not found in Jira (the issue was NOT created: name the field and ask for another value); `4` the browser profile is busy with another run (wait and retry); `5` the state after pressing Create is unknown — **do not retry**, ask the user to check Jira for the issue before doing anything else.
 6. Delete the `*.title.txt` and `*.body.txt` temporary files from the `draft split` output after a successful run.
 

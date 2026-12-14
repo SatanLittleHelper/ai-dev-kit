@@ -114,6 +114,7 @@ async function transition(rest: string[], io: Io): Promise<number> {
       statusName: args.statusName,
       assignee: args.assignee,
       assignReporter: args.assignReporter,
+      assignSelf: args.assignSelf,
       config,
       dryRun,
       timeoutMs: timeoutMs(io),
