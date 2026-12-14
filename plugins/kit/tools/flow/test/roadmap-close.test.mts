@@ -88,14 +88,15 @@ test('A0 U1: пакет pr задачи со stepDir напоминает зак
   assert.ok(lines.some(line => line.includes('flow done pr --evidence <URL PR>')))
 })
 
-test('A0 U2: пакет pr обычной задачи не меняется', () => {
+test('A0 U2: пакет pr обычной задачи объясняет разрешение после review', () => {
   const { root, id } = atPr({ stepDir: null })
 
   const lines = prInstructions(root, id)
 
-  assert.equal(lines.length, 2)
-  assert.ok(lines[0].startsWith('Создайте PR'))
-  assert.ok(lines[1].includes('flow done pr --evidence <URL PR>'))
+  assert.match(lines[0], /review получила approved.*без отдельной просьбы.*коммит и push/)
+  assert.match(lines[0], /review пропущена или не согласована.*явная просьба/)
+  assert.ok(lines[1].startsWith('Создайте PR'))
+  assert.ok(lines[2].includes('flow done pr --evidence <URL PR>'))
   assert.equal(lines.some(line => /роадмап/i.test(line)), false)
 })
 
