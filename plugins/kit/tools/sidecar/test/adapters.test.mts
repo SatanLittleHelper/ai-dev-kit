@@ -63,6 +63,17 @@ test('opencode: run --format json; ses_* id; usage step_finish; write adds --aut
   assert.equal(b.session('{"type":"text","sessionID":"nope","part":{}}'), null)
   assert.deepEqual(b.usage('{"type":"step_finish","part":{"tokens":{"input":10,"output":2,"cache":{"read":5}}}}'), { calls: 1, input: 15, cachedInput: 5, output: 2 })
 })
+test('opencode read: --standalone и белый список permissions в env, без --auto; write: --auto и пустой env', () => {
+  const b = getBackend('opencode')
+  const argv = b.runSpec({ ...run, mode: 'read' })
+  assert.ok(argv.includes('--standalone') && !argv.includes('--auto'))
+  const rules = JSON.parse(b.env!({ ...run, mode: 'read' }).OPENCODE_CONFIG_CONTENT).permissions
+  assert.deepEqual(rules[0], { action: '*', resource: '*', effect: 'deny' })
+  assert.deepEqual(rules.slice(1).map((r: any) => r.action), ['read', 'glob', 'grep', 'external_directory'])
+  assert.ok(rules.slice(1).every((r: any) => r.effect === 'allow'))
+  assert.deepEqual(b.env!({ ...run, mode: 'write' }), {})
+  assert.ok(!b.runSpec({ ...run, mode: 'write' }).includes('--standalone'))
+})
 test('backendAvailable: env-override указывает на несуществующий путь — false', () => {
   process.env.SIDECAR_BIN_CLAUDE = join(dir, 'definitely-missing')
   assert.equal(backendAvailable('claude'), false)

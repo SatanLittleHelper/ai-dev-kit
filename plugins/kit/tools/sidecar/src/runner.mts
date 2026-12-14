@@ -85,7 +85,7 @@ async function runBackendCore(o: RunBackendInput): Promise<RunBackendResult> {
   // по буферу, но внук, удерживающий stdio, может откладывать его вечно — поэтому гонка
   // 'exit' + короткий grace-таймер (300 мс); проигравший довольствуется уже принятыми строками.
   await new Promise<void>((resolvePromise, rejectPromise) => {
-    const child = spawn(bin, argv, { cwd: o.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(bin, argv, { cwd: o.cwd, env: { ...process.env, ...backend.env?.(run) }, stdio: ['ignore', 'pipe', 'pipe'] })
 
     let killTimer: ReturnType<typeof setTimeout> | undefined
     let graceTimer: ReturnType<typeof setTimeout> | undefined

@@ -21,6 +21,8 @@ export interface Backend {
   installHint: string
   loginHint: string
   runSpec(o: AdapterRun): string[]
+  /** Доп. переменные окружения процесса (например, права на запись у opencode передаются через конфиг). */
+  env?(o: AdapterRun): Record<string, string>
   session(line: string): string | null
   usage(line: string): UsageCounts | null
   finalize(o: AdapterRun, capturedSession: string | null): FinalizeResult
