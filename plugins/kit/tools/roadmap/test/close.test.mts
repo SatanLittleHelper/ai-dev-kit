@@ -23,7 +23,7 @@ function assertClosed(root: string, hashes: Hashes, days: number, label = ''): v
   assert.equal(existsSync(join(root, PLAN)) || existsSync(join(root, TESTS)), false, label)
   assert.equal(existsSync(join(root, 'docs/rm/steps/b1/2026-12-02-b1-design.md')), true, label) // спека остаётся: на неё опираются стадии flow до done pr
   assert.match(read(root, MD), /- \[x\] B1/, label)
-  assert.match(read(root, MD), /Осталось[^\n]*\|\s*1–2д\s*\|\s*1–2д/, label)
+  assert.match(read(root, MD), /Осталось[^\n]*\|\s*2–4д\s*\|\s*2–4д/, label)
   const step = stepIn(root, 'B1')
   assert.deepEqual([step.status, step.planPath, step.testPlanPath, step.estimate?.actualDays], ['closed', null, null, days], label)
   assert.equal(existsSync(join(root, 'docs/rm/roadmap-state.json')), true, label)
@@ -310,15 +310,6 @@ test('I10: сбой копирования и записи sha откатыва�
     assert.equal(snapshot(root), before, JSON.stringify(hooks))
     assert.equal(existsSync(join(root, ARCHIVE)), false, JSON.stringify(hooks))
   }
-})
-
-test('I11: ошибка пересчёта оценки до первой записи', () => {
-  const { root, hashes } = closeRepo()
-  writeFileSync(join(root, 'docs/rm/roadmap-state.json'), read(root, 'docs/rm/roadmap-state.json').replace('"dependsOn": []', '"dependsOn": ["B2"]'))
-  const before = snapshot(root)
-  const result = closed(root, hashes)
-  assert.equal(result.result, 'blocked'); assert.match(result.reason ?? '', /Цикл зависимостей/)
-  assert.equal(snapshot(root), before)
 })
 
 test('I12: расхождение файла между чтением и записью', () => {

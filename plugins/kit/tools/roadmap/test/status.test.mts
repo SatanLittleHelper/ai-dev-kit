@@ -85,8 +85,8 @@ test('U23: без слага обходятся все роадмапы', () => 
   assert.deepEqual(validate.map(p => [p.slug, p.step]).sort(), [['one', 'A1'], ['two', 'B1']])
   assert.equal(check.result, 'blocked')
   const checked = check.result === 'blocked' ? check.problems ?? [] : []
-  assert.ok(checked.some(p => p.slug === 'one' && /Сумма/.test(p.message)))
-  assert.ok(checked.some(p => p.slug === 'two' && /Сумма/.test(p.message)) && checked.some(p => p.slug === 'two' && p.step === 'B1'))
+  assert.ok(!checked.some(p => p.slug === 'one'))
+  assert.ok(checked.some(p => p.slug === 'two' && p.step === 'B1'))
 })
 
 test('U35: шаги делятся на закрытый, готовый и заблокированный', () => {

@@ -17,6 +17,7 @@ This skill is the single trigger for everything roadmap-related. It owns storage
 | Writing a brand-new roadmap | `references/writing.md` |
 | Generic "let's continue the roadmap" — unclear whether that means more documentation or starting implementation | `references/resuming-work.md` |
 | User names a specific checkpoint/task and asks to take/start it | `references/executing-checkpoints.md` |
+| User wants to take several independent checkpoints at once, each in its own worktree and agent session | `references/parallel-launch.md` |
 | Batch-drafting and validating several steps' specs/plans (from this roadmap, or an explicit list of tasks) | `references/batch-plan-validate.md` |
 | Fresh default branch, open-PR state overlay (incl. stackable checkpoints), hiding other roadmaps in the branch (shared by all of the above) | `references/sync-and-isolate.md` |
 
@@ -37,6 +38,7 @@ Run `node <base>/../../tools/roadmap/cli/main.mts <команда>`, where `<bas
 | `estimate [<slug>]` | Recompute estimate tags and totals from state |
 | `status [<slug>]` | Find ready, blocked, in-flight and stackable checkpoints |
 | `pick <id>` | Create the work branch, isolate the roadmap and print the `flow start` command |
+| `launch <id,id,id> --roadmap <slug>` | Take up to three independent ready checkpoints at once: one worktree, branch and agent session each (Orca when available, otherwise `git worktree`); `launch --forget <id>` drops a stale launch record |
 | `close <id>` | Archive plans and close the checkpoint before creating its PR; on the last step it also deletes the roadmap in the same working tree |
 | `mark <id> --roadmap <slug>` | Register documents, record revised estimates, and set or clear external blockers (`--blocked-by`, `--unblock`) |
 | `finish <slug>` | Fallback: remove a completed roadmap that is already on the default branch (it was closed without the in-PR cleanup) |

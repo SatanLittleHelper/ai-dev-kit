@@ -15,6 +15,8 @@ interface EstimateResult {
   slug: string
   changed: boolean
   critical: Totals['critical']
+  totals: Totals
+  finish: boolean
 }
 type EstimateOutcome = CommandResponse<{ roadmaps: EstimateResult[] }>
 
@@ -83,19 +85,22 @@ function updateTag(line: string, estimate: Estimate | null | undefined): string 
 }
 
 export function renderEstimate(markdown: string, steps: StateStep[]): { text: string; problems: Problem[] } {
-  return render(markdown, parseRoadmap(markdown).steps, steps, computeTotals(steps))
+  return render(markdown, parseRoadmap(markdown).steps, steps)
 }
 
-function render(markdown: string, parsed: ParsedStep[], steps: StateStep[], totals: Totals): { text: string; problems: Problem[] } {
-  const rows = [
-    { prefix: 'Сумма', estimate: totals.sum },
-    { prefix: 'Критический путь', estimate: totals.critical.total },
-    { prefix: 'Осталось', estimate: totals.remaining },
+export function totalsLines(totals: Totals): string[] {
+  const row = (label: string, estimate: Estimate): string => `${label}: вручную ${format(estimate.manual)}, с агентом ${format(estimate.agent)}`
+  return [
+    row('Сумма', totals.sum),
+    row('Осталось', totals.remaining),
+    `${row('Критический путь', totals.critical.total)} (${totals.critical.chain.join(' → ')})`,
   ]
+}
+
+function render(markdown: string, parsed: ParsedStep[], steps: StateStep[]): { text: string; problems: Problem[] } {
   const byId = new Map(steps.map(step => [step.id, step]))
   const byLine = new Map(parsed.map(step => [step.line, step]))
   const problems: Problem[] = []
-  let inSection = false
   const lines = markdown.split(/(\r?\n)/)
 
   for (let index = 0; index < lines.length; index += 2) {
@@ -106,25 +111,6 @@ function render(markdown: string, parsed: ParsedStep[], steps: StateStep[], tota
       lines[index] = updateTag(lines[index], saved.estimate)
       problems.push({ line, step: step.id, message: 'Тег est расходится с оценкой в состоянии.' })
     }
-
-    const heading = /^## (.*)$/.exec(lines[index])
-    if (heading) inSection = heading[1].trim() === 'Оценка'
-    if (!inSection) continue
-    const cells = lines[index].split('|')
-    if (cells.length !== 5 || cells[0].trim() || cells[4].trim()) continue
-    const label = cells[1].trim()
-    const row = rows.find(item => label.startsWith(item.prefix))
-    if (!row) continue
-    for (const [cell, range] of [[2, 'manual'], [3, 'agent']] as const) {
-      const value = format(row.estimate[range])
-      if (cells[cell].trim() === value) continue
-      const original = cells[cell]
-      cells[cell] = original.trim()
-        ? original.replace(/\S(?:.*\S)?/, value)
-        : ` ${value} `
-      problems.push({ line, message: `Строка «${label}»: расходится значение ${range}.` })
-    }
-    lines[index] = cells.join('|')
   }
   return { text: lines.join(''), problems }
 }
@@ -159,9 +145,9 @@ export function estimateRoadmaps(root: string, options: { slug?: string; check?:
 
       try {
         const totals = computeTotals(read.state.steps)
-        const rendered = render(markdown, parsed.steps, read.state.steps, totals)
+        const rendered = render(markdown, parsed.steps, read.state.steps)
         const changed = rendered.text !== markdown
-        results.push({ slug, changed, critical: totals.critical })
+        results.push({ slug, changed, critical: totals.critical, totals, finish: read.state.steps.every(step => step.status === 'closed') })
         if (options.check) problems.push(...rendered.problems.map(problem => ({ ...problem, slug })))
         else if (changed) pending.push({ file: roadmapFile, text: rendered.text })
       } catch (error) {

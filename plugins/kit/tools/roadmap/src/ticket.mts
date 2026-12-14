@@ -51,7 +51,7 @@ export function setStepTicket(
       const index = parsed[0].line - 1
       lines[index] = lines[index].replace(/\(Jira:\s*TBD\s*\)/, `(Jira: ${key})`)
       matches[0].ticket = key
-      state.updatedAt = new Date().toISOString()
+      delete state.updatedAt
       j = { id, key, slug, oldMarkdown: markdown, oldState: stateText, nextMarkdown: lines.join('\n'), nextState: JSON.stringify(state,null,2) + '\n' }
       writeFileAtomic(journal,JSON.stringify(j))
     }

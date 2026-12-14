@@ -8,7 +8,6 @@
 {
   "feature": "<feature-slug>",
   "roadmapPath": "docs/<feature-slug>/<date>-<feature-slug>-roadmap.md",
-  "updatedAt": "<ISO-8601>",
   "steps": [
     {
       "id": "A1",
@@ -31,7 +30,7 @@
 }
 ```
 
-`estimate` is `null` for a step with no estimate (older state files without the field stay valid). See `## Estimates` for its meaning.
+`estimate` is `null` for a step with no estimate (older state files without the field stay valid). See `## Estimates` for its meaning. The state file has no timestamp: the time of a change is in git, and a shared field would conflict between parallel branches. Older files that still carry `updatedAt` stay readable; the field disappears on the next write.
 
 `status` is one of, in order: `not-started` → `spec-drafted` → `spec-validated` → `plan-drafted` → `implemented` → `closed`. For a step with no design doc (drafted with `writing-plans` directly, or a step that needs no architectural decision), the `spec-*` stages are skipped — status goes straight from `not-started` to `plan-drafted` with `specPath: null`.
 
@@ -46,7 +45,7 @@ Who updates the file, and when:
 - `init` creates the state from the roadmap checklist with dependencies, status and initial estimates.
 - `mark` records draft and approved statuses through `plan-drafted`, registers saved documents and writes estimate revisions. Drafts stay in the local queue until approved.
 - `flow`, started with `--step-dir`, registers approved document paths and advances the step through `implemented`.
-- `close` ticks the checkbox, archives the plans, records the actual time and sets `closed`; on the last step it deletes the roadmap artifacts instead of writing the state, in the same PR.
+- `close` ticks the checkbox, archives the plans, records the actual time and sets `closed` (no command writes a timestamp); on the last step it deletes the roadmap artifacts instead of writing the state, in the same PR.
 - `finish` is a fallback that removes the roadmap artifacts and finished local tasks of a roadmap already closed on the default branch.
 
 ## Dependencies
@@ -58,7 +57,7 @@ A checkpoint's markdown line may end with a machine-readable dependency tag: `(d
 - [ ] A1 — [ui-kit] ... (Jira: TBD) (est: 1–2д / agent: 0.5–1д) (depends: ui-kit-e2e:B1, ui-kit-e2e:B2)
 ```
 
-The optional `(est: ...)` tag (`## Estimates`) goes before `(depends: ...)`; `depends` stays the last tag.
+The optional `(est: ...)` tag (`## Estimates`) goes before `(depends: ...)`. An optional `(touches: <path>[, <path>…])` tag may follow `depends`; `launch` compares the paths of the checkpoints taken together (equal or nested paths overlap) and asks for confirmation before launching overlapping ones. An empty `(touches: )` is a `validate` problem.
 
 `docs/<feature-slug>/roadmap-state.json` mirrors the same information machine-readably: every step entry gets a `"dependsOn": string[]` field (array of checkpoint ids, written exactly as in the tag — `"A1"` or `"ui-kit-e2e:B1"`; empty array when there's no dependency) — `references/writing.md` populates it straight from the markdown tags when creating the state file (see `## State File` above).
 
@@ -93,20 +92,10 @@ Every checkpoint carries a rough time estimate in two flavours, so the roadmap a
   - `basis` — at which point the range was last revised: `initial` → `spec-validated` → `plan-drafted`.
   - `actualDays` — real elapsed working days, written at close-out; stays `null` until then. Only recorded for calibration — no automatic correction factors.
 
-**Totals** — a derived `## Оценка` section in the roadmap document, recomputed whenever any range changes (state file stays per-step only):
-
-```markdown
-## Оценка
-| | Вручную | С агентом |
-|---|---|---|
-| Сумма по шагам | 14–26д | 7–13д |
-| Критический путь (depends) | 9–16д | 5–9д |
-| Осталось (незакрытые шаги) | ... | ... |
-Допущения: ...
-```
+**Totals** — derived, never stored: `estimate` and `status` print the sum, the remaining and the critical path computed from the per-step ranges (the roadmap document has no `## Оценка` table; an old one is left untouched and no longer maintained). Keeping totals out of the files is what lets parallel PRs merge without conflicts.
 
 - **Sum** = Σmin–Σmax over all steps. Don't combine errors statistically — plain sum of ranges, marked as rough.
-- **Critical path** = the chain of `(depends: ...)` inside this roadmap with the largest total `max`. Cross-roadmap dependencies (`<slug>:<id>`) are excluded; add a line saying so when any exist.
+- **Critical path** = the chain of `(depends: ...)` inside this roadmap with the largest total `max`. Cross-roadmap dependencies (`<slug>:<id>`) are excluded.
 - **Remaining** = the same sums over steps whose `status` is not `closed`.
 
 **Revision**

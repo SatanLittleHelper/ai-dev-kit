@@ -26,7 +26,7 @@ function setup(steps: StateStep[], lines: string[], extra: (work: string) => voi
 const current = (work: string): string => git(work, 'branch', '--show-current')
 const branches = (work: string): string[] => git(work, 'branch', '--format=%(refname:short)').split('\n').filter(Boolean).sort()
 const upstreamOf = (work: string, branch: string): string => git(work, 'for-each-ref', '--format=%(upstream)', `refs/heads/${branch}`)
-const stateOf = (work: string) => JSON.parse(read(work, STATE)) as { updatedAt: string; steps: StateStep[] }
+const stateOf = (work: string) => JSON.parse(read(work, STATE)) as { updatedAt?: string; steps: StateStep[] }
 const pick = (work: string, id: string, options: Partial<Parameters<typeof pickStep>[2]> = {}) => pickStep(work, id, { run: NO_PR.run, env: {}, ...options })
 const flowOf = (res: ReturnType<typeof pickStep>): string => (res.result === 'ok' ? String((res as { flowCommand?: string }).flowCommand) : '')
 // Io, у которого n-я замена файла падает (n считается с 1), остальные выполняются по-настоящему; onFail вызывается перед сбоем.
@@ -135,7 +135,7 @@ test('I6: stepFolder заполняется, но не перезаписыва�
   assert.equal(first.result, 'ok')
   assert.equal(second.result, 'ok')
   assert.equal(stateOf(empty.work).steps[0].stepFolder, 'docs/feat/steps/core/')
-  assert.notEqual(stateOf(empty.work).updatedAt, '2026-01-01T00:00:00.000Z')
+  assert.equal('updatedAt' in stateOf(empty.work), false)
   assert.equal(stateOf(given.work).steps[0].stepFolder, 'docs/feat/steps/old/')
   assert.equal(stateOf(given.work).updatedAt, '2026-01-01T00:00:00.000Z')
   assert.ok(flowOf(second).includes('--step-dir docs/feat/steps/old'), `команда flow не по сохранённой папке: ${flowOf(second)}`)
@@ -276,7 +276,7 @@ test('U46: атомарная запись estimate меняет только о
   assert.equal(read(root, MD), original)
   assert.deepEqual(leftovers(join(root, 'docs/feat')), [])
   assert.equal(estimateRoadmaps(root, { slug: 'feat' }).result, 'ok')
-  assert.equal(read(root, MD), original.replace('5–6д / agent: 1–2д', '1–2д / agent: 0.5–1д').replace('| Сумма по шагам | 9–9д | 9–9д |', '| Сумма по шагам | 2–4д | 1–2д |').replace('| Критический путь | 9–9д | 9–9д |', '| Критический путь | 1–2д | 0.5–1д |').replace('| Осталось | 9–9д | 9–9д |', '| Осталось | 2–4д | 1–2д |'))
+  assert.equal(read(root, MD), original.replace('5–6д / agent: 1–2д', '1–2д / agent: 0.5–1д'))
   assert.deepEqual(leftovers(join(root, 'docs/feat')), [])
 
 })
@@ -291,30 +291,23 @@ test('U46: сбой первой записи init не создаёт сост�
   assert.deepEqual(leftovers(join(first, 'docs/feat')), [])
 })
 
-test('U46: сбой второй записи init откатывает созданное состояние', () => {
+test('U46: init с таблицей «Оценка» делает одну запись и не трогает роадмап', () => {
   const second = tempDir()
   const tableMd = `${roadmapMd(stepLine('A1', { est: EST }))}\n## Оценка\n\n| Показатель | Вручную | С агентом |\n|---|---|---|\n| Сумма по шагам | 9–9д | 9–9д |\n`
   write(second, MD, tableMd)
-  let existedAtFailure = false
-  const failedSecond = initRoadmap(second, 'feat', { io: failingRename(2, () => { existedAtFailure = existsSync(join(second, STATE)) }) })
-  assert.equal(failedSecond.result, 'blocked')
-  assert.match(JSON.stringify(failedSecond), /сбой замены файла/)
-  assert.equal(existedAtFailure, true, 'состояние было создано до сбоя второй записи')
-  assert.equal(existsSync(join(second, STATE)), false, 'созданное состояние откатилось')
+  assert.equal(initRoadmap(second, 'feat', { io: failingRename(2) }).result, 'ok')
   assert.equal(read(second, MD), tableMd)
-  assert.deepEqual(leftovers(join(second, 'docs/feat')), [])
-  assert.equal(initRoadmap(second, 'feat').result, 'ok')
   assert.ok(existsSync(join(second, STATE)))
   assert.deepEqual(leftovers(join(second, 'docs/feat')), [])
 })
 
-test('U46: pick записывает только папку шага и время обновления', () => {
+test('U46: pick записывает только папку шага', () => {
   const good = setup([stepState('A1'), stepState('A2')], [stepLine('A1', { est: EST }), stepLine('A2', { est: EST })])
   const stateBefore = stateOf(good.work)
   assert.equal(pick(good.work, 'A1', { branch: 'b', stepSlug: 'core' }).result, 'ok')
   const stateAfter = stateOf(good.work)
-  assert.notEqual(stateAfter.updatedAt, stateBefore.updatedAt)
-  assert.deepEqual(stateAfter, { ...stateBefore, updatedAt: stateAfter.updatedAt, steps: stateBefore.steps.map(s => s.id === 'A1' ? { ...s, stepFolder: 'docs/feat/steps/core/' } : s) })
+  const expected = JSON.parse(JSON.stringify({ ...stateBefore, updatedAt: undefined, steps: stateBefore.steps.map(s => s.id === 'A1' ? { ...s, stepFolder: 'docs/feat/steps/core/' } : s) }))
+  assert.deepEqual(stateAfter, expected)
   assert.deepEqual(leftovers(join(good.work, 'docs/feat')), [])
 })
 

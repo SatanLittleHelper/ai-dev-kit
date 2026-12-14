@@ -1,6 +1,6 @@
 import type { Range } from '../src/types.mts'
 
-const COMMANDS = ['validate', 'init', 'estimate', 'status', 'pick', 'close', 'mark', 'ticket', 'finish'] as const
+const COMMANDS = ['validate', 'init', 'estimate', 'status', 'pick', 'close', 'mark', 'ticket', 'finish', 'launch'] as const
 type Command = typeof COMMANDS[number]
 
 const VALUE_FLAGS = {
@@ -8,9 +8,10 @@ const VALUE_FLAGS = {
   '--days': 'days', '--gap': 'gap', '--status': 'status', '--spec': 'spec',
   '--plan': 'plan', '--test-plan': 'testPlan', '--manual': 'manual', '--agent': 'agent',
   '--basis': 'basis', '--clear': 'clear', '--blocked-by': 'blockedBy', '--key': 'key',
+  '--backend': 'backend', '--dir': 'dir', '--forget': 'forget',
 } as const
 
-const BOOLEAN_FLAGS = { '--check': 'check', '--no-flow': 'noFlow', '--dry-run': 'dryRun', '--replace': 'replace', '--unblock': 'unblock' } as const
+const BOOLEAN_FLAGS = { '--check': 'check', '--no-flow': 'noFlow', '--dry-run': 'dryRun', '--replace': 'replace', '--unblock': 'unblock', '--confirm-overlap': 'confirmOverlap' } as const
 const FLAGS: Record<Command, string[]> = {
   validate: [],
   init: [],
@@ -21,6 +22,7 @@ const FLAGS: Record<Command, string[]> = {
   mark: ['--roadmap', '--status', '--spec', '--plan', '--test-plan', '--manual', '--agent', '--basis', '--replace', '--clear', '--blocked-by', '--unblock'],
   ticket: ['--roadmap', '--key'],
   finish: ['--dry-run'],
+  launch: ['--roadmap', '--ticket', '--backend', '--dir', '--forget', '--confirm-overlap', '--dry-run'],
 }
 
 type ValueKey = typeof VALUE_FLAGS[keyof typeof VALUE_FLAGS]
@@ -67,9 +69,14 @@ export function parseArgs(argv: string[]): Parsed {
     }
   }
 
+  if (command === 'launch' && args.forget !== undefined) {
+    const conflict = ['--ticket', '--backend', '--dir', '--confirm-overlap', '--dry-run'].some(flag => seen.has(flag))
+    if (conflict || args.target !== undefined) return error('--forget нельзя сочетать с идентификаторами шагов и флагами, кроме --roadmap.')
+  }
   if (!args.target) {
     if (command === 'init' || command === 'finish') return error('Укажите слаг роадмапа.')
     if (command === 'pick' || command === 'close' || command === 'mark' || command === 'ticket') return error('Укажите идентификатор шага.')
+    if (command === 'launch' && args.forget === undefined) return error('Укажите идентификаторы шагов через запятую.')
   }
   return { args }
 }

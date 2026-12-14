@@ -32,7 +32,7 @@ type PickResponse = CommandResponse<{
 
 type Git = (...args: string[]) => RunResult
 
-const shellArg = (value: string): string => /^[\w./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'"
+export const shellArg = (value: string): string => /^[\w./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'"
 
 function sparseEnabled(git: Git): boolean {
   const result = git('config', '--bool', '--get', 'core.sparseCheckout')
@@ -40,12 +40,13 @@ function sparseEnabled(git: Git): boolean {
   return requireGit(result, 'Не удалось прочитать настройку sparse-checkout') === 'true'
 }
 
-function rollback(git: Git, original: string, branch: string, detached: boolean, writtenPaths: string[] = [], sparseAttempted = false): string {
+function rollback(git: Git, original: string, branch: string, detached: boolean, writtenPaths: string[] = [], sparseAttempted = false, adopted = false): string {
   try {
     if (writtenPaths.length) requireGit(git('--literal-pathspecs', 'checkout', '--', ...writtenPaths), 'Не удалось восстановить изменённые файлы')
     if (sparseAttempted && sparseEnabled(git)) {
       requireGit(git('sparse-checkout', 'disable'), 'Не удалось отключить sparse-checkout')
     }
+    if (adopted) return ''
     const args = detached ? ['switch', '--detach', original] : ['switch', original]
     requireGit(git(...args), 'Не удалось вернуться в исходное положение')
     requireGit(git('branch', '-D', '--', branch), 'Не удалось удалить созданную ветку')
@@ -68,20 +69,25 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
   if (matches.length > 1) return blocked(`Шаг ${id} найден в нескольких роадмапах: ${matches.map(match => match.slug).join(', ')}. Укажите нужный флагом --roadmap <слаг>.`)
 
   const [{ slug, step }] = matches
+  const git: Git = (...args) => options.run('git', args, { cwd: root })
+  const head = git('symbolic-ref', '-q', '--short', 'HEAD')
+  const current = head.code === 0 ? head.stdout.trim() : undefined
+  const adopted = step.status === 'in-flight' && step.local !== undefined && step.local.branch === current
   if (step.status === 'closed') return blocked(`Шаг ${id} закрыт.`)
-  if (step.status === 'in-flight') return blocked(`Шаг ${id} уже в работе в PR #${step.pr?.number}.`)
+  if (step.status === 'in-flight' && !adopted) {
+    return blocked(step.local ? `Шаг ${id} запущен локально в ветке ${step.local.branch}.` : `Шаг ${id} уже в работе в PR #${step.pr?.number}.`)
+  }
   if (step.status === 'blocked') {
     const dependencies = [...(step.waitingFor ?? []), ...(step.waitingPrs ?? []).map(number => `PR #${number}`)]
     return blocked(`Шаг ${id} ждёт: ${dependencies.join(', ')}.`)
   }
 
-  const git: Git = (...args) => options.run('git', args, { cwd: root })
   try {
     if (requireGit(git('status', '--porcelain'), 'Не удалось проверить рабочее дерево')) {
       return blocked('Рабочее дерево содержит незаписанные изменения.')
     }
 
-    const sha = step.baseSha
+    const sha = adopted ? revision(options.run, root, 'HEAD') : step.baseSha
     if (!sha) return blocked(`Не определён коммит базы для шага ${id}.`)
     const source = gitRef(options.run, root, sha)
     const markdown = source.roadmapText(slug)
@@ -104,13 +110,12 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
 
     const idIsTicket = /^[A-Z][A-Z0-9_]*-\d+$/.test(id)
     const ticket = options.ticket ?? (jira === 'TBD' ? undefined : jira ?? (idIsTicket ? id : undefined))
-    const branch = options.branch ?? ticket
+    const branch = adopted ? current : options.branch ?? ticket
     if (!branch) return needsInput(`Как назвать ветку для шага ${id}?`)
     const stepSlug = options.stepSlug
     if (stepSlug === undefined) return needsInput(`Какой слаг использовать для папки шага ${id}?`)
     if (!/^[a-z0-9][a-z0-9._-]*$/.test(stepSlug)) return blocked(`Недопустимый слаг папки шага: ${stepSlug}.`)
 
-    const head = git('symbolic-ref', '-q', '--short', 'HEAD')
     const detached = head.code === 1
     const original = detached ? revision(options.run, root, 'HEAD') : requireGit(head, 'Не удалось определить текущую ветку')
     const roadmapRef = listRoadmaps(root, slug)[0]
@@ -124,7 +129,7 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
     let sparseAttempted = false
     let isolated = false
 
-    requireGit(git('switch', '-c', branch, '--no-track', sha), `Не удалось создать ветку ${branch}`)
+    if (!adopted) requireGit(git('switch', '-c', branch, '--no-track', sha), `Не удалось создать ветку ${branch}`)
     try {
       const file = readState(join(root, statePath))
       if (file.kind !== 'ok') throw new Error(file.kind === 'error' ? file.message : 'Файл состояния отсутствует в рабочем дереве.')
@@ -151,7 +156,6 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
         changed = true
       }
       if (changed) {
-        file.state.updatedAt = new Date().toISOString()
         writeFileAtomic(join(root, statePath), serializeState(file.state), options.io)
         writtenPaths.push(statePath)
       }
@@ -179,7 +183,7 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
       const flowCommand = `flow start ${shellArg(ticket ?? id)} --step-dir ${shellArg(stepFolder.replace(/\/+$/, ''))}${ticket ? '' : ' --no-tracker'}`
       return ok({ branch, base, stepFolder, isolated, flowCommand, ...(note && { note }), ...(warnings.length && { warnings }) })
     } catch (error) {
-      return blocked(errorMessage(error) + rollback(git, original, branch, detached, writtenPaths, sparseAttempted))
+      return blocked(errorMessage(error) + rollback(git, original, branch, detached, writtenPaths, sparseAttempted, adopted))
     }
   } catch (error) {
     return blocked(errorMessage(error))

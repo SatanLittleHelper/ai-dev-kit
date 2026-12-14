@@ -34,7 +34,7 @@ test('F2 U1: закрытие спеки отмечает шаг как согл
 
   const a2 = stepOf(root, 'A2')
   assert.deepEqual([a2.status, a2.specPath, a2.stepFolder], ['spec-validated', `${STEP_DIR}/spec.md`, `${STEP_DIR}/`])
-  assert.notEqual(roadmap(root).updatedAt, '2026-01-01T00:00:00.000Z')
+  assert.equal('updatedAt' in roadmap(root), false)
   assert.deepEqual(stepOf(root, 'B1'), step('B1'))
 })
 

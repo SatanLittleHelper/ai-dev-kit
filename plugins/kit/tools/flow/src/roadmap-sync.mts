@@ -98,7 +98,7 @@ function sync(root: string, state: TaskState): void {
   const original = JSON.parse(text) as typeof roadmap
   if (JSON.stringify({ ...original, updatedAt: undefined }) === JSON.stringify({ ...roadmap, updatedAt: undefined })) return
 
-  roadmap.updatedAt = new Date().toISOString()
+  delete roadmap.updatedAt
   const temporary = `${file}.${process.pid}.tmp`
   writeFileSync(temporary, `${JSON.stringify(roadmap, null, 2)}\n`)
   renameSync(temporary, file)

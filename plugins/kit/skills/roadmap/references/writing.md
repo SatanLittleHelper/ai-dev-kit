@@ -57,8 +57,6 @@ End-state architecture — not per-step.
 ## Список задач                            <- use this instead of Шаги for a flat roadmap
 - [ ] <ticket-or-TBD> — [domain] Title — what changes (est: ...) (depends: ...)
 
-## Оценка
-Table for «Сумма по шагам», «Критический путь» and «Осталось» in «Вручную» and «С агентом» columns. Populate it with `estimate`.
 
 ## Сквозные риски                          <- optional, mainly useful for the two-level form
 Cross-cutting risks that span more than one step (per-step risks live in that step's own folder).
@@ -77,7 +75,8 @@ A roadmap carries no code — verification happens per-checkpoint, in that check
 | Flat item vs. nested step folder | Nest (`docs/<feature-slug>/steps/<step-slug>/`) only when the step needs its own architectural decision; its own plan gets added there once the step is picked up |
 | Ticket granularity | Per-step judgment call, annotated inline, not silently assumed |
 | Dependencies | `(depends: <id>, <slug>:<id>...)` — `<slug>:` points into a neighbouring roadmap — only when truly needed — lets `references/executing-checkpoints.md` offer parallel checkpoints instead of forcing document order |
-| Estimates | `(est: <min>–<max>д / agent: <min>–<max>д)` per step; `agent.max ≤ 7д`, otherwise cut the step; totals in `## Оценка` |
+| Estimates | `(est: <min>–<max>д / agent: <min>–<max>д)` per step; `agent.max ≤ 7д`, otherwise cut the step; totals are computed by `estimate`/`status`, not stored |
+| Touched paths | optional `(touches: <path>[, <path>…])` after `(depends: …)`; `launch` warns when two checkpoints taken together share a path |
 | Save location | `docs/<feature-slug>/`, Git-tracked until `close` of the last step |
 | After approval | Ask before starting ticket-drafting/plan-drafting — never auto-start |
 
@@ -93,5 +92,5 @@ A roadmap carries no code — verification happens per-checkpoint, in that check
 - **Auto-starting ticket/plan drafting right after `approved`.** Design approval isn't "start coding" — ask how to proceed, same reasoning as after any other Plan Mode exit.
 - **A single number instead of a range.** Gives false precision; always `min–max`, in both flavours (manual and agent).
 - **Leaving a step with `agent.max > 7д` uncut.** The ceiling is a decomposition check, not a suggestion — split the step (and keep every piece shippable) rather than keep or round the range.
-- **Leaving stale totals after splitting a step.** Run `estimate` after updating state.
+- **Leaving stale step tags after splitting a step.** Run `estimate` after updating state; it refreshes the `(est: …)` tags and prints the totals.
 - **Tagging every checkpoint as depending on the previous one "to be safe."** Defeats the purpose of `(depends: ...)` — only tag a real dependency; checkpoints with no real dependency should be tag-free so `references/executing-checkpoints.md` can actually offer them in parallel.

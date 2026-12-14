@@ -1,8 +1,9 @@
 import { closeStep } from '../src/close.mts'
-import { estimateRoadmaps } from '../src/estimate.mts'
+import { estimateRoadmaps, totalsLines } from '../src/estimate.mts'
 import { finishRoadmap } from '../src/finish.mts'
 import { processRunner, requireGit } from '../src/git.mts'
 import { initRoadmap } from '../src/init.mts'
+import { forgetLaunch, launchSteps } from '../src/launch.mts'
 import { markStep } from '../src/mark.mts'
 import { pickStep } from '../src/pick.mts'
 import { statusOf } from '../src/status.mts'
@@ -22,6 +23,8 @@ type Response = CommandResponse
   | ReturnType<typeof markStep>
   | ReturnType<typeof finishRoadmap>
   | ReturnType<typeof runQueue>
+  | ReturnType<typeof launchSteps>
+  | ReturnType<typeof forgetLaunch>
 
 const formatRange = ({ min, max }: Range): string => `${min}–${max}д`
 const formatEstimate = (estimate: Estimate | null | undefined): string => estimate
@@ -48,7 +51,16 @@ function renderText(response: Response): string {
   }
 
   const lines: string[] = []
-  if ('queue' in response) {
+  if ('forgotten' in response) {
+    lines.push(`Запись запуска шага ${response.forgotten} снята.`)
+  } else if ('backend' in response) {
+    lines.push(`Бэкенд: ${response.backend}${response.dryRun ? ' (сухой прогон)' : ''}`)
+    for (const step of response.steps) {
+      lines.push(`Шаг ${step.id}: ветка ${step.branch}${step.path ? `, ${step.path}` : ''}${step.session ? `, сессия ${step.session}` : ''}`)
+      if (step.command) lines.push(step.command)
+    }
+    for (const overlap of response.overlaps) lines.push(`Пересечение шагов ${overlap.steps.join(' и ')}: ${overlap.path}`)
+  } else if ('queue' in response) {
     const { queue } = response
     lines.push(`Очередь ${queue.source}`, ...queue.tasks.map(task => [task.id, task.status, task.title, task.reason].filter(Boolean).join(' · ')))
     lines.push(...queue.questions.filter(question => question.answer === undefined)
@@ -71,16 +83,19 @@ function renderText(response: Response): string {
   } else if ('default' in response) {
     lines.push(`Основная ветка: ${response.default}, отставание: ${response.behind}`)
     lines.push(`PR-синхронизация: ${response.prSync.state === 'ok' ? 'ok' : `пропущена: ${response.prSync.reason}`}`)
-    for (const { slug, steps } of response.roadmaps) {
+    for (const { slug, steps, totals, finish } of response.roadmaps) {
       for (const step of steps) {
         const waiting = [...(step.waitingFor ?? []), ...(step.waitingPrs ?? []).map(number => `PR #${number}`)]
         lines.push([
-          `${slug} ${step.id} ${step.status}`,
+          `${slug} ${step.id} ${step.status}${step.local ? ` (локально, ветка ${step.local.branch})` : ''}`,
           waiting.length && `ждёт: ${waiting.join(', ')}`,
           step.pr && `PR #${step.pr.number}`,
           step.base && `база: ${step.base.branch} (PR #${step.base.pr})`,
+          step.local?.missing && `worktree не найден, снять запись: launch --forget ${step.id} --roadmap ${slug}`,
         ].filter(Boolean).join(', '))
       }
+      if (totals) lines.push(...totalsLines(totals).map(line => `  ${line}`))
+      if (finish) lines.push(`Все шаги закрыты: выполните finish ${slug} --dry-run.`)
     }
   } else if ('flowCommand' in response) {
     lines.push(`Ветка: ${response.branch}`, `База: ${response.base}`)
@@ -88,7 +103,8 @@ function renderText(response: Response): string {
     lines.push(response.flowCommand)
   } else if ('roadmaps' in response) {
     for (const roadmap of response.roadmaps) {
-      lines.push(`${roadmap.slug}: ${roadmap.changed ? 'оценка обновлена' : 'оценка актуальна'}`)
+      lines.push(`${roadmap.slug}: ${roadmap.changed ? 'оценка обновлена' : 'оценка актуальна'}`, ...totalsLines(roadmap.totals).map(line => `  ${line}`))
+      if (roadmap.finish) lines.push(`Все шаги закрыты: выполните finish ${roadmap.slug} --dry-run.`)
     }
     if (!lines.length) lines.push('Роадмапов с состоянием нет.')
   } else if ('slug' in response) {
@@ -105,6 +121,17 @@ interface CliIo { cwd: string; out(text: string): void; err?(text: string): void
 
 const repositoryRoot = (runner: Runner, cwd: string): string =>
   requireGit(runner('git', ['rev-parse', '--show-toplevel'], { cwd }), 'Не удалось определить корень Git-репозитория')
+
+function parseTickets(value: string | undefined): Record<string, string> | string {
+  const tickets: Record<string, string> = {}
+  for (const pair of (value ?? '').split(',').filter(Boolean)) {
+    const match = /^([^=,\s]+)=([A-Z][A-Z0-9_]*-\d+)$/.exec(pair)
+    if (!match) return `Недопустимая пара --ticket: «${pair}». Ожидается <шаг>=<КЛЮЧ>, несколько пар через запятую.`
+    if (match[1] in tickets) return `Шаг ${match[1]} указан в --ticket несколько раз.`
+    tickets[match[1]] = match[2]
+  }
+  return tickets
+}
 
 export function run(argv: string[], io: CliIo): number {
   const finish = (response: Response, text: boolean): number => {
@@ -162,6 +189,21 @@ export function run(argv: string[], io: CliIo): number {
       case 'ticket':
         response = setStepTicket(root, args.target ?? '', { roadmap: args.roadmap, key: args.key ?? '' })
         break
+      case 'launch': {
+        const tickets = parseTickets(args.ticket)
+        response = args.forget !== undefined ? forgetLaunch(root, { roadmap: args.roadmap ?? '', id: args.forget, run: runner }) : typeof tickets === 'string' ? blocked(tickets) : launchSteps(root, {
+          roadmap: args.roadmap ?? '',
+          ids: (args.target ?? '').split(',').map(item => item.trim()).filter(Boolean),
+          tickets,
+          backend: args.backend,
+          dir: args.dir,
+          confirmOverlap: args.confirmOverlap,
+          dryRun: args.dryRun,
+          run: runner,
+          env,
+        })
+        break
+      }
       case 'finish':
         response = finishRoadmap(root, args.target ?? '', {
           dryRun: args.dryRun,

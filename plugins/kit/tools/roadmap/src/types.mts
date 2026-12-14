@@ -10,6 +10,7 @@ export interface ParsedStep {
   ticket?: string
   estimate?: Estimate
   dependsOn: string[]
+  touches: string[]
 }
 
 export const STATUSES = [
@@ -35,7 +36,7 @@ export interface StateStep {
 export interface RoadmapState {
   feature: string
   roadmapPath: string
-  updatedAt: string
+  updatedAt?: string
   steps: StateStep[]
 }
 
