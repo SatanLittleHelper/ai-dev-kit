@@ -1,11 +1,20 @@
 // OpenCode backend-адаптер. `opencode run --format json` пишет NDJSON-ивенты;
-// read-mode = без --auto (в неинтерактиве права на запись не подтвердить ⇒ фактически read-only).
+// read-mode: без --auto право на запись НЕ блокируется (в неинтерактиве `run` не спрашивает), поэтому
+// read-only держится на белом списке permissions в OPENCODE_CONFIG_CONTENT: всё запрещено, кроме read/glob/grep.
+// Фоновый сервис opencode игнорирует env клиента, потому read-прогон идёт с --standalone (приватный сервер).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { SidecarError } from '../common.mts'
 import type { AdapterRun, Backend, FinalizeResult, UsageCounts } from './index.mts'
 
 const SES_RE = /^ses_[A-Za-z0-9]+$/
 const parseJson = (s: string): any => { try { return JSON.parse(s) } catch { return null } }
+
+// Порядок важен: последнее совпавшее правило побеждает. external_directory разрешён, чтобы ревьюер
+// мог читать спеку/правила вне cwd; запись при этом запрещена целиком (edit, shell, subagent, skill, MCP).
+export const READ_ONLY_PERMISSIONS = [
+  { action: '*', resource: '*', effect: 'deny' },
+  ...['read', 'glob', 'grep', 'external_directory'].map((action) => ({ action, resource: '*', effect: 'allow' })),
+]
 
 export const opencode: Backend = {
   id: 'opencode',
@@ -18,9 +27,17 @@ export const opencode: Backend = {
       'run', '--format', 'json',
       ...(o.session ? ['--session', o.session] : []),
       ...(o.model ? ['--model', o.model] : []),
-      ...(o.mode === 'write' ? ['--auto'] : []),
+      ...(o.mode === 'write' ? ['--auto'] : ['--standalone']),
       o.prompt,
     ]
+  },
+
+  env(o: AdapterRun): Record<string, string> {
+    if (o.mode === 'write') return {}
+    // Правила поверх уже заданного OPENCODE_CONFIG_CONTENT: наши идут последними и побеждают.
+    const base = parseJson(process.env.OPENCODE_CONFIG_CONTENT ?? '') ?? {}
+    const permissions = [...(Array.isArray(base.permissions) ? base.permissions : []), ...READ_ONLY_PERMISSIONS]
+    return { OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...base, permissions }) }
   },
 
   session(line: string): string | null {
