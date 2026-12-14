@@ -37,7 +37,7 @@ const breaks: [string, string, (root: string) => void, string?][] = [
   ['opencode:written:command:roadmap', 'opencode.jsonc', root => editJson(root, 'opencode.jsonc', d => delete d.commands.roadmap)],
   ['opencode:written:command:pr-dashboard', 'opencode.jsonc',
     root => editJson(root, 'opencode.jsonc', d => delete d.commands['pr-dashboard'])],
-  [`opencode:written:plugins:${BUTTONS}`, 'opencode.jsonc', root => editJson(root, 'opencode.jsonc', d => { d.plugins = [] }), 'warning'],
+  [`opencode:written:plugins:${BUTTONS}`, 'opencode.jsonc', root => editJson(root, 'opencode.jsonc', d => { d.plugins = d.plugins.filter((path: string) => path !== BUTTONS) }), 'warning'],
   ['claude:written:dependency:superpowers@superpowers-marketplace', SETTINGS,
     root => editJson(root, SETTINGS, d => delete d.enabledPlugins['superpowers@superpowers-marketplace'])],
 ]

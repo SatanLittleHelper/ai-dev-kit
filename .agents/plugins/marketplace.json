@@ -8,12 +8,6 @@
       "category": "developer-tools"
     },
     {
-      "name": "pr-flow",
-      "source": "./plugins/pr-flow-codex",
-      "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" },
-      "category": "developer-tools"
-    },
-    {
       "name": "angular-best-practices",
       "source": {
         "source": "url",

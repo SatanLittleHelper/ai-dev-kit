@@ -31,6 +31,8 @@ export function makeProject(seed: Record<string, string> = {}): string {
   for (const dir of ['mods', 'rules', 'registry', '.claude-plugin']) {
     cpSync(join(REPO_ROOT, dir), join(root, KIT, dir), { recursive: true })
   }
+  const vendor = 'plugins/kit/tools/kit/src/vendor/smol-toml'
+  cpSync(join(REPO_ROOT, vendor), join(root, KIT, vendor), { recursive: true })
   for (const [path, content] of Object.entries(seed)) write(root, path, content)
   // Установщикам достаточно, чтобы git rev-parse нашёл корень проекта.
   write(root, '.git/HEAD', 'ref: refs/heads/main\n')
@@ -59,7 +61,7 @@ export function installClaude(root: string, ...stackPlugins: string[]): void {
   run(root, 'rules/hooks/remove-commit-rules.sh')
   run(root, 'rules/hooks/install-kit-sync.sh')
   run(root, 'rules/hooks/install-flow-guard.sh')
-  run(root, 'mods/install-mods.sh', 'kit', 'quick-actions', 'pr-flow', ...stackPlugins)
+  run(root, 'mods/install-mods.sh', 'kit', 'quick-actions', ...stackPlugins)
 }
 
 export function installCodex(root: string, ...stackPlugins: string[]): void {

@@ -6,16 +6,16 @@ const KIT = '.claude/ai-dev-kit'
 const GUARD = `./${KIT}/mods/flow-guard-opencode`
 
 describe('doctor: неработающие защиты', () => {
-  test('U24 выключенный pr-flow называет неактивную проверку коммита', () => {
+  test('U11: doctor при отключённом kit называет выключенные защиты PR-flow', () => {
     const root = project()
-    editJson(root, '.claude/settings.json', d => { d.enabledPlugins['pr-flow@ai-dev-kit'] = false })
-    editText(root, '.codex/config.toml', '[plugins."pr-flow@ai-dev-kit"]\nenabled = true', '[plugins."pr-flow@ai-dev-kit"]\nenabled = false')
+    editJson(root, '.claude/settings.json', d => { d.enabledPlugins['kit@ai-dev-kit'] = false })
+    editText(root, '.codex/config.toml', '[plugins."kit@ai-dev-kit"]\nenabled = true', '[plugins."kit@ai-dev-kit"]\nenabled = false')
     const r = doctorRun(root)
     for (const agent of ['claude', 'codex']) {
       const row = r.find(`${agent}:written:guard:commit-message`)
       assert.equal(row.status, 'warning')
-      assert.match(row.message, /сообщения коммита не работает.*pr-flow/)
-      assert.match(row.fix, /pr-flow@ai-dev-kit/)
+      assert.match(row.message, /новые защиты PR-flow выключены, включите kit; работа прежних защит зависит от доступной копии старого плагина и состояния агента/)
+      assert.match(row.fix, /kit@ai-dev-kit/)
     }
   })
 

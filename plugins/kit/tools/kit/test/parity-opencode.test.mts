@@ -13,8 +13,8 @@ const sub = (root: string, from: string, to: string) => write(root, OC, readFile
 test('U52 проекция OpenCode: skillsFrom без kind-фильтра, plugins только mod, false исключён', () => {
   assert.deepEqual(projectOpenCode(baseEntries()), {
     skills: ['./plugins/kit/skills'],
-    plugins: ['./mods/quick-actions-opencode'],
-  }) // pr-flow исключён (opencode=false)
+    plugins: ['./mods/quick-actions-opencode', './mods/pr-flow-opencode'],
+  })
 })
 
 test('U14 лишний путь в skills[] OpenCode', () => {
@@ -30,24 +30,22 @@ test('U14 лишний путь в skills[] OpenCode', () => {
 })
 
 test('U15 исключённый mod в plugins[] OpenCode', () => {
-  // delivery.opencode = false у pr-flow; его путь просочился в конфиг
-  const root = makeRepo(r => sub(r, '"./mods/quick-actions-opencode"', '"./mods/quick-actions-opencode", "./mods/pr-flow-opencode"'))
+  // Дублирующий путь отличается от проекции
+  const root = makeRepo(r => sub(r, '"./mods/pr-flow-opencode"', '"./mods/pr-flow-opencode", "./mods/pr-flow-extra"'))
   expectDrift(validate(root), 'parity-opencode', 'opencode', /pr-flow/)
-  sub(root, ', "./mods/pr-flow-opencode"', '')
+  sub(root, ', "./mods/pr-flow-extra"', '')
   expectParity(validate(root))
 })
 
 test('U16 ожидаемый mod выпал из plugins[] OpenCode', () => {
-  // поле остаётся на месте с пустым массивом (в базовой фикстуре есть ещё keys
-  // skills/commands — замена через ',' ломала бы их, поэтому чиним только значение поля)
-  const root = makeRepo(r => sub(r, '"plugins": ["./mods/quick-actions-opencode"]', '"plugins": []'))
+  const root = makeRepo(r => sub(r, '"./mods/quick-actions-opencode", ', ''))
   const r = validate(root)
   expectDrift(r, 'parity-opencode', 'opencode', /quick-actions-opencode/)
   const f = r.findings.find(x => x.check === 'parity-opencode')
   assert.ok(f)
   assert.match(f.expected ?? '', /quick-actions-opencode/, 'карточка: expected — путь из проекции') // карточка обещает expected = путь
   assert.doesNotMatch(f.actual ?? '', /quick-actions-opencode/, 'путь должен отсутствовать в actual (пустой массив файла)')
-  sub(root, '"plugins": []', '"plugins": ["./mods/quick-actions-opencode"]')
+  sub(root, '"./mods/pr-flow-opencode"', '"./mods/quick-actions-opencode", "./mods/pr-flow-opencode"')
   expectParity(validate(root))
 })
 

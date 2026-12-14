@@ -1,0 +1,6 @@
+{
+  "name": "kit",
+  "description": "Скиллы ai-dev-kit и PR-flow",
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json"
+}

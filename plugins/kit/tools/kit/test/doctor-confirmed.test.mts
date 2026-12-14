@@ -34,7 +34,7 @@ describe('doctor: подтверждённое состояние', () => {
   })
 
   test('U16: записан, но не установлен', () => {
-    const r = doctorRun(project(), { claude: user(without('kit@ai-dev-kit')), codex: ['pr-flow@ai-dev-kit'] })
+    const r = doctorRun(project(), { claude: user(without('kit@ai-dev-kit')), codex: [] })
     for (const agent of ['claude', 'codex']) {
       assert.equal(r.status(`${agent}:written:plugin:kit@ai-dev-kit`), 'ok')
       assert.equal(r.status(`${agent}:confirmed:installed:kit@ai-dev-kit`), 'error')

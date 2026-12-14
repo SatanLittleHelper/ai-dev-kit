@@ -12,10 +12,9 @@ const patchCodex = (root: string, fn: (plugins: any[]) => any[]) => {
 }
 const restoreAngular = (root: string) => patchCodex(root, ps => ps.map((p: any) => p.name === 'angular-best-practices' ? { name: p.name, source: { source: 'url', ...ANGULAR } } : p))
 
-test('U51 проекция Codex: оверрайд source, исключение codex=false, состав классов', () => {
+test('U51 проекция Codex: исключение codex=false, состав классов', () => {
   assert.deepEqual(projectCodexMarketplace(baseEntries()), [
     { name: 'kit', source: './plugins/kit' },
-    { name: 'pr-flow', source: './plugins/pr-flow-codex' },
     { name: 'angular-best-practices', source: { ...ANGULAR } },
     { name: 'nestjs-best-practices', source: { ...NESTJS } },
   ]) // quick-actions исключён (codex=false); skill/tool/rule/external-tool не участвуют
@@ -37,14 +36,14 @@ test('U9 недостающая запись Codex-манифеста', () => {
   expectParity(validate(root))
 })
 
-test('U10 оверрайд пути pr-flow не применён (точные expected/actual)', () => {
-  const root = makeRepo(r => patchCodex(r, ps => ps.map((p: any) => p.name === 'pr-flow' ? { ...p, source: './mods/pr-flow' } : p)))
+test('U10 путь kit расходится с реестром (точные expected/actual)', () => {
+  const root = makeRepo(r => patchCodex(r, ps => ps.map((p: any) => p.name === 'kit' ? { ...p, source: './plugins/wrong-kit' } : p)))
   const r = validate(root)
-  expectDrift(r, 'parity-codex', 'codex', /pr-flow/)
+  expectDrift(r, 'parity-codex', 'codex', /kit/)
   const f = r.findings.find(x => x.check === 'parity-codex')
   assert.ok(f)
-  assert.ok(f.expected?.includes('pr-flow-codex') && f.actual?.includes('./mods/pr-flow'), `нет точных путей: ${JSON.stringify(f)}`)
-  patchCodex(root, ps => ps.map((p: any) => p.name === 'pr-flow' ? { name: p.name, source: './plugins/pr-flow-codex' } : p))
+  assert.ok(f.expected?.includes('./plugins/kit') && f.actual?.includes('./plugins/wrong-kit'), `нет точных путей: ${JSON.stringify(f)}`)
+  patchCodex(root, ps => ps.map((p: any) => p.name === 'kit' ? { name: p.name, source: './plugins/kit' } : p))
   expectParity(validate(root))
 })
 

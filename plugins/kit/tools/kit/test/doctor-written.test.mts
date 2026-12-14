@@ -111,7 +111,7 @@ describe('doctor: записанное состояние', () => {
 
   test('TOML: для inline-таблицы предлагается ручное действие', () => {
     const root = project()
-    write(root, '.codex/config.toml', 'plugins = { "pr-flow@ai-dev-kit" = { enabled = true } }\n')
+    write(root, '.codex/config.toml', 'plugins = { "other@ai-dev-kit" = { enabled = true } }\n')
     const r = doctorRun(root)
     const id = 'codex:written:plugin:kit@ai-dev-kit'
     assert.equal(r.status(id), 'error')

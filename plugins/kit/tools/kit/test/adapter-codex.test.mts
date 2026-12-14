@@ -20,7 +20,8 @@ function assertParity(seed: Record<string, string>): Record<string, string> {
 
 test('I3 пустой проект: адаптер повторяет установщики Codex', () => {
   const files = assertParity({})
-  assert.match(files['.codex/config.toml'], /\[plugins\."pr-flow@ai-dev-kit"\]/)
+  assert.match(files['.codex/config.toml'], /\[plugins\."kit@ai-dev-kit"\]/)
+  assert.doesNotMatch(files['.codex/config.toml'], /pr-flow@ai-dev-kit/)
 })
 
 test('I4 отключённый плагин, чужой хук и текст вокруг блока сохраняются', () => {

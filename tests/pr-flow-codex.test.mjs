@@ -4,7 +4,7 @@ import { chmodSync, cpSync, mkdtempSync, mkdirSync, readFileSync, existsSync, rm
 import { spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-const plugin = resolve('plugins/pr-flow-codex')
+const plugin = resolve('plugins/kit')
 const node = process.execPath
 const temp = []
 import { after } from 'node:test'
@@ -62,7 +62,7 @@ test('U14: посторонняя команда проходит', () => {
   assert.equal(existsSync(join(f.dir, 'git.calls')), false)
 })
 test('U15: установленная копия работает из пути с пробелами', () => {
-  const f = fixture(), copy = join(f.dir, 'installed plugin'); cpSync(plugin, copy, { recursive: true })
+  const f = fixture(), copy = join(f.dir, 'installed plugin'); cpSync(plugin, copy, { recursive: true, filter: path => !path.includes('node_modules') })
   const repo = join(f.dir, 'repo')
   mkdirSync(repo)
   assert.equal(spawnSync('git', ['init', '-b', 'main'], { cwd: repo }).status, 0)
@@ -95,15 +95,17 @@ test('U21: диагностика без доступного Node', () => {
   assert.equal(out.status, 2)
   assert.match(out.stderr, /Node.js 24/)
   const copied = join(f.dir, 'partial plugin')
-  cpSync(join(plugin, 'hooks'), copied, { recursive: true })
-  for (const name of ['cli.mts', 'shared/body.ts']) {
+  for (const dir of ['hooks', 'tools/pr-flow/src']) {
+    cpSync(join(plugin, dir), join(copied, dir), { recursive: true })
+  }
+  for (const name of ['hooks/cli.mts', 'tools/pr-flow/src/body.ts']) {
     rmSync(join(copied, name))
-    const missing = spawnSync('/bin/sh', [join(copied, 'validate.sh'), 'main', 'body.md'], {
+    const missing = spawnSync('/bin/sh', [join(copied, 'hooks/validate.sh'), 'main', 'body.md'], {
       env: f.env, encoding: 'utf8',
     })
     assert.equal(missing.status, 2)
     assert.match(missing.stderr, /файл проверки недоступен/)
-    cpSync(join(plugin, 'hooks', name), join(copied, name))
+    cpSync(join(plugin, name), join(copied, name))
   }
 })
 test('U22: явная проверка тела без хука', () => {

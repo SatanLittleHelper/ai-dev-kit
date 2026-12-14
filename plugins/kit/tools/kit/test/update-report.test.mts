@@ -37,12 +37,12 @@ describe('kit update: ошибки и отчёт', () => {
     const root = project({ ...chosen('claude'), '.claude/settings.json': settings('kit') })
     const r = update(root, [], {
       on: line => {
-        if (line.startsWith('bash mods/install-mods.sh')) put(root, '.claude/settings.json', settings('kit', 'pr-flow'))
+        if (line.startsWith('bash mods/install-mods.sh')) put(root, '.claude/settings.json', settings('kit', 'quick-actions'))
         if (line === 'git status --short') return { stdout: ' M .claude/settings.json\n?? x\n' }
       },
     })
     assert.deepEqual(r.report().submodule, { before: 'aaa', after: 'bbb' })
-    assert.deepEqual(r.report().addedPlugins, ['pr-flow@ai-dev-kit'])
+    assert.deepEqual(r.report().addedPlugins, ['quick-actions@ai-dev-kit'])
     assert.deepEqual(r.report().changedFiles, [' M .claude/settings.json', '?? x'])
   })
 
@@ -60,6 +60,7 @@ describe('kit update: ошибки и отчёт', () => {
     assert.equal(json.step('codex-plugins').status, 'failed')
     assert.equal(json.step('dependencies').status, 'skipped')
     assert.match(text.stdout, /codex-plugins: failed \(.*код 1\)/)
+    assert.match(text.stdout, /pr-flow-keys: ok/)
     assert.match(text.stdout, /dependencies: skipped \(CLI claude не найден\)/)
     assert.match(text.stdout, /boom/)
   })
@@ -119,9 +120,9 @@ describe('kit update: результат по компонентам', () => {
 
   test('сбой одного плагина не помечает остальные, повтор назван', () => {
     const r = update(project(chosen('claude')), [], {
-      on: line => line === 'claude plugin update pr-flow@ai-dev-kit' ? { code: 1, stderr: 'boom' } : undefined,
+      on: line => line === 'claude plugin update quick-actions@ai-dev-kit' ? { code: 1, stderr: 'boom' } : undefined,
     })
-    assert.equal(row(r, 'pr-flow').status, 'failed')
+    assert.equal(row(r, 'quick-actions').status, 'failed')
     assert.equal(row(r, 'kit').status, 'updated')
     assert.ok(r.report().remaining.some((line: string) => line.endsWith('main.mts update --agents claude')))
   })
@@ -132,14 +133,14 @@ describe('kit update: результат по компонентам', () => {
   })
 
   test('отключённый плагин помечен пропущенным', () => {
-    const settings = JSON.stringify({ enabledPlugins: { 'pr-flow@ai-dev-kit': false } })
+    const settings = JSON.stringify({ enabledPlugins: { 'quick-actions@ai-dev-kit': false } })
     const r = update(project({ ...chosen('claude'), '.claude/settings.json': settings }))
-    assert.equal(row(r, 'pr-flow').reason, 'отключён в проекте')
+    assert.equal(row(r, 'quick-actions').reason, 'отключён в проекте')
   })
 
   test('--text перечисляет обновлённое и пропущенное', () => {
     const r = update(project(chosen('claude', 'codex')), ['--text'], { missing: ['codex'] })
-    assert.match(r.stdout, /обновлено: kit \(claude\), pr-flow \(claude\)/)
+    assert.match(r.stdout, /обновлено: kit \(claude\), quick-actions \(claude\)/)
     assert.match(r.stdout, /пропущено: kit \(codex\)/)
   })
 })

@@ -120,6 +120,35 @@ describe('kit update: C6 повторный прогон и коммит жур�
     assert.equal(readFileSync(join(root, 'opencode.jsonc'), 'utf8'), 'v1')
   })
 
+  test('повтор только по Claude Code сохраняет сведения о плагинах Codex в полном журнале', () => {
+    const claudeConfig = '.claude/settings.json'
+    const codexConfig = '.codex/config.toml'
+    const codexId = 'codex-extra@ai-dev-kit'
+    const claudeId = 'claude-extra@ai-dev-kit'
+    const root = project({
+      ...chosen('claude', 'codex'),
+      [claudeConfig]: JSON.stringify({ enabledPlugins: {} }),
+      [codexConfig]: '',
+    })
+    update(root, [], { on: heads(['aaa', 'bbb'], line => {
+      if (line.startsWith('bash mods/install-codex-plugins.sh')) {
+        writeFileSync(join(root, codexConfig), `[plugins."${codexId}"]\nenabled = true\n`)
+      }
+    }) })
+    assert.ok(readManifests(root).at(-1)?.pluginIdsAfter?.includes(codexId))
+
+    writeFileSync(join(root, codexConfig), '')
+    update(root, ['--agents', 'claude'], { on: heads(['bbb', 'bbb'], line => {
+      if (line.startsWith('bash mods/install-mods.sh')) {
+        writeFileSync(join(root, claudeConfig), JSON.stringify({ enabledPlugins: { [claudeId]: true } }))
+      }
+    }) })
+    const [journal] = readManifests(root)
+    assert.equal(journal.afterSha, 'bbb')
+    assert.ok(journal.pluginIdsAfter?.includes(claudeId), 'новые сведения о Claude Code не записаны')
+    assert.ok(journal.pluginIdsAfter?.includes(codexId), 'повтор по Claude Code затёр сведения о Codex')
+  })
+
   test('правка между прогонами не затирается откатом', () => {
     const root = project({ ...chosen('opencode'), 'opencode.jsonc': 'v1' })
     update(root, [], { on: heads(['aaa', 'bbb'], line => { if (line === 'bash mods/install-opencode.sh') writeFileSync(join(root, 'opencode.jsonc'), 'v2') }) })

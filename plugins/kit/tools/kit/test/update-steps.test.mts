@@ -18,11 +18,11 @@ describe('kit update: состав шагов', () => {
     // обработчик с побочным эффектом возвращает undefined, команда считается успешной
     assert.deepEqual(ids(r), [
       'submodule', 'agents-md', 'claude-plugins', 'codex-plugins', 'opencode',
-      'hooks', 'dependencies', 'dev-conventions', 'format',
+      'hooks', 'dependencies', 'dev-conventions', 'pr-flow-keys', 'format',
     ])
     assert.deepEqual(r.scripts(), [
       'bash rules/build-agents-md.sh',
-      'bash mods/install-mods.sh kit pr-flow',
+      'bash mods/install-mods.sh kit quick-actions',
       'bash mods/install-codex-plugins.sh kit',
       'bash mods/install-opencode.sh',
       'bash rules/hooks/remove-commit-rules.sh',
@@ -104,21 +104,21 @@ describe('kit update: состав шагов', () => {
 describe('kit update: выбор плагинов', () => {
   test('U18 плагины стека берутся по package.json', () => {
     const r = update(project({ 'package.json': '{"dependencies":{"@nestjs/core":"11"}}' }), ['--agents', 'claude'])
-    assert.ok(r.calls.includes('bash mods/install-mods.sh kit pr-flow nestjs-best-practices'))
+    assert.ok(r.calls.includes('bash mods/install-mods.sh kit quick-actions nestjs-best-practices'))
   })
 
   test('U19 уже включённый плагин стека обновляется без зависимости', () => {
     const r = update(project({ [SETTINGS]: enabled({ 'angular-best-practices': true }) }), ['--agents', 'claude'])
-    assert.ok(r.calls.includes('bash mods/install-mods.sh kit pr-flow angular-best-practices'))
+    assert.ok(r.calls.includes('bash mods/install-mods.sh kit quick-actions angular-best-practices'))
     assert.ok(ran(r, 'claude plugin update angular-best-practices@ai-dev-kit'))
   })
 
   test('U20 явно отключённый плагин не передаётся', () => {
-    const settings = enabled({ 'pr-flow': false })
+    const settings = enabled({ 'quick-actions': false })
     const root = project({ [SETTINGS]: settings })
     const r = update(root, ['--agents', 'claude'])
     assert.ok(r.calls.includes('bash mods/install-mods.sh kit'))
-    assert.equal(ran(r, 'pr-flow'), false)
+    assert.equal(ran(r, 'quick-actions'), false)
     assert.equal(read(root, SETTINGS), settings)
   })
 

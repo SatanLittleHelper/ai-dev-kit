@@ -16,11 +16,6 @@
       "description": "Кнопки над промптом: PR dashboard (kit:forgejo-pr-dashboard) и Roadmap (kit:roadmap)"
     },
     {
-      "name": "pr-flow",
-      "source": "./mods/pr-flow",
-      "description": "Поток создания ПР: инструкции на «сделай ПР», запрет коммита в trunk, проверка серьёзности и описания перед созданием ПР"
-    },
-    {
       "name": "angular-best-practices",
       "source": {
         "source": "url",

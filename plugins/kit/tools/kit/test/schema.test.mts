@@ -33,7 +33,7 @@ schemaCase('U27 некорректное значение delivery', r => {
   count: 3,
 })
 schemaCase('U28 имя агента в description', r => replaceEntry(r, 'kit', e => ({ ...e, description: 'скиллы для OpenCode и не только' })), rewrite, { re: /description/, count: 1 })
-schemaCase('U29 имя агента в title', r => replaceEntry(r, 'pr-flow', e => ({ ...e, title: 'Поток Codex в имени' })), rewrite, { re: /title/, count: 1 })
+schemaCase('U29 имя агента в title', r => replaceEntry(r, 'pr-flow-opencode', e => ({ ...e, title: 'Поток Codex в имени' })), rewrite, { re: /title/, count: 1 })
 schemaCase('U30 битый JSON реестра', r => write(r, REG, '{ components: ['), rewrite, { re: /не разбирается/ })
 schemaCase('U31 ошибка чтения: каталог вместо файла', r => { rmSync(join(r, REG)); mkdirSync(join(r, REG)) }, r => { rmSync(join(r, REG), { recursive: true }); rewrite(r) }, { re: /каталог/ })
 schemaCase('U32 отсутствие реестра', r => rmSync(join(r, REG)), rewrite, { re: /не найден/ })

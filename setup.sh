@@ -27,7 +27,7 @@ SUBMODULE_PATH=".claude/ai-dev-kit"
 # the mods. The list is generated and validated against registry/components.json (`kit generate`,
 # `registry validate`); `install` takes plugin names from the marketplace manifest of the submodule.
 # Обновляется командой kit generate из registry/components.json.
-BASE_PLUGINS=(kit quick-actions pr-flow)
+BASE_PLUGINS=(kit quick-actions)
 # Files that a submodule pinned before the kit CLI (or the current installers) does not have yet.
 REQUIRED_KIT_FILES=(plugins/kit/tools/kit/cli/main.mts plugins/kit/tools/kit/src mods/install-mods.sh mods/install-codex-plugins.sh mods/install-opencode.sh mods/merge-opencode-config.js mods/migrate-legacy-skills.sh rules/hooks/remove-commit-rules.sh rules/hooks/install-kit-sync.sh rules/hooks/kit-sync.js rules/hooks/install-flow-guard.sh rules/hooks/install-pre-push.sh dependencies/install.sh defaults/install-dev-conventions.sh)
 

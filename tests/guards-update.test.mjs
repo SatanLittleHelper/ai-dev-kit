@@ -14,7 +14,7 @@ after(() => temp.forEach(dir => rmSync(dir, { recursive: true, force: true })))
 
 const old = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/.claude/ai-dev-kit/rules/hooks/enforce-commit-rules.js"' }] }
 const own = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node own.js' }] }
-const settings = () => ({ hooks: { PreToolUse: [old, own] }, enabledPlugins: { 'pr-flow@ai-dev-kit': false } })
+const settings = () => ({ hooks: { PreToolUse: [old, own] }, enabledPlugins: { 'kit@ai-dev-kit': false } })
 const commands = doc => doc.hooks.PreToolUse.flatMap(entry => entry.hooks.map(hook => hook.command))
 
 function project() {
@@ -34,7 +34,7 @@ test('I2 установщик убирает старый хук коммита 
   run()
   const first = read()
   assert.deepEqual(commands(JSON.parse(first)), ['node own.js'])
-  assert.equal(JSON.parse(first).enabledPlugins['pr-flow@ai-dev-kit'], false)
+  assert.equal(JSON.parse(first).enabledPlugins['kit@ai-dev-kit'], false)
   run()
   assert.equal(read(), first)
 })
@@ -44,7 +44,7 @@ test('I2 адаптер Claude Code убирает старый хук и сох
   const doc = JSON.parse(artifact.content)
   assert.ok(!commands(doc).some(command => command.includes('enforce-commit-rules')))
   assert.ok(commands(doc).includes('node own.js'))
-  assert.equal(doc.enabledPlugins['pr-flow@ai-dev-kit'], false)
+  assert.equal(doc.enabledPlugins['kit@ai-dev-kit'], false)
 })
 
 test('I2 opencode.jsonc получает плагин flow-guard, I3 повторный запуск не дублирует', () => {

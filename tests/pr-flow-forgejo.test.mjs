@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-const WRAPPERS = ['mods/pr-flow/forgejo.mts', 'plugins/pr-flow-codex/forgejo.mts', 'mods/pr-flow-opencode/forgejo.mts']
+const WRAPPERS = ['plugins/kit/hooks/forgejo.mts', 'mods/pr-flow-opencode/forgejo.mts']
 const good = '🟢 **Серьёзность: Лёгкие** — документация\n\n## Что сделано\n- x\n'
 
 function fixture(t, wrapper, names) {
@@ -13,8 +13,8 @@ function fixture(t, wrapper, names) {
   const root = mkdtempSync(join(tmpdir(), 'pr-flow forgejo '))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   // Плагины Claude Code и Codex ставятся отдельной папкой; обёртка OpenCode живёт в сабмодуле и берёт файлы кита.
-  const own = wrapper.slice(0, wrapper.lastIndexOf('/'))
-  for (const dir of own === 'mods/pr-flow-opencode' ? [own, 'plugins/kit/tools'] : [own]) {
+  const dirs = wrapper.startsWith('mods/') ? ['mods/pr-flow-opencode', 'plugins/kit/tools'] : ['plugins/kit']
+  for (const dir of dirs) {
     cpSync(dir, join(root, 'kit', dir), { recursive: true, filter: source => !source.endsWith('node_modules') })
   }
   // Сабмодуль наследует тип модулей от package.json проекта-потребителя.

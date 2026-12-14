@@ -25,15 +25,14 @@ test('U53 три входа — точная последовательност�
   const parity = makeRepo()
   // (б) дрейф канала: убрать 'kit' из CC plugins[]
   const ccDrift = makeRepo(r => write(r, CC, JSON.stringify({ ...readJson(r, CC), plugins: readJson(r, CC).plugins.filter((p: any) => p.name !== 'kit') })))
-  // (в) дрейф setup+fs: удалить mods/pr-flow (fs-paths) и BASE_PLUGINS=(kit) (2 × parity-setup)
-  const setupFs = makeRepo(r => { rmSync(join(r, 'mods/pr-flow'), { recursive: true }); write(r, 'setup.sh', '#!/usr/bin/env bash\nBASE_PLUGINS=(kit)\n') })
+  // (в) дрейф setup+fs: удалить mods/pr-flow-opencode (fs-paths) и BASE_PLUGINS=(kit) (parity-setup)
+  const setupFs = makeRepo(r => { rmSync(join(r, 'mods/pr-flow-opencode'), { recursive: true }); write(r, 'setup.sh', '#!/usr/bin/env bash\nBASE_PLUGINS=(kit)\n') })
   const cases: Array<[string, [string, string | null, string | null, string | null][]]> = [
     [parity, []],
     [ccDrift, [['parity-claude', 'claude', 'kit', null]]],
     [setupFs, [
-      ['fs-paths', null, null, './mods/pr-flow'],
+      ['fs-paths', null, null, './mods/pr-flow-opencode'],
       ['parity-setup', null, 'quick-actions', null],
-      ['parity-setup', null, 'pr-flow', null],
     ]],
   ]
   for (const [root, expected] of cases) {

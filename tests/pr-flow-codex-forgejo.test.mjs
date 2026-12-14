@@ -5,11 +5,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-test('установленная копия использует общий клиент и проверяет тело до POST', t => {
+test('I6: установленная копия использует общий клиент и проверяет тело до POST', t => {
   const root = mkdtempSync(join(tmpdir(), 'codex-forgejo-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const plugin = join(root, 'installed plugin')
-  cpSync('plugins/pr-flow-codex', plugin, { recursive: true })
+  for (const dir of ['hooks', 'tools']) {
+    assert.ok(existsSync(join('plugins/kit', dir)), `kit не доставляет каталог ${dir}`)
+    cpSync(join('plugins/kit', dir), join(plugin, dir), {
+      recursive: true, filter: path => !path.includes('node_modules'),
+    })
+  }
   const cwd = join(root, 'repo')
   const bin = join(root, 'bin')
   mkdirSync(cwd)
@@ -32,7 +37,7 @@ globalThis.fetch = async (url, init) => {
   })
 }
 `)
-  const run = (...args) => spawnSync(process.execPath, ['--import', fixture, join(plugin, 'forgejo.mts'), 'pr', ...args], {
+  const run = (...args) => spawnSync(process.execPath, ['--import', fixture, join(plugin, 'hooks/forgejo.mts'), 'pr', ...args], {
     cwd, encoding: 'utf8', env: {
       ...process.env, PATH: bin + ':' + process.env.PATH,
       PR_FLOW_TEST_LOG: log, FORGEJO_TOKEN: '', GITEA_TOKEN: 'fixture-token',

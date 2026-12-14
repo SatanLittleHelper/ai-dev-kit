@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +10,7 @@ export { put }
 export const SUB = '.claude/ai-dev-kit'
 
 const marketplace = JSON.stringify({
-  plugins: ['kit', 'pr-flow', 'angular-best-practices', 'nestjs-best-practices'].map(name => ({ name })),
+  plugins: ['kit', 'quick-actions', 'angular-best-practices', 'nestjs-best-practices'].map(name => ({ name })),
 })
 
 export const read = (root: string, path: string): string => readFileSync(join(root, path), 'utf8')
@@ -65,6 +66,10 @@ export function update(root: string, args: string[] = [], options: FakeOptions =
     cwds,
     report,
     scripts: () => calls.filter(line => line.startsWith('bash ')),
-    step: (id: string) => report().steps.find((s: { id: string }) => s.id === id),
+    step(id: string) {
+      const row = report().steps.find((s: { id: string }) => s.id === id)
+      assert.ok(row, `нет шага ${id}`)
+      return row
+    },
   }
 }

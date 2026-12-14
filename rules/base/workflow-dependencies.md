@@ -18,7 +18,8 @@ Run from the consuming project's root:
 | Missing dependency | Offer this command |
 |---|---|
 | Superpowers, Plannotator plugin/skills or CLI | `bash .claude/ai-dev-kit/dependencies/install.sh` |
-| `pr-flow`, `quick-actions`, or another kit mod | `bash .claude/ai-dev-kit/mods/install-mods.sh <mod-name>` — use the actual name from the kit's marketplace |
+| `quick-actions` | `bash .claude/ai-dev-kit/mods/install-mods.sh quick-actions` |
+| PR-flow из плагина `kit` | В Claude Code выполните `bash .claude/ai-dev-kit/mods/install-mods.sh kit`. В Codex выполните `bash .claude/ai-dev-kit/mods/install-codex-plugins.sh kit`. Откройте новую сессию и в Codex проверьте доверие через `/hooks`. |
 | The CLI of the configured sidecar agent (`codex` \| `claude` \| `opencode`) — used by `doc-review` and `sidecar-implement` | only the selected agent must be installed: `codex` — `npm install -g @openai/codex` + `codex login`; `claude` — Claude Code + login; `opencode` — OpenCode + `opencode auth login`. For the `local` profile also replace its `YOUR-…` placeholders in `.claude/dev-conventions.json` (or `.local`) and export `LOCAL_LLM_API_KEY` |
 | `doc-review` or another kit-owned skill (`sidecar-implement`, …) — also missing sidecar defaults in `.claude/dev-conventions.json` | skill: below; defaults: `bash .claude/ai-dev-kit/defaults/install-dev-conventions.sh` |
 | A kit-owned skill (skills are named `kit:<skill>` in Claude Code/Codex, bare `<skill>` in OpenCode) | `bash .claude/ai-dev-kit/mods/install-mods.sh kit` |

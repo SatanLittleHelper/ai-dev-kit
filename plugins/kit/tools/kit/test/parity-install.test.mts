@@ -12,7 +12,7 @@ function currentInstallerSequence(root: string): void {
   sh(root, 'rules/hooks/install-flow-guard.sh')
   sh(root, 'rules/hooks/install-pre-push.sh')
   sh(root, 'mods/migrate-legacy-skills.sh')
-  sh(root, 'mods/install-mods.sh', 'kit', 'quick-actions', 'pr-flow', 'angular-best-practices')
+  sh(root, 'mods/install-mods.sh', 'kit', 'quick-actions', 'angular-best-practices')
   sh(root, 'dependencies/install.sh')
   sh(root, 'defaults/install-dev-conventions.sh')
   write(root, 'CLAUDE.md', `\n@${KIT}/rules/RULES.md\n`)

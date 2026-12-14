@@ -67,17 +67,17 @@ test('I2 коды процесса: (а) дрейф sha → 1 с expected/actual
   assert.match(c.stdout + c.stderr, /BASE_PLUGINS/, 'диагностика обязана указывать на присваивание')
   assert.match(c.stdout + c.stderr, /присваивание|не найден|не разобран/, 'код 2 обязан содержать причину разбора, а не только имя переменной')
   for (const append of ['BASE_PLUGINS+=(ghost)', 'if true; then BASE_PLUGINS+=(ghost); fi']) {
-    const d = run(makeRepo(r => write(r, 'setup.sh', `#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions pr-flow)\n${append}\n`)))
+    const d = run(makeRepo(r => write(r, 'setup.sh', `#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions)\n${append}\n`)))
     assert.equal(d.code, 2)
     assert.match(d.stdout + d.stderr, /строка 3.*операция/, 'диагностика обязана указывать на операцию записи в BASE_PLUGINS')
   }
   // префиксные формы объявления (экспорт/локальные) — поддерживаемое единственное присваивание
   for (const prefix of ['export ', 'declare -a ', 'readonly ']) {
-    const e = run(makeRepo(r => write(r, 'setup.sh', `#!/usr/bin/env bash\n${prefix}BASE_PLUGINS=(kit quick-actions pr-flow)\n`)))
+    const e = run(makeRepo(r => write(r, 'setup.sh', `#!/usr/bin/env bash\n${prefix}BASE_PLUGINS=(kit quick-actions)\n`)))
     assert.equal(e.code, 0, `форма «${prefix}BASE_PLUGINS=(…)» обязана поддерживаться: ${e.stdout}${e.stderr}`)
   }
   // префикс не оправдание записи в середине составной строки
-  const g = run(makeRepo(r => write(r, 'setup.sh', '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions pr-flow)\ntrue; export BASE_PLUGINS=(ghost)\n')))
+  const g = run(makeRepo(r => write(r, 'setup.sh', '#!/usr/bin/env bash\nBASE_PLUGINS=(kit quick-actions)\ntrue; export BASE_PLUGINS=(ghost)\n')))
   assert.equal(g.code, 2)
   assert.match(g.stdout + g.stderr, /строка 3/, 'составная строка с присваиванием после ; обязана отваливаться кодом 2 с указанием строки')
 })

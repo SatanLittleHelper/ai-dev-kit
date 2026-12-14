@@ -124,7 +124,8 @@ function buildUnitKit(root: string) {
   write(kit, 'rules/RULES.md', '@core.md\n@base/naming.md\n')
   for (const path of ['rules/hooks/flow-guard.js', 'rules/hooks/kit-sync.js',
     'rules/hooks/jira-guard.js',
-    'plugins/kit/skills/roadmap/SKILL.md', 'mods/quick-actions-opencode/index.js']) write(kit, path, 'fixture\n')
+    'plugins/kit/skills/roadmap/SKILL.md', 'plugins/kit/skills/pr-flow/SKILL.md',
+    'mods/quick-actions-opencode/index.js', 'mods/pr-flow-opencode/index.ts']) write(kit, path, 'fixture\n')
   return entries
 }
 
@@ -186,12 +187,13 @@ export function removeHook(root: string, path: string, event: string, marker: st
 }
 
 export const PLUGINS = [
-  'kit@ai-dev-kit', 'quick-actions@ai-dev-kit', 'pr-flow@ai-dev-kit',
+  'kit@ai-dev-kit', 'quick-actions@ai-dev-kit',
   'superpowers@superpowers-marketplace', 'plannotator@plannotator',
 ]
-export const CODEX_PLUGINS = ['kit@ai-dev-kit', 'pr-flow@ai-dev-kit']
+export const CODEX_PLUGINS = ['kit@ai-dev-kit']
 
 export type Fake = {
+  kitDir?: string
   missing?: string[]
   claude?: object[]
   codex?: string[]
@@ -209,9 +211,9 @@ export function fakeRunner(root: string, fake: Fake = {}, calls: Call[] = []): R
       if (custom) return { code: 0, stdout: '', stderr: '', ...custom }
       let stdout = ''
       if (line === 'git rev-parse --show-toplevel') stdout = `${root}\n`
-      else if (command === 'claude') stdout = JSON.stringify(fake.claude ?? PLUGINS.map(id => ({ id, scope: 'user' })))
+      else if (command === 'claude') stdout = JSON.stringify(fake.claude ?? PLUGINS.map(id => ({ id, scope: 'user', ...(id === 'kit@ai-dev-kit' && fake.kitDir ? { installPath: fake.kitDir } : {}) })))
       else if (command === 'codex') {
-        stdout = JSON.stringify({ installed: (fake.codex ?? CODEX_PLUGINS).map(pluginId => ({ pluginId, installed: true })) })
+        stdout = JSON.stringify({ installed: (fake.codex ?? CODEX_PLUGINS).map(pluginId => ({ pluginId, installed: true, enabled: true })) })
       } else if (command.endsWith('/node_modules/.bin/prettier')) stdout = options?.input ?? ''
       return { code: 0, stdout, stderr: '' }
     },
