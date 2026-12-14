@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getStatus } from '../src/flow.mts'
 import { nextPackage } from '../src/next.mts'
@@ -98,18 +98,18 @@ test('F1 U8: пакет local-test указывает skill и файл отчё
   assert.match(pack.instructions.join('\n'), /kit:testing-changes/)
 })
 
-test('F1 U34: правка согласованного плана сбрасывает implement, метод и последующие стадии', () => {
+test('F1 U34: удаление согласованной спеки сбрасывает implement, метод и последующие стадии', () => {
   const root = tempRoot()
   begin(root)
   reach(root, 'A1', 'implement')
   expectAgentPackage(nextPackage({ root, now: NOW, method: 'inline' }))
   closeThrough(root, 'A1', 'review')
-  writeFileSync(join(root, 'docs', 'plan.md'), 'правка плана')
+  rmSync(join(root, 'docs', 'spec.md'))
 
   const status = expectOk(getStatus({ root, id: 'A1' }))
 
-  assert.equal(status.current, 'plan')
-  assert.deepEqual(status.reset?.stages.slice(0, 7), ['plan', 'implement', 'simplify', 'check', 'local-test', 'review', 'pr'])
+  assert.equal(status.current, 'spec')
+  assert.deepEqual(status.reset?.stages.slice(0, 9), ['spec', 'test-plan', 'plan', 'implement', 'simplify', 'check', 'local-test', 'review', 'pr'])
   assert.equal(readStateFile(root, 'A1').method, undefined)
 })
 
