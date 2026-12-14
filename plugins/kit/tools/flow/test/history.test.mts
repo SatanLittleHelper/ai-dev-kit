@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { guard } from '../src/guard.mts'
@@ -115,7 +115,7 @@ test('U6: защита завершённой задачи с изменённо
   closeThrough(root, 'F1', 'pr')
   assert.equal(guard({ root, event: 'push', branch: 'F1-fix' }).decision, 'allow')
 
-  writeFileSync(docPath(root, 'spec'), 'правка после завершения')
+  rmSync(docPath(root, 'spec'))
 
   assert.equal(guard({ root, event: 'push', branch: 'F1-fix' }).decision, 'deny')
 })

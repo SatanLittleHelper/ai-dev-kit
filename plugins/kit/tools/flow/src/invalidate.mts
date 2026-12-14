@@ -7,9 +7,9 @@ import { isDocumentStage } from './stages.mts'
 import type { DocumentStageName } from './stages.mts'
 import type { ResetNotice, TaskState } from './types.mts'
 
-// Находит первую стадию, чей документ изменился или удалён после согласования, и возвращает в «ожидает» её и все последующие.
-// Согласованный документ, изменённый во время работы над более поздним документом (или уже отмеченный расхождением), стадий не сбрасывает:
-// изменение запоминается, а принимает его flow sync после approved текущего документа.
+// Находит первую стадию, чей документ удалён после согласования (или у диагноза сменился decision), и возвращает в «ожидает» её и все последующие.
+// Изменение содержимого согласованного документа стадий не сбрасывает: оно запоминается как расхождение (drift), а принимает его flow sync.
+// Если правка внесена во время работы над более поздним документом, принять её можно только после его approved; иначе сразу.
 function recordDrift(state: TaskState, stage: TaskState['stages'][number], hash: string): boolean {
   if (!isDocumentStage(stage.name) || stage.evidence === undefined) return false
 
@@ -19,11 +19,9 @@ function recordDrift(state: TaskState, stage: TaskState['stages'][number], hash:
     return true
   }
 
-  const current = state.stages.findIndex(candidate => candidate.status === 'pending')
-  if (current < 0 || current <= state.stages.indexOf(stage) || !isDocumentStage(state.stages[current].name)) return false
-
-  const entry = { stage: stage.name as DocumentStageName, path: stage.evidence, hash, since: state.stages[current].name }
-  state.drift = [...(state.drift ?? []).filter(other => other.stage !== entry.stage), entry]
+  const pending = state.stages.find(candidate => candidate.status === 'pending')
+  const during = pending && state.stages.indexOf(pending) > state.stages.indexOf(stage) && isDocumentStage(pending.name) ? pending.name : stage.name
+  state.drift = [...(state.drift ?? []), { stage: stage.name as DocumentStageName, path: stage.evidence, hash, since: during }]
   return true
 }
 

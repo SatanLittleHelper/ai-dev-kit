@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { getStatus } from '../src/flow.mts'
 import { restartStage } from '../src/restart.mts'
@@ -145,7 +145,7 @@ test('U5: restart снимает done, следующий submit ревьюит 
 })
 
 // U6 · каскад invalidate снимает done у последующей стадии → ревью заново (done ставится реальными циклами;
-// каскад требует, чтобы первая pending-стадия была не документной, иначе правка уйдёт в дрейф).
+// каскад даёт только удаление файла: правка содержимого уходит в дрейф).
 test('U6: invalidate каскадом снимает done у plan — следующий submit ревьюит заново', () => {
   const root = tempRoot(); begin(root, 'A2'); seedRules(root)
   config(root, { skipPlannotator: { spec: true, testPlan: true, plan: true } })   // все doc-стадии авто
@@ -163,7 +163,7 @@ test('U6: invalidate каскадом снимает done у plan — следу
   assert.equal(calls.review.length, 3)
   assert.equal(readState(root, 'A2')?.reviews?.plan?.status, 'done')
   const specFile = resolve(root, readState(root, 'A2')!.stages.find(s => s.name === 'spec')!.evidence!)
-  writeFileSync(specFile, `${readFileSync(specFile, 'utf8')}\n\nправка согласованной спеки`) // pending=implement → каскад
+  rmSync(specFile) // pending=implement → каскад
   expectOk(getStatus({ root, id: 'A2' }))
   assert.equal(readState(root, 'A2')?.reviews?.plan, undefined, 'done-запись plan снята каскадом')
   draftOf('a2-design.md', `${spec}\n\nВозврат к спеке после сброса.`)

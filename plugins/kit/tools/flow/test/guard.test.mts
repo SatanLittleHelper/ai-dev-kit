@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { skipStage } from '../src/flow.mts'
 import { guard } from '../src/guard.mts'
@@ -58,7 +58,7 @@ test('E1 хуки U5: завершённая задача не блокируе�
   assert.equal(ask(root, 'stop').decision, 'allow')
   assert.equal(ask(root, 'push').decision, 'allow')
 
-  writeFileSync(docPath(root, 'spec'), 'правка после завершения')
+  rmSync(docPath(root, 'spec'))
   assert.equal(ask(root, 'push').decision, 'deny')
 })
 

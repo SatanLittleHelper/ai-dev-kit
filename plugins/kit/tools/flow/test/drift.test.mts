@@ -58,7 +58,7 @@ test('D4: sync молча принимает правку и не сбрасыв
   assert.equal(expectOk(getStatus({ root, id: 'A1' })).reset, undefined)
 })
 
-test('D5: после sync новая правка снова сбрасывает стадии как обычно', () => {
+test('D5: после sync новая правка снова записывается как расхождение, а не сбрасывает стадии', () => {
   const root = planInProgress()
   expectOk(closeStage({ root, id: 'A1', stage: 'plan', evidence: writeDoc(root, 'plan') }))
   expectOk(syncDrift({ root, id: 'A1' }))
@@ -66,7 +66,10 @@ test('D5: после sync новая правка снова сбрасывае�
 
   const status = expectOk(getStatus({ root, id: 'A1' }))
 
-  assert.equal(status.reset?.stages[0], 'spec')
+  assert.equal(status.reset, undefined)
+  assert.equal(status.current, 'implement')
+  assert.deepEqual(status.drift, [{ stage: 'spec', file: docPath(root, 'spec') }])
+  expectOk(syncDrift({ root, id: 'A1' }))
 })
 
 test('D6: sync без расхождений отказывает', () => {
@@ -76,15 +79,20 @@ test('D6: sync без расхождений отказывает', () => {
   assert.match(expectBlocked(syncDrift({ root, id: 'A1' })).reason, /нечего/)
 })
 
-test('D7: правка документа без расхождения после его approved сбрасывает стадии', () => {
+test('D7: правка документа после его approved не сбрасывает стадии, sync принимает её сразу', () => {
   const root = planInProgress()
   expectOk(closeStage({ root, id: 'A1', stage: 'plan', evidence: writeDoc(root, 'plan') }))
+  expectOk(syncDrift({ root, id: 'A1' }))
   writeFileSync(docPath(root, 'plan'), 'правка плана')
 
   const status = expectOk(getStatus({ root, id: 'A1' }))
 
-  assert.equal(status.reset?.stages[0], 'plan')
-  assert.equal(status.current, 'plan')
+  assert.equal(status.reset, undefined)
+  assert.equal(status.current, 'implement')
+  assert.match(expectBlocked(nextPackage({ root, id: 'A1', now: NOW })).reason, /flow sync/)
+  const synced = expectOk(syncDrift({ root, id: 'A1' }))
+  assert.equal(synced.drift, undefined)
+  assert.equal(synced.current, 'implement')
 })
 
 test('R1: restart сбрасывает стадию и следующие, чистит черновик и записывает причину', () => {

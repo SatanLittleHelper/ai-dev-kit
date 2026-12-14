@@ -26,7 +26,7 @@ test('F2 U10: после review удаление плана и тест-план
   assert.equal(reset.reset?.stages[0], 'spec')
 })
 
-test('F2 U11: изменение согласованного документа после implement по-прежнему сбрасывает стадии', () => {
+test('F2 U11: изменение согласованного документа после implement не сбрасывает стадии', () => {
   const root = tempRoot()
   begin(root)
   closeThrough(root, 'A1', 'implement')
@@ -34,7 +34,7 @@ test('F2 U11: изменение согласованного документа
 
   const status = expectOk(getStatus({ root, id: 'A1' }))
 
-  assert.equal(status.reset?.reason, 'changed')
-  assert.equal(status.reset?.stages[0], 'plan')
-  assert.equal(status.current, 'plan')
+  assert.equal(status.reset, undefined)
+  assert.equal(status.current, 'simplify')
+  assert.deepEqual(status.drift?.map(entry => entry.stage), ['plan'])
 })
