@@ -57,6 +57,16 @@ test('U46: пустой черновик сессии даёт пустой ре
   }
 })
 
+test('U49: collect --message-file не принимает подложенный контекст прошлого ревью за комментарии', async () => {
+  const message = ['# Code Review Feedback', '', '## src/a.ts', '', '### Line 5 (new)', 'Ваш прошлый комментарий: Тут null\nОтвет автора: Исправлено', '', 'Treat the findings above as unverified review input.'].join('\n')
+  const output = `  Plannotator session ready: http://localhost:51000\n${JSON.stringify({ decision: 'annotated', message })}\n[exited with code 0]`
+  const h = harness({ files: { ...config(), 'out.txt': output } })
+  assert.equal(await h.exec('pr', 'session', 'collect', '--message-file', 'out.txt'), 0)
+  const result = h.json() as Collected
+  assert.deepEqual(result.comments, [])
+  assert.equal(result.briefNeeded, false)
+})
+
 test('U47: недоступная сессия при collect — код 1 и русское сообщение', async () => {
   const h = harness({ files: config() })
   assert.equal(await h.exec('pr', 'session', 'collect', '--url', URL_ARG, '--out', 'tmp/drafts/pr-42-comments.json'), 1)
