@@ -67,16 +67,35 @@ export async function startReview({ dir, argv, doc, agent, beforeStart }: { dir:
   return { result: 'pending', id }
 }
 
-export async function waitReview(dir: string, timeout: number, id?: string): Promise<any> {
+// Без --timeout ожидание не ограничено: агент запускает его одним фоновым вызовом и получает ответ, когда есть что делать.
+export function waitTimeoutMs(flag: string | boolean | undefined): number {
+  if (flag === undefined) return Infinity
+  const minutes = Number(flag)
+  if (!Number.isFinite(minutes) || minutes < 0) throw new Error('wait timeout must be non-negative')
+  return minutes * 60_000
+}
+
+export interface WaitHooks {
+  delay?: (ms: number) => Promise<void>
+  now?: () => number
+  parentPid?: () => number
+}
+
+export async function waitReview(dir: string, timeout: number, id?: string, hooks: WaitHooks = {}): Promise<any> {
+  const pause = hooks.delay ?? delay
+  const now = hooks.now ?? Date.now
+  const parentPid = hooks.parentPid ?? (() => process.ppid)
+  const parent = parentPid()
   const active = readJson(join(dir, 'active-job.json'))
   if (!active || (id && active.id !== id)) throw new Error('review job not found')
-  const deadline = Date.now() + timeout
+  const deadline = now() + timeout
   do {
+    if (parentPid() !== parent) throw new Error('review wait aborted: parent process exited')
     const result = readJson(jobPaths(dir, active.id).result)
     if (result?.error) throw new Error(result.error)
     if (result) return result
     if (!pidIsAlive(active.pid)) throw new Error('review process exited without a result')
-    const stalled = readStall(dir)
+    const stalled = readStall(dir, now())
     if (stalled && timeout > 0) {
       // Один досрочный ответ на период тишины: маркер хранит задание и время последних байтов.
       const marker = join(dir, 'stall-reported')
@@ -86,8 +105,8 @@ export async function waitReview(dir: string, timeout: number, id?: string): Pro
         return { result: 'pending', id: active.id, ...stalled }
       }
     }
-    if (Date.now() >= deadline) return { result: 'pending', id: active.id, ...stalled }
-    await delay(Math.min(250, Math.max(1, deadline - Date.now())))
+    if (now() >= deadline) return { result: 'pending', id: active.id, ...stalled }
+    await pause(Math.min(250, Math.max(1, deadline - now())))
   } while (true)
 }
 

@@ -41,6 +41,8 @@ export interface ReviewHandoff {
 export interface ReviewPending {
   pending: true
   instruction: string
+  // Время последних байтов процесса (lastOutputAt): по нему flow wait отличает новый период простоя от уже сообщённого.
+  period?: number
 }
 
 export class ReviewUnavailable extends Error {}
@@ -175,5 +177,7 @@ function parseReviewOutcome(raw: string): ReviewOutcome | ReviewHandoff {
 export function parseWaitOutcome(raw: string): ReviewOutcome | ReviewHandoff | ReviewPending | null {
   const out = JSON.parse(raw)
   if (out.result !== 'pending') return parseReviewOutcome(raw)
-  return out.stall && typeof out.instruction === 'string' ? { pending: true, instruction: out.instruction } : null
+  if (!out.stall || typeof out.instruction !== 'string') return null
+
+  return { pending: true, instruction: out.instruction, ...(Number.isFinite(out.stall.lastOutputAt) ? { period: out.stall.lastOutputAt } : {}) }
 }

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -120,5 +120,31 @@ test('E1 хуки U25: сбой CLI не блокирует', () => {
     for (const event of [{ hook_event_name: 'Stop' }, push]) {
       assert.deepEqual(hook(dir, event), { code: 0, stdout: '' }, script);
     }
+  }
+});
+
+test('B1 U36: Stop молчит при живом ожидании и напоминает без него и при мёртвом маркере', async () => {
+  const dir = project();
+  const sleeper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  try {
+    const statePath = join(dir, 'tmp', 'flow', 'F1.json');
+    const state = JSON.parse(readFileSync(statePath, 'utf8'));
+    const resultFile = join(dir, 'tmp', 'flow', 'F1', 'result.json');
+    const session = { stage: 'spec', draft: 'd', target: 't', resultFile, draftHash: 'h', status: 'open', startedAt: '2026-11-23T00:00:00.000Z' };
+    writeFileSync(statePath, JSON.stringify({ ...state, session }));
+
+    assert.equal(JSON.parse(hook(dir, { hook_event_name: 'Stop' }).stdout).decision, 'block');
+
+    const started = spawnSync('ps', ['-o', 'lstart=', '-p', String(sleeper.pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } }).stdout.trim();
+    mkdirSync(join(dir, 'tmp', 'flow', 'F1'), { recursive: true });
+    writeFileSync(join(dir, 'tmp', 'flow', 'F1', 'wait.json'), JSON.stringify({ pid: sleeper.pid, started, target: `show:${resultFile}`, at: '2026-12-16T00:00:00.000Z' }));
+
+    assert.equal(hook(dir, { hook_event_name: 'Stop' }).stdout, '');
+
+    sleeper.kill();
+    await new Promise((resolve) => sleeper.once('exit', resolve));
+    assert.equal(JSON.parse(hook(dir, { hook_event_name: 'Stop' }).stdout).decision, 'block');
+  } finally {
+    sleeper.kill();
   }
 });

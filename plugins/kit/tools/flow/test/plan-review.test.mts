@@ -325,3 +325,9 @@ test('approved на полной копии сохраняет весь испр
   assert.equal(wait().result, 'approved')
   assert.equal(readFileSync(join(root, TARGET), 'utf8'), fixed)
 })
+
+test('неразмеченный план с разделом «Не сошлись» показывается целиком', () => {
+  const plan = '<!-- plan-review:disagreement -->\n## Не сошлись\n\nПозиции сторон.\n<!-- plan-review-disagreement:end -->\n# План\n\n### Task 1: Работа\n\nТекст.\n'
+
+  assert.deepEqual(selectPlanBlocks(plan, ['implementation']), { markdown: plan, shortened: false })
+})

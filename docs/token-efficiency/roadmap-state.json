@@ -40,11 +40,11 @@
           "max": 3
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.5
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/token-efficiency/steps/quiet-waiting/",
+      "status": "closed",
+      "specPath": "docs/token-efficiency/steps/quiet-waiting/2026-12-16-quiet-waiting-design.md",
       "testPlanPath": null,
       "planPath": null
     },
@@ -159,11 +159,11 @@
           "max": 1.5
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.1
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/token-efficiency/steps/status-bar/",
+      "status": "closed",
+      "specPath": "docs/token-efficiency/steps/status-bar/2026-12-16-status-bar-design.md",
       "testPlanPath": null,
       "planPath": null
     }

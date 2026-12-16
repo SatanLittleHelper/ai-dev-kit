@@ -10,6 +10,7 @@ const MARKER = /^<!-- plan-review:([a-z][a-z0-9-]*) -->$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 const LIST = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]{1,4}(?=\S)/
 const GENERATED = '<!-- plan-review:generated -->'
+const DISAGREEMENT_OPEN = '<!-- plan-review:disagreement -->'
 const hashOf = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
 const NOTICE = '> В копии для согласования показаны выбранные части полного плана.'
 const FULL_NOTICE = '> Показан полный план: границы выбранных и исключённых областей отмечены строками «── область … ──». Согласуется весь план.'
@@ -127,7 +128,8 @@ export function selectPlanBlocks(markdown: string, labels: readonly string[]): {
     const list = fence ? null : LIST.exec(insideList)
     if (list) listIndents.push(containerIndent + list[0].length)
     const fenceLine = indent >= containerIndent ? FENCE.exec(list ? insideList.slice(list[0].length) : insideList) : null
-    const marker = fence === undefined && line.trimStart().startsWith('<!-- plan-review:')
+    // Раздел «Не сошлись» неразмеченного плана закрывается своей строкой plan-review-disagreement:end, а не plan-review:end: это обычный текст, а не блок.
+    const marker = fence === undefined && line.trimStart().startsWith('<!-- plan-review:') && line.trim() !== DISAGREEMENT_OPEN
     if (marker) {
       const match = MARKER.exec(line)
       if (!match) throw new Error(`Строка ${lineNumber}: неверный маркер плана.`)

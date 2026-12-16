@@ -1,3 +1,4 @@
+import { statusLine, statuslineArgs } from '../src/statusline.mts'
 import { loadTask } from '../src/task-access.mts'
 import { guard, GUARD_EVENTS } from '../src/guard.mts'
 import type { GuardEvent } from '../src/guard.mts'
@@ -32,13 +33,14 @@ export interface Io {
   prLookup?: PrLookup
   now?(): Date
   out(text: string): void
+  write?(text: string): void
   runners?: Runners
   jiraTransition?: JiraTransition
   jiraComment?: JiraComment
   sleep?(ms: number): void
 }
 
-const COMMANDS = ['usage', 'start', 'status', 'time', 'forget', 'skip', 'sync', 'restart', 'reset-missing', 'recover-plan', 'upgrade', 'next', 'validate', 'submit', 'wait', 'done', 'guard']
+const COMMANDS = ['usage', 'start', 'status', 'time', 'forget', 'skip', 'sync', 'restart', 'reset-missing', 'recover-plan', 'upgrade', 'next', 'validate', 'submit', 'wait', 'done', 'guard', 'statusline']
 
 // Команды, принимающие один позиционный аргумент: ключ, стадия или событие.
 const POSITIONAL_COMMANDS = ['start', 'skip', 'restart', 'reset-missing', 'done', 'guard']
@@ -59,8 +61,8 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
 
   if (!args.command || !COMMANDS.includes(args.command)) return blocked(`Неизвестная команда «${args.command ?? ''}». Доступны: ${COMMANDS.join(', ')}.`)
 
-  const timeoutMs = Number(args.timeout ?? 30) * 60_000
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || args.timeout?.trim() === '') return blocked('--timeout — неотрицательное число минут.')
+  const timeoutMs = args.timeout === undefined ? undefined : Number(args.timeout) * 60_000
+  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs < 0 || args.timeout?.trim() === '')) return blocked('--timeout — неотрицательное число минут.')
 
   const root = repositoryRoot(cwd)
   if (root === null) return blocked('Не git-репозиторий: запустите команду внутри репозитория.')
@@ -120,6 +122,12 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
 
 export function run(argv: string[], io: Io): number {
   const args = parseArgs(argv)
+  if (args.command === 'statusline') {
+    const options = args.error ? null : statuslineArgs(argv)
+    const root = options ? repositoryRoot(io.cwd) : null
+    ;(io.write ?? io.out)(options && root !== null ? statusLine({ root, id: options.id }) : '')
+    return 0
+  }
   takeRoadmapWarnings()
   const response = execute(args, io, io.now?.() ?? new Date())
   const warnings = takeRoadmapWarnings()
