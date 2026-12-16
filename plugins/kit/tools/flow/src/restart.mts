@@ -10,6 +10,7 @@ import type { StageName } from './stages.mts'
 import { writeState } from './store.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
 import type { FlowResponse } from './types.mts'
+import { clearAwaiting } from './waiting.mts'
 
 // Перезапуск с нуля: задача оказалась другой, поэтому документы указанной стадии и всех следующих пишутся заново.
 export function restartStage({ root, id, stage, reason, now }: { root: string; id?: string; stage: string; reason?: string; now: Date }): FlowResponse {
@@ -53,6 +54,7 @@ function restart(root: string, id: string, stage: string, reason: string | undef
     if (state.drift.length === 0) delete state.drift
   }
   delete state.annotated
+  clearAwaiting(root, id)
   afterReset(state)
   state.restarts = [...(state.restarts ?? []), { from: stage as StageName, reason: why, at: now.toISOString() }]
   mark(state, 'restart', stage as StageName, now)

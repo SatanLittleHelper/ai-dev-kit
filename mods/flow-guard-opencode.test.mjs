@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { spawn, execFileSync, spawnSync } from 'node:child_process'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -163,5 +163,49 @@ test('I1 настоящий flow-guard отклоняет push и создани
   }, run)
   for (const command of ['git push origin task-flow-f1', 'gh pr create --base main']) {
     await assert.rejects(handlers['execute.before']({ tool: 'shell', input: { command } }), /не закрыты стадии/, command)
+  }
+})
+
+test('B1 U36: настоящий flow-guard при живом ожидании не возвращает агента в работу, без него и при мёртвом маркере возвращает', async () => {
+  const dir = project()
+  execFileSync(process.execPath, [join(KIT, 'plugins/kit/tools/flow/cli/main.mts'), 'start', 'F1', '--no-tracker'], { cwd: dir })
+  const statePath = join(dir, 'tmp', 'flow', 'F1.json')
+  const resultFile = join(dir, 'tmp', 'flow', 'F1', 'result.json')
+  const state = JSON.parse(readFileSync(statePath, 'utf8'))
+  writeFileSync(statePath, JSON.stringify({ ...state, session: { stage: 'spec', draft: 'd', target: 't', resultFile, draftHash: 'h', status: 'open', startedAt: '2026-11-23T00:00:00.000Z' } }))
+  const sleeper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' })
+
+  // Новая регистрация плагина на каждый вызов: повторную остановку в том же запросе плагин не блокирует.
+  const returned = async () => {
+    const sent = []
+    const handlers = {}
+    await register({
+      location: { directory: dir },
+      session: {
+        hook: async (name, handler) => { handlers[name] = handler },
+        synthetic: async input => sent.push(input),
+        context: async () => [{ id: 'm1', type: 'user' }],
+        get: async () => ({}),
+      },
+      tool: { hook: async () => {} },
+    }, nodeRun(KIT, dir))
+    await handlers['experimental.idle']({ sessionID: 's', background: [] })
+    return sent.length
+  }
+
+  try {
+    assert.equal(await returned(), 1)
+
+    const started = spawnSync('ps', ['-o', 'lstart=', '-p', String(sleeper.pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } }).stdout.trim()
+    mkdirSync(join(dir, 'tmp', 'flow', 'F1'), { recursive: true })
+    writeFileSync(join(dir, 'tmp', 'flow', 'F1', 'wait.json'), JSON.stringify({ pid: sleeper.pid, started, target: `show:${resultFile}`, at: '2026-12-16T00:00:00.000Z' }))
+
+    assert.equal(await returned(), 0)
+
+    sleeper.kill()
+    await new Promise(resolve => sleeper.once('exit', resolve))
+    assert.equal(await returned(), 1)
+  } finally {
+    sleeper.kill()
   }
 })

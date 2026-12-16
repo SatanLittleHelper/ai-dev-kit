@@ -228,3 +228,9 @@ test('U11: прерванный finish возобновляется; новая 
   assert.equal(next.calls.review.length, 0, 'после первого схождения док-ревью не перезапускается')
   assert.equal(next.calls.plannotator.length, 1, 'актуальная версия идёт на новый показ')
 })
+
+test('неразмеченный план с разделом «Не сошлись» показывается целиком', () => {
+  const plan = '<!-- plan-review:disagreement -->\n## Не сошлись\n\nПозиции сторон.\n<!-- plan-review-disagreement:end -->\n# План\n\n### Task 1: Работа\n\nТекст.\n'
+
+  assert.deepEqual(selectPlanBlocks(plan, ['implementation']), { markdown: plan, shortened: false })
+})

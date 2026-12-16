@@ -59,8 +59,8 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
 
   if (!args.command || !COMMANDS.includes(args.command)) return blocked(`Неизвестная команда «${args.command ?? ''}». Доступны: ${COMMANDS.join(', ')}.`)
 
-  const timeoutMs = Number(args.timeout ?? 30) * 60_000
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || args.timeout?.trim() === '') return blocked('--timeout — неотрицательное число минут.')
+  const timeoutMs = args.timeout === undefined ? undefined : Number(args.timeout) * 60_000
+  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs < 0 || args.timeout?.trim() === '')) return blocked('--timeout — неотрицательное число минут.')
 
   const root = repositoryRoot(cwd)
   if (root === null) return blocked('Не git-репозиторий: запустите команду внутри репозитория.')
