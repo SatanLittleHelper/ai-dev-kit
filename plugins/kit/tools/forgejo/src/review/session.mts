@@ -152,12 +152,15 @@ export async function watchOnce(io: SessionIo, base: string, patch: string, seen
   }
 }
 
+export const CONTEXT_NOTE_PREFIX = 'Ваш прошлый комментарий:'
+
 const MESSAGE_TAIL = /\n+Treat the findings above[\s\S]*$/
 const MESSAGE_FILE = /^## (.+)$/
 const MESSAGE_LINE = /^### Lines? (\d+)(?:\s*[-–]\s*(\d+))?(?:\s*\((new|old)\))?\s*$/
 
 // Итоговое сообщение Plannotator (`{decision, message}` в stdout фоновой команды) хранит все аннотации ревьюера в тексте:
 // после вердикта сервер сессии закрыт, а слепок `watch` мог устареть. Берём оттуда то, что слепок не сохранил.
+// В тексте нет `source`, поэтому подложенный контекст прошлого ревью (`seedOf`) отсеиваем по префиксу.
 export function annotationsFromMessage(output: string): Annotation[] {
   const decisionLine = output.split('\n').reverse().find(line => line.startsWith('{"decision"'))
   let message = output
@@ -196,7 +199,7 @@ export function annotationsFromMessage(output: string): Annotation[] {
     }
   }
   flush()
-  return annotations.filter(annotation => annotation.text !== '')
+  return annotations.filter(annotation => annotation.text !== '' && !annotation.text?.startsWith(CONTEXT_NOTE_PREFIX))
 }
 
 export interface DraftComment {

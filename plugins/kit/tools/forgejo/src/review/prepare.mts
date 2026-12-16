@@ -3,6 +3,7 @@ import type { ConfigReader } from '../devconv.mts'
 import type { Comment, ForgeProvider, Review, Thread } from '../types.mts'
 import { settingsFrom } from './classify.mts'
 import type { Category } from './classify.mts'
+import { CONTEXT_NOTE_PREFIX } from './session.mts'
 import { filterPatch, touches } from './filter-patch.mts'
 import type { HiddenFile } from './filter-patch.mts'
 
@@ -105,7 +106,7 @@ function seedOf(thread: Thread, me: string): Seed | null {
   if (thread.resolved || thread.path === undefined || thread.line === undefined) return null
   const last = thread.comments.at(-1) as Comment
   const reply = same(last.author, me) ? '' : `\nОтвет автора: ${last.body}`
-  return { filePath: thread.path, lineStart: thread.line, lineEnd: thread.line, side: 'new', source: 'claude-context', text: `Ваш прошлый комментарий: ${thread.comments[0].body}${reply}` }
+  return { filePath: thread.path, lineStart: thread.line, lineEnd: thread.line, side: 'new', source: 'claude-context', text: `${CONTEXT_NOTE_PREFIX} ${thread.comments[0].body}${reply}` }
 }
 
 // --checkout: переключить чистое рабочее дерево на head PR, чтобы объяснения вне диффа шли по нужной ветке.
