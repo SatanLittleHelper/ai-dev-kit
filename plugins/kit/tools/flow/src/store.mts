@@ -85,14 +85,24 @@ export function writeState(root: string, state: TaskState): void {
   syncRoadmapState(root, state)
 }
 
-export function listStates(root: string): TaskState[] {
+const stateFiles = (root: string): string[] => {
   const dir = stateDir(root)
-  if (!existsSync(dir)) return []
+  return existsSync(dir) ? readdirSync(dir).filter(name => name.endsWith('.json')).sort().map(name => join(dir, name)) : []
+}
 
-  return readdirSync(dir)
-    .filter(name => name.endsWith('.json'))
-    .sort()
-    .map(name => parse(join(dir, name)))
+export const listStates = (root: string): TaskState[] => stateFiles(root).map(parse)
+
+// Только исправные состояния по возрастанию id: повреждённый файл пропускается, а не роняет весь список.
+export function readableStates(root: string): TaskState[] {
+  return stateFiles(root)
+    .flatMap(path => {
+      try {
+        return [parse(path)]
+      } catch {
+        return []
+      }
+    })
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }
 
 // Задачи, чей stepDir равен папке (хвостовые слэши не учитываются).
