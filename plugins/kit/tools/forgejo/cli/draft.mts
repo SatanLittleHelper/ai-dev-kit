@@ -43,6 +43,7 @@ export function parseDraft(text: string): ReviewDraft {
   if (!isObject(raw)) return fail('черновик ревью: нужен объект')
   if (typeof raw.verdict !== 'string' || !VERDICTS.includes(raw.verdict)) return fail(`черновик ревью: поле verdict должно быть ${VERDICTS.join(' | ')}`)
   if (typeof raw.body !== 'string') return fail('черновик ревью: поле body должно быть строкой')
+  if (raw.verdict === 'request-changes' && raw.body.trim() === '') return fail('черновик ревью: для request-changes нужен непустой body — Forgejo отвечает HTTP 422 на ревью без общего текста')
   const items = raw.comments === undefined ? [] : raw.comments
   if (!Array.isArray(items)) return fail('черновик ревью: поле comments должно быть массивом')
   const comments = items.map((item, index) => {

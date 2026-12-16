@@ -308,3 +308,29 @@ test('U123: отставшую ветку не вливают принудите
     assert.deepEqual(h.fake.merged, [])
   }
 })
+
+test('U54a: request-changes без общего текста отклоняется кодом 2 ещё в dry-run', async () => {
+  for (const body of ['', '  ']) {
+    const h = harness({}, { 'draft.json': JSON.stringify({ ...DRAFT, body }) })
+    assert.equal(await h.exec('pr', 'review', '42', '--file', 'draft.json'), 2)
+    assert.match(h.err.join('\n'), /request-changes/)
+    assert.equal(h.fake.published.length, 0)
+  }
+  const approve = harness({}, { 'draft.json': JSON.stringify({ verdict: 'approve', body: '', comments: [] }) })
+  assert.equal(await approve.exec('pr', 'review', '42', '--file', 'draft.json'), 0)
+})
+
+test('U54b: --head-sha входит в отпечаток; смена head после prepare блокирует публикацию', async () => {
+  const files = { 'draft.json': JSON.stringify(DRAFT) }
+  const current = harness({ pulls: [pull({ number: 42, headSha: 'h2' })] }, files)
+  assert.equal(await current.exec('pr', 'review', '42', '--file', 'draft.json', '--head-sha', 'h2'), 0)
+  const digest = digestOf(42, { action: 'review', draft: DRAFT as never, headSha: 'h2' })
+  assert.ok(current.out.join('\n').includes(`--digest ${digest}`))
+  assert.equal(await current.exec('pr', 'review', '42', '--file', 'draft.json', '--head-sha', 'h2', '--confirm', '--digest', digest), 0)
+  assert.equal(current.fake.published.length, 1)
+
+  const moved = harness({ pulls: [pull({ number: 42, headSha: 'h3' })] }, files)
+  assert.equal(await moved.exec('pr', 'review', '42', '--file', 'draft.json', '--head-sha', 'h2', '--confirm', '--digest', digest), 2)
+  assert.match(moved.err.join('\n'), /head PR изменился/)
+  assert.equal(moved.fake.published.length, 0)
+})

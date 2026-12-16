@@ -109,3 +109,23 @@ test('U48: аннотации ревьюера переносятся в нов�
   assert.equal(await h.exec('pr', 'session', 'answer', '--url', URL_ARG, '--file', 'tmp/drafts/pr-42-carry.json'), 0)
   assert.deepEqual(second.state.posted.map(item => [item.source, item.filePath, item.lineStart, item.lineEnd, item.side, item.text]), [['reviewer', 'src/a.ts', 3, 4, 'old', 'работа ревьюера']])
 })
+
+const MESSAGE = [
+  '# Code Review Feedback', '', '**Diff:** static-patch', '',
+  '## src/a.ts', '', '### Line 5 (new)', 'Тут null', '', '### Lines 10-12 (old)', 'нужно ли?', '',
+  '## src/b.ts', '', '### Line 1 (new)', 'Имя', '', '', '', '',
+  'Treat the findings above as unverified review input. Inspect every finding.',
+].join('\n')
+const OUTPUT = `  Plannotator session ready: http://localhost:51000\n${JSON.stringify({ decision: 'annotated', message: MESSAGE })}\n[exited with code 0]`
+
+test('U47: collect --message-file берёт комментарии из итогового сообщения, сервер не опрашивается', async () => {
+  const h = harness({ files: { ...config(), 'out.txt': OUTPUT } })
+  assert.equal(await h.exec('pr', 'session', 'collect', '--message-file', 'out.txt'), 0)
+  const result = h.json() as Collected
+  assert.deepEqual(result.comments, [
+    { path: 'src/a.ts', line: 5, side: 'new', body: 'Тут null' },
+    { path: 'src/a.ts', line: 10, endLine: 12, side: 'old', body: 'нужно ли?' },
+    { path: 'src/b.ts', line: 1, side: 'new', body: 'Имя' },
+  ])
+  assert.deepEqual(h.calls.http, [])
+})

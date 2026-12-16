@@ -4,7 +4,7 @@ import type { Reply, ReviewDraft } from '../src/types.mts'
 
 const THREAD_KEY = /^\d+:(.*):(\d+)$/
 
-export type Payload = { action: 'review'; draft: ReviewDraft } | { action: 'reply'; replies: Reply[] }
+export type Payload = { action: 'review'; draft: ReviewDraft; headSha?: string } | { action: 'reply'; replies: Reply[] }
 
 // Отпечаток привязан к команде, номеру PR и точному содержимому: --confirm принимает только его.
 export function digestOf(number: number, payload: Payload): string {
