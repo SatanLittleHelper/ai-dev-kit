@@ -25,6 +25,7 @@ import {
   runReviewWorker,
   startReview,
   waitReview,
+  waitTimeoutMs,
 } from './background.mts'
 
 const STATE_ROOT = '.doc-review'
@@ -77,9 +78,13 @@ export async function runReview(sub: string | undefined, args: string[]): Promis
         process.stdout.write(JSON.stringify({ ...reviewUsage(dir), main }) + '\n')
         return
       }
-      const minutes = Number(flags.timeout ?? 30)
-      if (!Number.isFinite(minutes) || minutes < 0) fail('wait timeout must be non-negative')
-      process.stdout.write(JSON.stringify(await waitReview(dir, minutes * 60_000, typeof flags.id === 'string' ? flags.id : undefined)) + '\n')
+      let timeout = 0
+      try {
+        timeout = waitTimeoutMs(flags.timeout)
+      } catch (error: any) {
+        fail(error.message)
+      }
+      process.stdout.write(JSON.stringify(await waitReview(dir, timeout, typeof flags.id === 'string' ? flags.id : undefined)) + '\n')
       return
     }
     case 'session-usage': {

@@ -40,11 +40,11 @@
           "max": 3
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.5
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/token-efficiency/steps/quiet-waiting/",
+      "status": "closed",
+      "specPath": "docs/token-efficiency/steps/quiet-waiting/2026-12-16-quiet-waiting-design.md",
       "testPlanPath": null,
       "planPath": null
     },

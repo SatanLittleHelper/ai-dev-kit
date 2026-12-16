@@ -6,65 +6,190 @@ import { parseDecision, parseReviewDecision } from './plannotator.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { blocked, currentStage } from './responses.mts'
 import { isDocumentStage } from './stages.mts'
+import type { DocumentStageName } from './stages.mts'
 import type { Runners } from './runners.mts'
 import { ReviewUnavailable } from './runners.mts'
 import { submitDraft } from './submit.mts'
-import { writeState } from './store.mts'
+import { readState, writeState } from './store.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
-import type { FlowResponse, Session, TaskState } from './types.mts'
+import { claim, clearAwaiting, readAwaiting, sleepSync, systemProbe, waitTarget, writeAwaiting } from './waiting.mts'
+import type { Awaiting, Lease, Probe } from './waiting.mts'
+import type { FlowResponse, ReviewProgress, Session, TaskState } from './types.mts'
 
-export const sleepSync = (ms: number): void => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+const POLL_MS = 500
+// Вложенный sidecar ждёт короткими порциями: между ними проверяются родитель и показ, а потомок не переживает порцию.
+const REVIEW_SLICE_MS = 5000
+// Состояние показа перечитывается каждые STATE_CHECK_EVERY опросов (раз в 2 секунды).
+const STATE_CHECK_EVERY = 4
+const INTERRUPTED = 'Ожидание прервано: родитель завершился или показ закрыт либо заменён. Выполните flow status и действуйте по состоянию задачи.'
+
+export interface WaitOptions {
+  root: string
+  id?: string
+  // Не задан — ожидание без предела.
+  timeoutMs?: number
+  sleep?: (ms: number) => void
+  runners?: Runners
+  now?: Date
+  probe?: Probe
+  parentPid?: () => number
+  time?: () => number
+  // Тестовый шов: вызывается сразу после submitDraft перехода, до смены цели маркера.
+  afterSubmit?: () => void
 }
 
-export function waitForDecision({ root, id, timeoutMs, sleep = sleepSync, runners, now = new Date() }: { root: string; id?: string; timeoutMs: number; sleep?: (ms: number) => void; runners?: Runners; now?: Date }): FlowResponse {
-  const loaded = loadTask({ root, id })
+interface Context {
+  root: string
+  task: string
+  deadline: number
+  sleep: (ms: number) => void
+  runners?: Runners
+  now: Date
+  time: () => number
+  parentPid: () => number
+  afterSubmit?: () => void
+  startParent: number
+  lease?: Lease
+  reported: Awaiting | null
+}
+
+export function waitForDecision(options: WaitOptions): FlowResponse {
+  const { root, runners, now = new Date(), sleep = sleepSync, probe = systemProbe, parentPid = () => process.ppid, time = Date.now, afterSubmit } = options
+  const loaded = loadTask({ root, id: options.id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id
-  const stage = currentStage(loaded.state)
-  const pending = stage && isDocumentStage(stage) ? loaded.state.reviews?.[stage] : undefined
-  if (runners?.review.wait && pending?.status === 'waiting' && (stage === 'plan' || stage === 'test-plan' || stage === 'spec')) {
+  // Разовая проверка (--timeout 0) маркер не занимает: она не ждёт и не должна отказывать из-за живого ожидания.
+  const target = options.timeoutMs === 0 ? null : waitTarget(loaded.state)
+  let lease: Lease | undefined
+  if (target) {
+    let claimed
     try {
-      const result = runners.review.wait({ cwd: root, draft: pending.draft, id: pending.jobId, timeoutMs })
-      if (!result || 'pending' in result) {
-        const instruction = result ? `Автоматическое ревью выполняется. ${result.instruction} После решения пользователя повторите flow wait.` : 'Автоматическое ревью выполняется. Повторите flow wait.'
-        return { result: 'pending', backgroundReview: true, task, stage, draft: pending.draft, instruction }
-      }
+      claimed = claim(root, task, target, probe)
     } catch (error) {
-      if (!(error instanceof ReviewUnavailable)) throw error
-      // Повторное чтение под блокировкой возвращает причину и освобождает состояние для явного повтора.
+      return blocked((error as Error).message)
     }
-    const current = loadTask({ root, id: task })
-    if (!('state' in current)) return current.response
-    if (current.state.reviews?.[stage]?.status !== 'waiting') return waitForDecision({ root, id: task, timeoutMs: 0, sleep })
-    if (fileHash(root, pending.draft) !== pending.draftHash) {
-      return withTaskLock(root, task, () => {
-        const fresh = loadTask({ root, id: task })
-        if (!('state' in fresh)) return fresh.response
-        const review = fresh.state.reviews?.[stage]
-        if (review?.status === 'waiting' && review.jobId === pending.jobId) {
-          delete fresh.state.reviews?.[stage]
-          writeState(root, fresh.state)
-        }
-        return blocked('Черновик изменился во время ревью. Повторите flow submit для новой версии.')
-      })
-    }
-    return submitDraft({ root, cwd: root, id: task, draft: pending.draft, runners, now, reviewJobId: pending.jobId })
+    if (!claimed.ok) return blocked(`Ожидание уже идёт (pid ${claimed.pid}): дождитесь его результата и не запускайте flow wait повторно.`)
+    lease = claimed.lease
   }
-  const session = loaded.state.session
+
+  const reported = readAwaiting(root, task)
+  clearAwaiting(root, task)
+  const deadline = options.timeoutMs === undefined ? Infinity : time() + options.timeoutMs
+  try {
+    return waitLoop({ root, task, deadline, sleep, runners, now, time, parentPid, afterSubmit, startParent: parentPid(), lease, reported })
+  } finally {
+    lease?.release()
+  }
+}
+
+function waitLoop(ctx: Context): FlowResponse {
+  while (true) {
+    const loaded = loadTask({ root: ctx.root, id: ctx.task })
+    if (!('state' in loaded)) return loaded.response
+
+    const { state } = loaded
+    const stage = currentStage(state)
+    const pending = stage && isDocumentStage(stage) ? state.reviews?.[stage] : undefined
+    if (ctx.runners?.review.wait && pending?.status === 'waiting' && (stage === 'plan' || stage === 'test-plan' || stage === 'spec')) {
+      const step = reviewStep(ctx, stage, pending)
+      if (step !== 'continue') return step
+      continue
+    }
+
+    return showStep(ctx, state)
+  }
+}
+
+const parentLost = (ctx: Context): boolean => ctx.parentPid() !== ctx.startParent
+
+function reviewStep(ctx: Context, stage: DocumentStageName, pending: Extract<ReviewProgress, { status: 'waiting' }>): FlowResponse | 'continue' {
+  if (parentLost(ctx)) return blocked(INTERRUPTED)
+
+  let result
+  try {
+    const slice = Math.min(REVIEW_SLICE_MS, Math.max(0, ctx.deadline - ctx.time()))
+    result = ctx.runners!.review.wait!({ cwd: ctx.root, draft: pending.draft, id: pending.jobId, timeoutMs: slice })
+  } catch (error) {
+    if (!(error instanceof ReviewUnavailable)) throw error
+    return finishReview(ctx, stage, pending)
+  }
+
+  if (result && !('pending' in result)) return finishReview(ctx, stage, pending)
+
+  if (result) {
+    const already = ctx.reported?.job === pending.jobId && ctx.reported.period === result.period
+    if (!already) {
+      writeAwaiting(ctx.root, ctx.task, { job: pending.jobId, period: result.period ?? 0 })
+      return { result: 'pending', backgroundReview: true, task: ctx.task, stage, draft: pending.draft, instruction: `Автоматическое ревью выполняется. ${result.instruction} После решения пользователя повторите flow wait.` }
+    }
+  }
+
+  if (ctx.time() >= ctx.deadline) return { result: 'pending', backgroundReview: true, task: ctx.task, stage, draft: pending.draft, instruction: 'Автоматическое ревью выполняется. Повторите flow wait.' }
+
+  return 'continue'
+}
+
+// Задание ревью завершилось: разбираем итерацию тем же submit, что и раньше; открытый показ не возвращаем агенту, а ждём в этом же вызове.
+function finishReview(ctx: Context, stage: DocumentStageName, pending: Extract<ReviewProgress, { status: 'waiting' }>): FlowResponse | 'continue' {
+  const current = loadTask({ root: ctx.root, id: ctx.task })
+  if (!('state' in current)) return current.response
+  if (current.state.reviews?.[stage]?.status !== 'waiting') return 'continue'
+
+  if (fileHash(ctx.root, pending.draft) !== pending.draftHash) {
+    return withTaskLock(ctx.root, ctx.task, () => {
+      const fresh = loadTask({ root: ctx.root, id: ctx.task })
+      if (!('state' in fresh)) return fresh.response
+      const review = fresh.state.reviews?.[stage]
+      if (review?.status === 'waiting' && review.jobId === pending.jobId) {
+        delete fresh.state.reviews?.[stage]
+        writeState(ctx.root, fresh.state)
+      }
+      return blocked('Черновик изменился во время ревью. Повторите flow submit для новой версии.')
+    })
+  }
+
+  // Окно перехода: submitDraft публикует новое состояние (показ), цель маркера меняется сразу после; в окне guard не должен напомнить.
+  ctx.lease?.beginTransition({ draft: pending.draft, stage })
+  const response = submitDraft({ root: ctx.root, cwd: ctx.root, id: ctx.task, draft: pending.draft, runners: ctx.runners!, now: ctx.now, reviewJobId: pending.jobId })
+  ctx.afterSubmit?.()
+  if (response.result === 'pending' && !response.backgroundReview) {
+    const fresh = loadTask({ root: ctx.root, id: ctx.task })
+    const target = 'state' in fresh ? waitTarget(fresh.state) : null
+    if (target) ctx.lease?.retarget(target)
+    return 'continue'
+  }
+
+  return response
+}
+
+function showStep(ctx: Context, state: TaskState): FlowResponse {
+  const session = state.session
   if (!session) return noSession()
   if (session.status === 'stale') return staleDraft()
-  if (repoRelative(root, root, session.resultFile) === null) return noSession()
+  if (repoRelative(ctx.root, ctx.root, session.resultFile) === null) return noSession()
 
-  const deadline = Date.now() + timeoutMs
+  let polls = 0
   while (session.status !== 'closed' && !existsSync(session.resultFile)) {
-    if (Date.now() >= deadline) return { result: 'pending', task, stage: session.stage, draft: session.draft, instruction: 'Это таймаут, а не решение: сразу выполните flow wait снова. Комментарии пользователя сами не придут.' }
+    if (parentLost(ctx)) return blocked(INTERRUPTED)
+    if (ctx.time() >= ctx.deadline) return { result: 'pending', task: ctx.task, stage: session.stage, draft: session.draft, instruction: 'Это таймаут, а не решение: сразу выполните flow wait снова. Комментарии пользователя сами не придут.' }
 
-    sleep(Math.min(500, Math.max(1, deadline - Date.now())))
+    ctx.sleep(Math.min(POLL_MS, Math.max(1, ctx.deadline - ctx.time())))
+    polls += 1
+    if (polls % STATE_CHECK_EVERY === 0 && !sameShow(ctx, session)) return blocked(INTERRUPTED)
   }
 
-  return withTaskLock(root, task, () => consumeDecision(root, task, session.resultFile))
+  return withTaskLock(ctx.root, ctx.task, () => consumeDecision(ctx.root, ctx.task, session.resultFile))
+}
+
+// Показ тот же, пока в состоянии не закрытая сессия с тем же файлом результата; сбой чтения состояния ожидание не прерывает.
+function sameShow(ctx: Context, session: Session): boolean {
+  try {
+    const current = readState(ctx.root, ctx.task)?.session
+    return current?.resultFile === session.resultFile && current.status !== 'closed'
+  } catch {
+    return true
+  }
 }
 
 function noSession(): FlowResponse {
