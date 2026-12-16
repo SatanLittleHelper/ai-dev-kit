@@ -36,7 +36,7 @@ Read each reference when you reach its phase, not upfront.
 - The test plan and the report are written in Russian (code, commands, identifiers stay as-is).
 - The test plan is not sent for approval: no Plan Mode, no waiting. Write it, save it, run it.
 - Never start infrastructure. If it is down, stop and say what is down.
-- API → `curl`. Frontend → Playwright (the backend is covered through the page's own requests). Max bot or Max mini app → the web version of Max only. Existing e2e specs that cover a changed behavior join the plan.
+- API → `curl`. Frontend → Playwright (the backend is covered through the page's own requests). Max bot or Max mini app → the web version of Max only. Автоматизированные тесты здесь не запускаются: существующие e2e-спеки не включаются в план — набор проверяют pre-push и CI.
 - Start and stop apps only through `start` and `stop`: the whole monorepo, without asking which. Never override env vars or add `NODE_TLS_REJECT_UNAUTHORIZED=0`. Never end the session while apps of this run are up.
 - `cleanup` runs on report approval only, without asking. Dismissed review or abort: run `stop` and delete nothing.
 - Never fix code, commit, or push during a test run. Report failures; fix only on request.

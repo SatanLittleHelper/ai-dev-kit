@@ -35,7 +35,7 @@ Run `preflight`. It checks the infrastructure and leftovers of a previous run an
 
 `ready` is one of `{ "port": N }`, `{ "url": "..." }`, `{ "log": "<substring>" }`. Never invent ports or log lines. An app without a known `ready`: read its entry point for the port (`PORT`, `listen`) or its startup log for a ready line, and put that proposal into the plan's "Apps to start" section for the user to confirm. No secrets in the config.
 
-`e2e` (optional) lists existing automated e2e suites. See `test-plan.md` § 3 for how they are used.
+`e2e` (optional) lists existing automated e2e suites; they are not used in a run — the set is verified by pre-push and CI (see `test-plan.md` § 3).
 
 Write the config only after the user agrees.
 

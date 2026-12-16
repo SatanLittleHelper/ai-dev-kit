@@ -65,7 +65,7 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
       `${lead} методом «${method}»: ${methodHint(method, options.planPath, options.diagnosisPath, options.quick)}.`,
       ...(options.quick ? [`Лёгкий маршрут: до правок запишите в файл ${path} 2–3 строки (что меняете и как проверите). Это рекомендация, код её не проверяет. Если задача оказалась не простой, остановитесь, сообщите пользователю и по его решению выполните flow upgrade --reason "<причина>".`] : []),
       ...bugLines(options.decision, options.diagnosisPath),
-      'Ревью кода на этой стадии не делается: только финальный verification pass из плана (сборка, типы, линт, тесты).',
+      'Ревью кода на этой стадии не делается и полные прогоны не запускаются: red/green по одному файлу идут внутри задач, полный набор тестов и сборки проверяют pre-push проекта и CI на этапе PR.',
       `Запишите в файл ${path} выполненные команды и их итог, затем: flow done implement --evidence ${path}.`,
     ] }
   }

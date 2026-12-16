@@ -6,8 +6,9 @@ This file defines when and in what order tests are written and run. `rules/base/
 - The same agent/pass writes the test first and the implementation second. Do not split these into separate default roles.
 - The scope is bounded by `testing.md`: components, thin repositories/API clients, and pure mappers remain excluded even if a generic TDD checklist says “every function”.
 - Bug fixes start with a failing regression test.
-- Scoped red/green runs happen throughout the task: after each step, run the single test file you are working on. A project rule that forbids running tests automatically applies to the full suite and e2e, not to this loop. The full build/type-check/lint/whole-suite pass runs once at the end; these are different checks.
-- A change that touches only Markdown files skips the TDD loop and the final test pass entirely (`rules/base/testing.md` → Scope).
+- Scoped red/green runs happen throughout the task: after each step, run the single test file you are working on. A project rule that forbids running tests automatically applies to the full suite and e2e, not to this loop.
+- The agent does not run the full build/type-check/lint/whole-suite pass at all — neither per task nor once at the end of the plan. The full set is verified by the project's pre-push hook and the PR-stage CI: failures surface when the branch is pushed and the PR is created. The TDD scoped red/green runs stay required throughout — these are different checks.
+- A change that touches only Markdown files skips the TDD loop entirely (`rules/base/testing.md` → Scope).
 - If the layer a change needs has no test infrastructure, follow `rules/base/testing.md` → "Missing Test Infrastructure": stop and insist on adding it. The test is never dropped.
 - A review may add a test directly for a pre-existing gap or a merge regression; this is the only exception to test-first.
 
@@ -17,10 +18,10 @@ This file defines when and in what order tests are written and run. `rules/base/
 |---|---|---|
 | Backend services, guards, validators | unit, dependencies mocked | scoped run of the spec file |
 | Repositories with query logic | integration, real database | scoped run of the integration spec |
-| HTTP contract, authorization | backend e2e | scoped run of the e2e spec. Whole e2e once at the end |
+| HTTP contract, authorization | backend e2e | scoped run of the e2e spec; the whole e2e set is not run by the agent — pre-push/CI |
 | Frontend stores, services, helpers, validators | unit | scoped run of the spec file, without coverage |
 | Application pages | fast e2e, mocked API | scoped run of the page spec |
-| Cross-system scenarios | full-stack e2e | not in the loop. Once at the end |
+| Cross-system scenarios | full-stack e2e | not in the loop; pre-push/CI run it |
 | UI-kit components | story → e2e spec → component | scoped run of the e2e spec for the story |
 
 The concrete commands live in the project's `CLAUDE.md`. A row with no command there means the layer has no infrastructure: see `rules/base/testing.md` → "Missing Test Infrastructure".
@@ -29,7 +30,7 @@ The concrete commands live in the project's `CLAUDE.md`. A row with no command t
 
 | Mistake | Fix |
 |---|---|
-| Full suite after every edit | Run the scoped test during TDD; reserve the full pass for the end |
+| Full suite run by the agent (after every edit or "once at the end") | Run only the scoped test during TDD; the full set belongs to pre-push and CI |
 | Implementation before test | Write and observe the failing test first |
 | Test excluded layers for “full coverage” | Follow `testing.md`'s layer table |
 | Treating "do not run tests automatically" as a ban on the red/green loop | The ban covers the full suite and e2e; run the single spec after each TDD step |

@@ -28,7 +28,7 @@ Read the whole diff and the code around it, then fix directly, in the files, wha
 - **Efficiency:** repeated work in a loop, needless sequential calls that can be parallel, reading or fetching more than is used.
 - **Project rules:** the rules of the `conventions` files and the rules of the stack the change touches (read them before editing).
 
-Touch only the lines this change added or changed, and what they directly require. Behavior must stay the same; run the narrowest test that covers an edited file when one exists.
+Touch only the lines this change added or changed, and what they directly require. Behavior must stay the same — ensured by the narrowness of the edits, not by test runs.
 
 ## Rules
 
@@ -36,7 +36,7 @@ Touch only the lines this change added or changed, and what they directly requir
 - Do not look for bugs and do not review behavior: that is the next step. A defect noticed on the way goes into the summary under «Замечено», without a fix.
 - Never commit, stage, stash or push.
 - Never widen the scope: files the change did not touch stay as they are, unless a fix requires it.
-- After the fixes, run the narrowest check that covers them (the scoped test or type-check); the full build and test pass belongs to the task's own final verification, not to this skill.
+- After the fixes nothing is run: tests, type-check and build are verified by the project's pre-push hook and the PR-stage CI (`rules/base/test-execution-policy.md`). This skill only edits.
 
 ## Summary file
 
