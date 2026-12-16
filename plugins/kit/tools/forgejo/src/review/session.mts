@@ -152,6 +152,53 @@ export async function watchOnce(io: SessionIo, base: string, patch: string, seen
   }
 }
 
+const MESSAGE_TAIL = /\n+Treat the findings above[\s\S]*$/
+const MESSAGE_FILE = /^## (.+)$/
+const MESSAGE_LINE = /^### Lines? (\d+)(?:\s*[-–]\s*(\d+))?(?:\s*\((new|old)\))?\s*$/
+
+// Итоговое сообщение Plannotator (`{decision, message}` в stdout фоновой команды) хранит все аннотации ревьюера в тексте:
+// после вердикта сервер сессии закрыт, а слепок `watch` мог устареть. Берём оттуда то, что слепок не сохранил.
+export function annotationsFromMessage(output: string): Annotation[] {
+  const decisionLine = output.split('\n').reverse().find(line => line.startsWith('{"decision"'))
+  let message = output
+  if (decisionLine !== undefined) {
+    try {
+      const parsed = JSON.parse(decisionLine) as { message?: unknown }
+      if (typeof parsed.message === 'string') message = parsed.message
+    } catch {
+      message = output
+    }
+  }
+  const annotations: Annotation[] = []
+  let filePath: string | undefined
+  let current: Annotation | undefined
+  let text: string[] = []
+  const flush = (): void => {
+    if (current !== undefined) annotations.push({ ...current, text: text.join('\n').trim() })
+    current = undefined
+    text = []
+  }
+  for (const line of message.replace(MESSAGE_TAIL, '').split('\n')) {
+    const file = MESSAGE_FILE.exec(line)
+    const range = MESSAGE_LINE.exec(line)
+    if (file) {
+      flush()
+      filePath = file[1]
+    } else if (range && filePath !== undefined) {
+      flush()
+      const lineStart = Number(range[1])
+      current = { id: `message-${annotations.length}`, filePath, lineStart, lineEnd: range[2] === undefined ? lineStart : Number(range[2]), side: range[3] === 'old' ? 'old' : 'new' }
+    } else if (line.startsWith('### ') && filePath !== undefined) {
+      flush()
+      current = { id: `message-${annotations.length}`, filePath, scope: 'file' }
+    } else if (current !== undefined) {
+      text.push(line)
+    }
+  }
+  flush()
+  return annotations.filter(annotation => annotation.text !== '')
+}
+
 export interface DraftComment {
   path: string
   line: number

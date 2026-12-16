@@ -19,7 +19,7 @@ const UNKNOWN_STATUS_CODE = 3
 const FAILURE_CODE = 1
 const MERGE_METHODS: readonly MergeMethod[] = ['merge', 'squash', 'rebase']
 const isMergeMethod = (value: unknown): value is MergeMethod => MERGE_METHODS.includes(value as MergeMethod)
-const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'wait', 'show', 'patch', 'seen', 'carry', 'snapshot', 'title']
+const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'wait', 'show', 'patch', 'seen', 'carry', 'snapshot', 'title', 'message-file', 'head-sha']
 const BOOLEAN_FLAGS: readonly string[] = ['confirm', 'no-approval', 'full', 'checkout']
 const USAGE = `Использование:
   whoami
@@ -35,13 +35,13 @@ const USAGE = `Использование:
   pr next <N>
   pr overview <N>
   pr merge <N> [--method merge|squash|rebase] [--no-approval] [--confirm]
-  pr review <N> --file draft.json [--confirm --digest <отпечаток из dry-run>]
+  pr review <N> --file draft.json [--head-sha <headSha из prepare>] [--confirm --digest <отпечаток из dry-run>]
   pr reply <N> --file replies.json [--confirm --digest <отпечаток из dry-run>]
   pr session prepare <N> [--show <категории через запятую>] [--full] [--checkout]
   pr session start <N> --title <заголовок>
   pr session watch --url <адрес сессии> --patch <файл патча> --seen <файл> [--snapshot <файл>] [--wait <сек>]
   pr session answer --url <адрес сессии> --file <ответы.json>
-  pr session collect --url <адрес сессии> [--snapshot <файл>] [--seen <файл>] [--out <файл>] [--carry <файл>]
+  pr session collect (--url <адрес сессии> [--snapshot <файл>] [--seen <файл>] | --message-file <вывод фоновой команды ревью>) [--out <файл>] [--carry <файл>]
   pr session brief <N> --file <черновик-ревью.json> --out <бриф.md>
 Репозиторий — из git remote origin или флагов --host --owner --repo. Токен — переменная FORGEJO_TOKEN или GITEA_TOKEN.`
 
@@ -139,7 +139,8 @@ async function execute(argv: string[], io: Io): Promise<void> {
   if (pullDraft && !confirm) return print(io, { dryRun: true, action: 'create', payload: pullDraft })
   const draft = command === 'review' ? parseDraft(fileArg(args, io)) : undefined
   const replies = command === 'reply' ? parseReplies(fileArg(args, io)) : undefined
-  const payload: Payload | undefined = draft ? { action: 'review', draft } : replies ? { action: 'reply', replies } : undefined
+  const headSha = typeof args.flags['head-sha'] === 'string' ? args.flags['head-sha'] : undefined
+  const payload: Payload | undefined = draft ? { action: 'review', draft, ...(headSha === undefined ? {} : { headSha }) } : replies ? { action: 'reply', replies } : undefined
   if (payload) {
     if (!confirm) return io.out(renderPreview(number, payload))
     if (args.flags.digest !== digestOf(number, payload)) {
@@ -149,6 +150,10 @@ async function execute(argv: string[], io: Io): Promise<void> {
 
   const config = resolveConfig({ flags: repoFlags(args), env: name => io.env(name), remoteUrl: io.remoteUrl() })
   const provider = io.createProvider(config)
+
+  if (draft && headSha !== undefined && (await provider.getPull(number)).headSha !== headSha) {
+    throw new CliError('head PR изменился с момента подготовки ревью: комментарии привязаны к старым строкам. Повторите pr session prepare и ревью на текущей ревизии', USAGE_CODE)
+  }
 
   if (isWhoami) return print(io, { login: await provider.currentUser() })
   if (command === 'find' && typeof head === 'string') return print(io, await provider.findOpenPull(head))

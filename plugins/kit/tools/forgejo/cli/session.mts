@@ -1,7 +1,7 @@
 import { prepare } from '../src/review/prepare.mts'
 import { CATEGORY_ORDER } from '../src/review/classify.mts'
 import type { Category } from '../src/review/classify.mts'
-import { collectFrom, loopbackBase, mergeSeen, parseSeen, postAnnotation, readDraft, toSeenEntry, watchOnce } from '../src/review/session.mts'
+import { annotationsFromMessage, collectFrom, loopbackBase, mergeSeen, parseSeen, postAnnotation, readDraft, toSeenEntry, watchOnce } from '../src/review/session.mts'
 import type { Annotation, Out, Source } from '../src/review/session.mts'
 import { renderBrief } from '../src/review/brief.mts'
 import { parseDraft } from './draft.mts'
@@ -129,8 +129,14 @@ function readSnapshot(io: Io, path: string): Annotation[] | undefined {
 }
 
 const collectHandler: Handler = async (args, io) => {
-  const base = baseOf(args)
+  const messageFile = args.flags['message-file']
   let annotations: Annotation[]
+  if (typeof messageFile === 'string') {
+    // Итоговое сообщение — последнее слово ревьюера, сессия при этом уже закрыта: сервер не опрашиваем.
+    annotations = annotationsFromMessage(readText(io, messageFile))
+    return printCollected(args, io, annotations)
+  }
+  const base = baseOf(args)
   try {
     annotations = (await readDraft(io, base)).codeAnnotations
   } catch (error) {
@@ -142,6 +148,10 @@ const collectHandler: Handler = async (args, io) => {
   // Seen-файл возвращает аннотации, исчезнувшие из черновика (отвеченные вопросы); черновик авторитетен при пересечении id.
   const seenPath = args.flags.seen
   if (typeof seenPath === 'string') annotations = mergeSeen(annotations, parseSeenSafe(io, seenPath))
+  return printCollected(args, io, annotations)
+}
+
+function printCollected(args: Args, io: Io, annotations: Annotation[]): void {
   const collected = collectFrom(annotations)
   const out = args.flags.out
   const carry = args.flags.carry
