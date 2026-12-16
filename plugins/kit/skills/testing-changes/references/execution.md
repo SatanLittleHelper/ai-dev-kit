@@ -20,12 +20,6 @@ Run the tests in plan order. For every test record the actual result and its evi
 - Bot: open the chat named in `testing.maxBotName` (ask the user once if it is not configured), perform the steps, and read the bot's messages and buttons from the snapshot. Check the rendered text, not only that a message arrived: broken formatting, literal entities and missing buttons are failures.
 - Mini app: open the bot chat, press the button that opens the mini app, interact inside it, and check its network requests as in the `web` section.
 
-## Existing e2e specs (e2e)
-
-- Run them after the apps are up, with the exact command from the plan, output to `tmp/reports/<run>/<id>.log`; read the tail and the runner's summary.
-- Expected is "all selected specs pass". Actual is the list of failing specs with their assertion messages; keep the paths of runner artifacts (screenshots, traces, videos) for the report.
-- Rerun only when the runner itself crashed (not an assertion failure), once, and record that you did. Never rerun a failing assertion to get a pass.
-
 ## Recording
 
 Per test keep: status, the actual result, evidence (`curl` status and body, snapshot excerpt or screenshot path, console/network findings), and for failures the last lines of the relevant `tmp/logs/<app>.log`.

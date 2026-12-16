@@ -2,7 +2,6 @@
 
 **Required sub-skill:** invoke `superpowers:verification-before-completion` when claiming work is complete, fixed, or passing.
 
-- Do not make that claim until the relevant commands have run in the current working tree.
-- Use the project's affected-unit runner, scoped to the touched app/package, rather than an unrelated generic command.
-- If the project defines a `test-e2e` target for a touched layer (backend app, frontend app), also run it before claiming completion — only for the touched projects, not the whole workspace. Skip it only when the change cannot affect that layer or its prerequisites (Docker, installed Playwright browsers) are unavailable; state the skip and the reason in the report.
-- Report explicitly: checks run, result, and remaining risks. State every skipped or failed check and why. Also state what was deliberately left out (options dropped at step 1 of `rules/base/minimal-change.md`).
+- Do not claim "tests pass" without fresh evidence: the basis is only the red/green runs actually performed on the current working tree during TDD (`rules/base/test-execution-policy.md`).
+- No extra test runs are made to substantiate a completion claim: the full suite, whole e2e, build and lint are verified by the project's pre-push hook and the PR-stage CI, not by the agent. The native skill's "run the test command before the claim" step does not extend to the full set.
+- Report explicitly: what was run in the loop and with what result, what was left to pre-push/CI, and remaining risks. State every failed or skipped run and why. Also state what was deliberately left out (options dropped at step 1 of `rules/base/minimal-change.md`).

@@ -14,9 +14,9 @@ This file is Stage B of two-stage planning; Stage A is `rules/skills/writing-tes
 
 ## Required plan
 
-Include: goal, architecture, file map, implementation tasks, constraints, and one final verification pass. Every task must show concrete before/after code (or the full new file), not only prose. Test cases are not redesigned here: each test-worthy task references test IDs from the approved test plan, shows their test code before the implementation, and follows TDD. Excluded layers from `rules/base/testing.md` need no test block.
+Include: goal, architecture, file map, implementation tasks, constraints, and a `## Проверка` section listing the project's build/lint/test commands — they are run by the project's pre-push hook and the PR-stage CI, not by the agent. Every task must show concrete before/after code (or the full new file), not only prose. Test cases are not redesigned here: each test-worthy task references test IDs from the approved test plan, shows their test code before the implementation, and follows TDD. Excluded layers from `rules/base/testing.md` need no test block.
 
-The final pass runs build, type-check, lint, and tests exactly once at the end. It is separate from TDD's scoped red/green runs. Do not include `git add`, `git commit`, or PR creation steps.
+The agent does not run the full set: there is no final whole-suite/build/lint pass in the plan — pre-push and CI verify it at push/PR. TDD's scoped red/green runs stay in every task (`rules/base/test-execution-policy.md`). Do not include `git add`, `git commit`, or PR creation steps.
 
 The plan's `## Global Constraints` section lists `rules/base/minimal-change.md`, so the constraint reaches every implementer, including `sidecar-implement` and `executing-plans`.
 
@@ -47,7 +47,7 @@ The cases, their Дано / Когда / Тогда, and mock rationale are deci
 - **Test first:** a "write the failing test" step with the actual test code for those IDs precedes the implementation step, with the expected failure reason, so the run proves the test fails for the right reason and not because of a typo.
 - **Layer and file:** the layer from `rules/base/test-execution-policy.md` → "TDD workflow", the spec file path, and the `describe` name.
 - **Fixtures and mocks in code:** which shared fixtures are reused and from where; the mock setup that realizes the `Моки:` lines of the test plan.
-- **Loop command:** the scoped command for the file; the full build, type-check, lint, and whole-suite pass stays a single final step.
+- **Loop command:** the scoped command for the file; the full build, type-check, lint, and whole-suite run is never launched by the agent — pre-push and CI verify it.
 - **Missing infrastructure:** if the layer has none, the task starts with adding it, or the plan stops and says so (`rules/base/testing.md` → "Missing Test Infrastructure"). The test is never dropped.
 
 **Order:** tasks follow the test plan's layers: unit tasks first, then integration, then e2e.
@@ -74,7 +74,7 @@ A plan for Markdown-only changes has no test steps: it lists each edit as before
 | Drafting before stack rules are loaded | Detect and read the stack rules first |
 | Prose-only implementation task | Include exact code blocks |
 | Tests deferred to a separate task | Put test-first code in the same task |
-| Full suite after each task | Reserve it for the single final pass |
+| Full suite run by the agent (per task or "once at the end") | The agent never runs it: pre-push and CI verify the full set; only scoped red/green runs happen |
 | Commit step in the plan | Remove it |
 | Writing the plan in English (or the request's language) | Write it in Russian — the plan document itself, not just trigger phrases |
 | Translating the `Task N` heading ("Задача 1") | Keep `### Task N: <русское название>` — `task-brief` parses the English word |

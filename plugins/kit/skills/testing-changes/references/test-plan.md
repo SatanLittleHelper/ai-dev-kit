@@ -19,17 +19,11 @@ For every changed unit write: observable behavior before → after, inputs that 
 - one regression check per neighboring behavior that shares the changed code;
 - nothing for a pure refactor with no observable change (list it under "Not covered").
 
-Unit tests, lint and build are not part of this plan: they belong to the project's verification step.
+Unit tests, lint and build are not part of this plan: the project's pre-push hook and the PR-stage CI verify them. Automated e2e specs are not part of it either — they are neither picked nor run here.
 
-### Existing e2e tests
+### Existing e2e specs
 
-If an automated e2e suite already covers a changed behavior, it goes into the plan as a test of kind `e2e`, next to the manual ones.
-
-1. The suites are in `e2e` of the `inspect` answer.
-2. Pick the specs: read the spec files and titles, and match them against the changed behaviors (endpoints, routes, components, messages). Select only the specs that exercise a changed behavior.
-3. Write each selection as a test: steps are the exact command, narrowed to the selected specs when the runner allows it; the expected result is "all selected specs pass", with the behaviors they cover named.
-4. A manual test that an e2e spec fully covers may be dropped; say so in the plan.
-5. No e2e suite found: write "e2e: not found" under "Not covered".
+Do not include them in the plan: the e2e set is verified by pre-push and CI when the branch is pushed and the PR is created (`rules/base/test-execution-policy.md`). The `e2e` suites in the `inspect` answer are ignored.
 
 ## 4. Classify every test
 
@@ -40,7 +34,6 @@ If an automated e2e suite already covers a changed behavior, it goes into the pl
 | `api` | `curl` | status, body, headers |
 | `web` | Playwright | the backend is covered through the page's own network requests |
 | `max-bot`, `max-miniapp` | Playwright on the web version of Max | never a desktop or mobile client |
-| `e2e` | the project's own e2e command | an existing automated spec that covers a changed behavior |
 
 ## 5. Write the plan
 
@@ -66,7 +59,7 @@ Write the plan in Russian with the template below. Every test has preconditions 
 
 ## Тесты
 
-### T1. <название> (<api | web | max-bot | max-miniapp | e2e>)
+### T1. <название> (<api | web | max-bot | max-miniapp>)
 - **Предусловия и данные:** <пользователь, тикет, переменные окружения>
 - **Шаги:**
   1. <конкретная команда curl или действие в браузере>
