@@ -14,6 +14,7 @@ import {
   cmdReset,
   cmdStatus,
   printUsage,
+  probeBeforeBackground,
   requireRecordedResponse,
   usageText,
   usesSubagent,
@@ -62,7 +63,8 @@ export async function runReview(sub: string | undefined, args: string[]): Promis
         }
         const releaseLock = acquireLaunchLock(dir)
         try {
-          process.stdout.write(JSON.stringify(startReview({ dir, argv, doc: doc.abs, agent: flags.agent })) + '\n')
+          const started = await startReview({ dir, argv, doc: doc.abs, agent: flags.agent, beforeStart: () => probeBeforeBackground(doc, { dir }, flags) })
+          process.stdout.write(JSON.stringify(started) + '\n')
         } finally {
           releaseLock()
         }

@@ -1,3 +1,4 @@
+import { stallThresholdMin } from '../src/stall.mts'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -135,4 +136,23 @@ test('первый next в git-репо добавляет .doc-review/ в .giti
   const r2 = call(cwd, fake, ['next', doc], { FAKE_REPORT_TEXT: 'VERDICT: ISSUES_REMAIN' })
   assert.equal(r2.status, 0, r2.stderr)
   assert.equal(occurrences(), 1, 'repeat next must not duplicate the .doc-review/ line')
+})
+
+test('U21: stallMin по умолчанию 10, из профиля, закреплён в состоянии прогона', (t) => {
+  const config = (stallMin?: number) => ({ sidecar: { profile: 'codex', profiles: { codex: { agent: 'codex', ...(stallMin === undefined ? {} : { stallMin }) } } } })
+  const stateOf = (cwd: string) => JSON.parse(readFileSync(join(cwd, '.doc-review', 'x', 'state.json'), 'utf8'))
+  const issues = { FAKE_REPORT_TEXT: 'VERDICT: ISSUES_REMAIN' }
+
+  const plain = repoWithConfig(t, config())
+  assert.equal(call(plain.cwd, plain.fake, ['next', plain.doc], issues).status, 0)
+  assert.equal(stateOf(plain.cwd).stall_min, null)
+  assert.equal(stallThresholdMin(stateOf(plain.cwd)), 10)
+  assert.equal(stallThresholdMin({}), 10, 'состояние без поля даёт значение по умолчанию')
+
+  const custom = repoWithConfig(t, config(3))
+  assert.equal(call(custom.cwd, custom.fake, ['next', custom.doc], issues).status, 0)
+  assert.equal(stallThresholdMin(stateOf(custom.cwd)), 3)
+  writeFileSync(join(custom.cwd, '.claude', 'dev-conventions.json'), JSON.stringify(config(20)))
+  assert.equal(call(custom.cwd, custom.fake, ['next', custom.doc], issues).status, 0)
+  assert.equal(stallThresholdMin(stateOf(custom.cwd)), 3, 'правка профиля не меняет порог начатого прогона')
 })

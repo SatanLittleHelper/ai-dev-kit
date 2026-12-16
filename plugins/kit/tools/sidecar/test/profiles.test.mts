@@ -193,3 +193,13 @@ test('--backend=codex не подменяется профилем codex с agen
   const config = '{"sidecar":{"profiles":{"codex":{"agent":"subagent"}}}}'
   withBins([], () => assert.throws(() => review(config, { backend: 'codex' }), CODEX_MISSING))
 })
+
+test('U22: некорректный stallMin даёт ошибку конфигурации', () => {
+  for (const raw of [0, -1, 2.5, 'abc']) {
+    const cwd = setup(JSON.stringify({ sidecar: { profile: 'oc', profiles: { oc: { agent: 'opencode', model: 'p/m', stallMin: raw } } } }))
+    assert.throws(
+      () => resolveProfile({ cwd, role: 'review', flags: {} }),
+      (error: Error) => error.message === `stallMin must be a positive integer (minutes); got ${raw}`,
+    )
+  }
+})

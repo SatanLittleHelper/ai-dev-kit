@@ -19,8 +19,10 @@ import {
   stateDirFor,
 } from '../common.mts'
 import type { BackendId } from '../adapters/index.mts'
+import { ensureReachable, subjectOfState } from '../preflight.mts'
 import { resolveOrAsk, saveChoiceFlag } from '../profiles.mts'
 import { runBackend } from '../runner.mts'
+import { activityOf, readStall } from '../stall.mts'
 import { buildInitialPrompt, buildResumePrompt, parseCompletion, type Completion } from './prompts.mts'
 
 const DEFAULT_MAX_CHECKPOINTS = 14; // handoff round-trips with Claude also consume checkpoints
@@ -38,7 +40,7 @@ function requirePlanPath(positional: string[]): string {
   return positional[0]!;
 }
 
-function initState({ planInfo, slug, runCwd, maxCheckpoints, effort, model, baseSha, profile, agent, adapterExtra, timeoutMin }: {
+function initState({ planInfo, slug, runCwd, maxCheckpoints, effort, model, baseSha, profile, agent, adapterExtra, timeoutMin, stallMin }: {
   planInfo: { rel: string }
   slug: string
   runCwd: string
@@ -50,6 +52,7 @@ function initState({ planInfo, slug, runCwd, maxCheckpoints, effort, model, base
   agent: BackendId
   adapterExtra: Record<string, unknown>
   timeoutMin: number | null
+  stallMin: number | null
 }): any {
   return {
     plan_path: planInfo.rel,
@@ -67,6 +70,7 @@ function initState({ planInfo, slug, runCwd, maxCheckpoints, effort, model, base
     effort,
     adapter_extra: adapterExtra ?? {},
     timeout_min: timeoutMin ?? null,
+    stall_min: stallMin,
     started_at: new Date().toISOString(),
     last_checkpoint_at: null,
     finished_at: null,
@@ -112,6 +116,7 @@ async function runOneCheckpoint({ stateDir, state, prompt, timeoutMs }: {
       extra: state.adapter_extra ?? {},
       paths,
       prompt,
+      activity: activityOf(stateDir.dir, state),
     });
   } catch (err: any) {
     if (err.capturedSessionId && !state.session_id) {
@@ -194,7 +199,7 @@ export async function cmdStatus(args: string[]): Promise<void> {
     process.stdout.write(JSON.stringify({ exists: false, state_dir: stateDir.dir }) + "\n");
     return;
   }
-  process.stdout.write(JSON.stringify({ exists: true, state_dir: stateDir.dir, state }, null, 2) + "\n");
+  process.stdout.write(JSON.stringify({ exists: true, state_dir: stateDir.dir, state, ...readStall(stateDir.dir) }, null, 2) + "\n");
 }
 
 export async function cmdStart(args: string[]): Promise<void> {
@@ -212,6 +217,7 @@ export async function cmdStart(args: string[]): Promise<void> {
 
   const resolution = resolveOrAsk({ cwd: planInfo.cwd, role: 'implement', flags });
   if (!resolution) return;
+  await ensureReachable({ cwd: planInfo.cwd, subject: resolution.profile, pinned: false });
   const saved_path = saveChoiceFlag({ cwd: planInfo.cwd, role: 'implement', flags, name: resolution.profile.profile });
 
   if (!existsSync(stateDir.dir)) mkdirSync(stateDir.dir, { recursive: true });
@@ -239,6 +245,7 @@ export async function cmdStart(args: string[]): Promise<void> {
       agent: resolution.profile.agent as BackendId, // для implement резолвер не возвращает subagent
       adapterExtra: resolution.profile.extra,
       timeoutMin: resolution.profile.timeoutMin,
+      stallMin: resolution.profile.stallMin,
       baseSha,
     });
     // При первой инициализации в git-репо прячем .sidecar-implement/ от git (как в review-петле).
@@ -279,6 +286,7 @@ export async function cmdResume(args: string[]): Promise<void> {
 
     const timeoutMs = resolveTimeoutMs({ flags, profileTimeoutMin: state.timeout_min ?? null, defaultMin: DEFAULT_TIMEOUT_MIN, hardMin: HARD_TIMEOUT_MIN });
     const prompt = buildResumePrompt({ planRel: planInfo.rel, kind, resultText });
+    await ensureReachable({ cwd: planInfo.cwd, subject: subjectOfState(state), pinned: true });
     state.status = "active";
     const out = await runOneCheckpoint({ stateDir, state, prompt, timeoutMs });
     process.stdout.write(JSON.stringify(out) + "\n");

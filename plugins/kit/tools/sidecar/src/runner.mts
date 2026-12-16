@@ -5,9 +5,10 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { appendFileSync, createWriteStream, existsSync, readFileSync, unlinkSync } from 'node:fs'
-import { SidecarError } from './common.mts'
+import { SidecarError, writeJsonAtomic } from './common.mts'
 import type { BackendId, AdapterRun, AdapterPaths, UsageCounts } from './adapters/index.mts'
 import { binPath, getBackend } from './adapters/index.mts'
+import { activityIntervalMs } from './tuning.mts'
 
 export interface RunBackendInput {
   backendId: BackendId
@@ -23,6 +24,10 @@ export interface RunBackendInput {
   jobId?: string
   usageFile?: string
   iteration?: number
+  /** Если задан, stderr процесса уходит в приёмник, а не в stderr вызывающего (проба берёт из него причину сбоя). */
+  onStderr?: (chunk: string) => void
+  /** Файл активности: раз в интервал раннер пишет время последних байтов stdout. Только для агентов с `streamsOutput`. */
+  activity?: { file: string; stallMin: number }
 }
 
 export interface RunBackendResult {
@@ -68,6 +73,7 @@ async function runBackendCore(o: RunBackendInput): Promise<RunBackendResult> {
     extra: o.extra,
   }
   const argv = backend.runSpec(run)
+  const activity = o.activity && backend.streamsOutput ? o.activity : null
 
   // readline-лог в paths.stdout — файл предварительно удалить (устаревшие строки прошлого запуска).
   if (existsSync(o.paths.stdout)) {
@@ -87,12 +93,27 @@ async function runBackendCore(o: RunBackendInput): Promise<RunBackendResult> {
   await new Promise<void>((resolvePromise, rejectPromise) => {
     const child = spawn(bin, argv, { cwd: o.cwd, env: { ...process.env, ...backend.env?.(run) }, stdio: ['ignore', 'pipe', 'pipe'] })
 
+    // Активность: считаются любые байты stdout (в том числе незавершённая строка); stderr прогрессом не считается.
+    let lastOutputAt = Date.now()
+    const writeActivity = () => {
+      if (!activity) return
+      try { writeJsonAtomic(activity.file, { lastOutputAt, stallMin: activity.stallMin, pid: process.pid, agentPid: child.pid ?? null }) } catch {}
+    }
+    const activityTimer = activity ? setInterval(writeActivity, activityIntervalMs()) : undefined
+    activityTimer?.unref()
+    writeActivity()
+    child.stdout.on('data', () => { lastOutputAt = Date.now() })
+
     let killTimer: ReturnType<typeof setTimeout> | undefined
     let graceTimer: ReturnType<typeof setTimeout> | undefined
     const clearTimers = () => {
       clearTimeout(timeout)
       if (killTimer) clearTimeout(killTimer)
       if (graceTimer) clearTimeout(graceTimer)
+      if (activityTimer && activity) {
+        clearInterval(activityTimer)
+        try { unlinkSync(activity.file) } catch {}
+      }
     }
     const timeout = setTimeout(() => {
       timedOut = true
@@ -119,7 +140,8 @@ async function runBackendCore(o: RunBackendInput): Promise<RunBackendResult> {
     // stderr — только в хвост для classify; stdout пишется в paths.stdout и служит вторым
     // источником классификации (у claude статус 429/limit живёт в result-JSON на stdout).
     child.stderr.on('data', (chunk) => {
-      process.stderr.write(chunk)
+      if (o.onStderr) o.onStderr(chunk.toString())
+      else process.stderr.write(chunk)
       tail = (tail + chunk.toString()).slice(-4000)
     })
 

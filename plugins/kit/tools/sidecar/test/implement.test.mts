@@ -1,3 +1,4 @@
+import { stallThresholdMin } from '../src/stall.mts'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -131,4 +132,19 @@ test('blocked-путь: finish --reason=blocked сохраняет state и fina
   const summary = readFileSync(join(cwd, o2.summary_path), 'utf8')
   assert.match(summary, /- \*\*Blocked reason:\*\* missing spec for module X/)
   assert.match(summary, /\[checkpoint-1-message\.md\]\(\.\/checkpoint-1-message\.md\)/)
+})
+
+test('U21 (implement): stallMin закрепляется в состоянии реализации', (t) => {
+  const { cwd, plan, fake } = repoWithPlan(t)
+  const config = (stallMin: number) => JSON.stringify({ sidecar: { profile: 'codex', profiles: { codex: { agent: 'codex', stallMin } } } })
+  const stateOf = () => JSON.parse(readFileSync(join(cwd, '.sidecar-implement', 'x', 'state.json'), 'utf8'))
+  mkdirSync(join(cwd, '.claude'), { recursive: true })
+  writeFileSync(join(cwd, '.claude', 'dev-conventions.json'), config(3))
+  const started = call(cwd, fake, ['start', plan], { FAKE_MESSAGE_TEXT: 'работаю дальше' })
+  assert.equal(started.status, 0, started.stderr)
+  assert.equal(stallThresholdMin(stateOf()), 3)
+  writeFileSync(join(cwd, '.claude', 'dev-conventions.json'), config(20))
+  const resumed = call(cwd, fake, ['resume', plan], { FAKE_MESSAGE_TEXT: 'работаю дальше' })
+  assert.equal(resumed.status, 0, resumed.stderr)
+  assert.equal(stallThresholdMin(stateOf()), 3, 'правка профиля не меняет порог начатого прогона')
 })

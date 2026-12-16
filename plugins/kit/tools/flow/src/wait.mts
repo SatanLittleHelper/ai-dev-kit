@@ -27,7 +27,10 @@ export function waitForDecision({ root, id, timeoutMs, sleep = sleepSync, runner
   if (runners?.review.wait && pending?.status === 'waiting' && (stage === 'plan' || stage === 'test-plan' || stage === 'spec')) {
     try {
       const result = runners.review.wait({ cwd: root, draft: pending.draft, id: pending.jobId, timeoutMs })
-      if (!result) return { result: 'pending', backgroundReview: true, task, stage, draft: pending.draft, instruction: 'Автоматическое ревью выполняется. Повторите flow wait.' }
+      if (!result || 'pending' in result) {
+        const instruction = result ? `Автоматическое ревью выполняется. ${result.instruction} После решения пользователя повторите flow wait.` : 'Автоматическое ревью выполняется. Повторите flow wait.'
+        return { result: 'pending', backgroundReview: true, task, stage, draft: pending.draft, instruction }
+      }
     } catch (error) {
       if (!(error instanceof ReviewUnavailable)) throw error
       // Повторное чтение под блокировкой возвращает причину и освобождает состояние для явного повтора.

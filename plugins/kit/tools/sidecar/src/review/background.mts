@@ -2,11 +2,12 @@
 // `cli/main.mts`/`cli.mts` маршрутизирует подкоманды через группу.
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { SessionUsageReport } from '../../../shared/usage-contract.mts'
-import { fileSha256 } from '../common.mts'
+import { fileSha256, pidIsAlive } from '../common.mts'
+import { readStall } from '../stall.mts'
 
 function readJson(path: string): any | null {
   try {
@@ -14,15 +15,6 @@ function readJson(path: string): any | null {
   } catch (error: any) {
     if (error.code !== 'ENOENT') throw error
     return null
-  }
-}
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -40,10 +32,10 @@ export function requireNote(state: any, iter: number): void {
 
 export function activeReview(dir: string): any | null {
   const active = readJson(join(dir, 'active-job.json'))
-  return active && !readJson(jobPaths(dir, active.id).result) && alive(active.pid) ? active : null
+  return active && !readJson(jobPaths(dir, active.id).result) && pidIsAlive(active.pid) ? active : null
 }
 
-export function startReview({ dir, argv, doc, agent }: { dir: string; argv: string[]; doc: string; agent?: string | boolean }): { result: 'pending'; id: string } {
+export async function startReview({ dir, argv, doc, agent, beforeStart }: { dir: string; argv: string[]; doc: string; agent?: string | boolean; beforeStart?: () => Promise<void> }): Promise<{ result: 'pending'; id: string }> {
   mkdirSync(dir, { recursive: true })
   const pointer = join(dir, 'active-job.json')
   const hash = fileSha256(doc)
@@ -58,6 +50,7 @@ export function startReview({ dir, argv, doc, agent }: { dir: string; argv: stri
   if (previousResult?.verdict === 'ISSUES_REMAIN' && !previousResult.at_cap) {
     requireNote(readJson(join(dir, 'state.json')), previousResult.iter)
   }
+  await beforeStart?.()
 
   const id = randomUUID()
   const paths = jobPaths(dir, id)
@@ -82,8 +75,18 @@ export async function waitReview(dir: string, timeout: number, id?: string): Pro
     const result = readJson(jobPaths(dir, active.id).result)
     if (result?.error) throw new Error(result.error)
     if (result) return result
-    if (!alive(active.pid)) throw new Error('review process exited without a result')
-    if (Date.now() >= deadline) return { result: 'pending', id: active.id }
+    if (!pidIsAlive(active.pid)) throw new Error('review process exited without a result')
+    const stalled = readStall(dir)
+    if (stalled && timeout > 0) {
+      // Один досрочный ответ на период тишины: маркер хранит задание и время последних байтов.
+      const marker = join(dir, 'stall-reported')
+      const period = `${active.id}:${stalled.stall.lastOutputAt}`
+      if (!existsSync(marker) || readFileSync(marker, 'utf8') !== period) {
+        writeFileSync(marker, period)
+        return { result: 'pending', id: active.id, ...stalled }
+      }
+    }
+    if (Date.now() >= deadline) return { result: 'pending', id: active.id, ...stalled }
     await delay(Math.min(250, Math.max(1, deadline - Date.now())))
   } while (true)
 }
