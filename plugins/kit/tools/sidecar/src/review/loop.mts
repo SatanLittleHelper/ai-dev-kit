@@ -21,7 +21,9 @@ import {
 import type { BackendId, Backend } from '../adapters/index.mts'
 import { getBackend } from '../adapters/index.mts'
 import { resolveOrAsk, resolveProfile, saveChoiceFlag, SUBAGENT, type Resolution, type ReviewerId } from '../profiles.mts'
+import { ensureReachable, subjectOfState, type ProbeSubject } from '../preflight.mts'
 import { runBackend } from '../runner.mts'
+import { activityOf, readStall } from '../stall.mts'
 import { activeReview, requireNote } from './background.mts'
 import { handoffIteration } from './handoff.mts'
 import { buildFollowupPrompt, buildInitialPrompt } from './prompts.mts'
@@ -91,7 +93,7 @@ export function resolveDocType(explicit: string | null, docRel: string): string 
   return 'plan'
 }
 
-function initState({ docInfo, slug, max, effort, model, focus, type, profile, agent, adapterExtra, timeoutMin }: {
+function initState({ docInfo, slug, max, effort, model, focus, type, profile, agent, adapterExtra, timeoutMin, stallMin }: {
   docInfo: { rel: string }
   slug: string
   max: number
@@ -103,6 +105,7 @@ function initState({ docInfo, slug, max, effort, model, focus, type, profile, ag
   agent: ReviewerId
   adapterExtra: Record<string, unknown>
   timeoutMin: number | null
+  stallMin: number | null
 }): any {
   return {
     doc_path: docInfo.rel,
@@ -118,6 +121,7 @@ function initState({ docInfo, slug, max, effort, model, focus, type, profile, ag
     model,
     adapter_extra: adapterExtra ?? {},
     timeout_min: timeoutMin ?? null,
+    stall_min: stallMin,
     focus,
     status: 'active',
     started_at: new Date().toISOString(),
@@ -156,7 +160,7 @@ export async function cmdStatus(args: string[]): Promise<void> {
     process.stdout.write(JSON.stringify({ exists: false, state_dir: stateDir.dir }) + '\n')
     return
   }
-  process.stdout.write(JSON.stringify({ exists: true, state_dir: stateDir.dir, state }, null, 2) + '\n')
+  process.stdout.write(JSON.stringify({ exists: true, state_dir: stateDir.dir, state, ...readStall(stateDir.dir) }, null, 2) + '\n')
 }
 
 // Invoke the backend. A transient stream error or a turn that ends without a verdict is retried in the same
@@ -198,6 +202,7 @@ async function runCliIteration({ docInfo, stateDir, state, iter, timeoutMs }: {
         jobId: process.env.DEV_KIT_DOC_REVIEW_JOB,
         usageFile: join(stateDir.dir, 'token-usage.jsonl'),
         iteration: iter,
+        activity: activityOf(stateDir.dir, state),
       })
     } catch (err: any) {
       // Persist any captured session id so a resume is still possible.
@@ -244,6 +249,30 @@ export function requireRecordedResponse(stateDir: { dir: string }): void {
   requireNote(state, state.iter)
 }
 
+// Завершённый прогон ответит прежним «review already finished»: проба ему не нужна и не должна подменять этот ответ.
+const needsReach = (state: { status?: string } | null): boolean => !state?.status || state.status === 'active'
+
+// Воркер фонового ревью пробу не повторяет: родительский `next --background` проверил хост под замком запуска.
+const reachable = (cwd: string, subject: ProbeSubject, pinned: boolean): Promise<unknown> =>
+  process.env.DEV_KIT_DOC_REVIEW_JOB ? Promise.resolve() : ensureReachable({ cwd, subject, pinned })
+
+// Проба перед стартом фонового задания. Ошибки разрешения профиля и needs_choice здесь молча пропускаются:
+// их, как и раньше, сообщит сам запуск круга.
+export async function probeBeforeBackground(docInfo: { cwd: string }, stateDir: { dir: string }, flags: Record<string, string | boolean>): Promise<void> {
+  const state = loadState(stateDir)
+  if (state) {
+    if (needsReach(state)) await ensureReachable({ cwd: docInfo.cwd, subject: subjectOfState(state), pinned: true })
+    return
+  }
+  let resolution: Resolution
+  try {
+    resolution = resolveProfile({ cwd: docInfo.cwd, role: 'review', flags })
+  } catch {
+    return
+  }
+  if (!resolution.needsChoice) await ensureReachable({ cwd: docInfo.cwd, subject: resolution.profile, pinned: false })
+}
+
 export async function cmdNext(args: string[]): Promise<void> {
   const { positional, flags } = parseArgs(args)
   const docPathArg = requireDocPath(positional)
@@ -259,7 +288,10 @@ export async function cmdNext(args: string[]): Promise<void> {
     // background.mts); backend выбирается `--profile`/`--backend`/конфиггом, никогда из `--agent`.
     resolution = resolveOrAsk({ cwd: docInfo.cwd, role: 'review', flags })
     if (!resolution) return
+    await reachable(docInfo.cwd, resolution.profile, false)
     saved_path = saveChoiceFlag({ cwd: docInfo.cwd, role: 'review', flags, name: resolution.profile.profile })
+  } else {
+    if (needsReach(preState)) await reachable(docInfo.cwd, subjectOfState(preState), true)
   }
 
   if (!existsSync(stateDir.dir)) mkdirSync(stateDir.dir, { recursive: true })
@@ -289,6 +321,7 @@ export async function cmdNext(args: string[]): Promise<void> {
         agent: resolution!.profile.agent,
         adapterExtra: resolution!.profile.extra,
         timeoutMin: resolution!.profile.timeoutMin,
+        stallMin: resolution!.profile.stallMin,
         focus: typeof flags.focus === 'string' ? flags.focus : null,
         type: docType,
       })

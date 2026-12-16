@@ -1,0 +1,220 @@
+{
+  "feature": "token-efficiency",
+  "roadmapPath": "docs/token-efficiency/2026-12-15-token-efficiency-roadmap.md",
+  "steps": [
+    {
+      "id": "A1",
+      "title": "Устойчивость sidecar: preflight хоста модели профиля перед кругом ревью и реализации с понятной ошибкой и `hint` про профиль `codex`, а также причина, по которой таймаут не прерывает `opencode` (в том числе в фоновом режиме `review next --background`), и защита от повторения",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 2,
+          "max": 4
+        },
+        "agent": {
+          "min": 1,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": 0.4
+      },
+      "stepFolder": "docs/token-efficiency/steps/sidecar-resilience/",
+      "status": "closed",
+      "specPath": "docs/token-efficiency/steps/sidecar-resilience/2026-12-16-sidecar-resilience-design.md",
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "B1",
+      "title": "Блокирующее ожидание в `flow wait` и `sidecar review wait`: один вызов вместо серии уведомлений, понятный результат по таймауту",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "B2",
+      "title": "Правило «не отвечать текстом, пока ждёте фоновую команду или Inbox», стоп-хук не напоминает, когда действий нет; доставка во все три агента через реестр",
+      "ticket": "TBD",
+      "dependsOn": [
+        "B1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 3
+        },
+        "agent": {
+          "min": 1,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "C1",
+      "title": "Правило «документ пишется один раз»: код тестов только в плане, спека ссылается; проверка дублей крупных блоков между спекой, тест-планом и планом в `flow validate`",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 3
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "D1",
+      "title": "CLI и скилл для больших внешних страниц: страница сохраняется в `tmp/`, в основной чат возвращается выжимка и путь к файлу",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 2,
+          "max": 4
+        },
+        "agent": {
+          "min": 1,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "E1",
+      "title": "`flow next` выдаёт готовое задание субагенту: стадия, правила проекта, ожидаемый результат и формат ответа, включая `needs-input`",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 2,
+          "max": 4
+        },
+        "agent": {
+          "min": 1,
+          "max": 2
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "E2",
+      "title": "Оркестрация в Claude Code: после согласованной спеки основной агент запускает субагента на каждую стадию, пробрасывает `needs-input` через `SendMessage`; ревью документов и кода остаются у основного агента",
+      "ticket": "TBD",
+      "dependsOn": [
+        "E1",
+        "B2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 3,
+          "max": 6
+        },
+        "agent": {
+          "min": 2,
+          "max": 4
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "E3",
+      "title": "То же для Codex и OpenCode: проверка вложенности и доставка через адаптеры; где субагентов нет, явный запасной вариант",
+      "ticket": "TBD",
+      "dependsOn": [
+        "E2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 3,
+          "max": 6
+        },
+        "agent": {
+          "min": 2,
+          "max": 4
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "E4",
+      "title": "Статус-бар: текущая стадия, прогресс по стадиям и размер контекста для Claude Code; запасной вариант для Codex и OpenCode через `flow status`",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 3
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    }
+  ]
+}

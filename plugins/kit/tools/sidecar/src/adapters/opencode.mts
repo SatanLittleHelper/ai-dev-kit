@@ -21,6 +21,7 @@ export const opencode: Backend = {
   bin: 'opencode',
   installHint: 'установи OpenCode (https://opencode.ai)',
   loginHint: 'opencode auth login',
+  streamsOutput: true,
 
   runSpec(o: AdapterRun): string[] {
     return [

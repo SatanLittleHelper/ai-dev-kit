@@ -21,7 +21,7 @@ const ROLE_DEFAULTS: Record<Role, { model: string | null; effort: string }> = {
 }
 
 export interface Candidate { profile: string; agent: BackendId; model: string | null; note: string }
-export interface ResolvedProfile { profile: string; agent: ReviewerId; model: string | null; effort: string; timeoutMin: number | null; maxCheckpoints: number | null; extra: Record<string, unknown> }
+export interface ResolvedProfile { profile: string; agent: ReviewerId; model: string | null; effort: string; timeoutMin: number | null; stallMin: number | null; maxCheckpoints: number | null; extra: Record<string, unknown> }
 export type Resolution = ({ needsChoice: true; candidates: Candidate[]; hint?: string } | { needsChoice: false; profile: ResolvedProfile })
 
 const hasPlaceholder = (fields: Record<string, unknown>) =>
@@ -47,7 +47,7 @@ function subagentResolution(role: Role): Resolution {
   if (role !== 'review') fail(`агент «${SUBAGENT}» поддержан только для review`)
   return { needsChoice: false, profile: {
     profile: SUBAGENT, agent: SUBAGENT, model: null, effort: ROLE_DEFAULTS.review.effort,
-    timeoutMin: null, maxCheckpoints: null, extra: {},
+    timeoutMin: null, stallMin: null, maxCheckpoints: null, extra: {},
   } }
 }
 
@@ -106,10 +106,14 @@ export function resolveProfile({ cwd, role, flags }: { cwd: string; role: Role; 
     if (agent !== 'codex' && merged[codexOnly] !== undefined) fail(`profile "${effectiveName}": поле ${codexOnly} поддержано только backend=codex`)
   const extra = getBackend(agent).prepare ? getBackend(agent).prepare!(merged, effectiveName) : {}
   const timeoutRaw = pick('timeoutMin'); const maxRaw = pick('maxCheckpoints')
+  const stallRaw = roleApplies && roleCfg.stallMin !== undefined ? roleCfg.stallMin : merged.stallMin
+  const stallMin = stallRaw === undefined || stallRaw === null ? null : Number(stallRaw)
+  if (stallMin !== null && (!Number.isInteger(stallMin) || stallMin < 1)) fail(`stallMin must be a positive integer (minutes); got ${stallRaw}`)
   return { needsChoice: false, profile: {
     profile: effectiveName, agent, model,
     effort: String(pick('effort') ?? ROLE_DEFAULTS[role].effort),
     timeoutMin: timeoutRaw === null ? null : Number(timeoutRaw),
+    stallMin,
     maxCheckpoints: maxRaw === null ? null : Number(maxRaw),
     extra: isObj(extra) ? extra : {},
   } }

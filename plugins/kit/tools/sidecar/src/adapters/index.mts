@@ -27,6 +27,8 @@ export interface Backend {
   usage(line: string): UsageCounts | null
   finalize(o: AdapterRun, capturedSession: string | null): FinalizeResult
   transient?(text: string): boolean
+  /** Вывод идёт потоком событий: молчание stdout что-то значит (сообщение о простое), а перед кругом выполняется проба доступности модели. */
+  streamsOutput?: boolean
   authHint(text: string): string | null
   /** codex-only: provider/contextWindow/modelProvider/codexProfile → overrides[], валидация envKey; возвращает {...fields, overrides, modelProvider, codexProfile} */
   prepare?(fields: Record<string, unknown>, profileName: string): Record<string, unknown>

@@ -37,6 +37,12 @@ export interface ReviewHandoff {
   reportPath: string
 }
 
+// Фоновое ревью ещё идёт, а процесс sidecar молчит: инструкцию для агента формирует sidecar.
+export interface ReviewPending {
+  pending: true
+  instruction: string
+}
+
 export class ReviewUnavailable extends Error {}
 
 // Профиль не выбран: сайдкар просит задать sidecar-блок конфига вместо того, чтобы молча подставить codex.
@@ -44,7 +50,7 @@ const NO_PROFILE_HINT = 'сайдкар-агент не настроен: зад
 
 export interface Runners {
   plannotator: { start(options: StartOptions): void; startReview(options: { resultFile: string; cwd: string }): void }
-  review: { run(options: ReviewOptions): ReviewOutcome | ReviewHandoff; start?(options: ReviewOptions): string | ReviewOutcome | ReviewHandoff; usage?(options: { draft: string; cwd: string }): unknown; sessionUsage?(options: { cwd: string; sessionLog: string; since?: string; until?: string }): { main?: unknown } | null; wait?(options: { draft: string; cwd: string; id: string; timeoutMs: number }): ReviewOutcome | ReviewHandoff | null; reset(options: { draft: string; cwd: string }): void; finish(options: { draft: string; cwd: string; reason: 'converged' | 'cap-hit' }): void }
+  review: { run(options: ReviewOptions): ReviewOutcome | ReviewHandoff; start?(options: ReviewOptions): string | ReviewOutcome | ReviewHandoff; usage?(options: { draft: string; cwd: string }): unknown; sessionUsage?(options: { cwd: string; sessionLog: string; since?: string; until?: string }): { main?: unknown } | null; wait?(options: { draft: string; cwd: string; id: string; timeoutMs: number }): ReviewOutcome | ReviewHandoff | ReviewPending | null; reset(options: { draft: string; cwd: string }): void; finish(options: { draft: string; cwd: string; reason: 'converged' | 'cap-hit' }): void }
 }
 
 const SIDECAR = fileURLToPath(new URL('../../sidecar/cli/main.mts', import.meta.url))
@@ -117,8 +123,7 @@ export const defaultRunners: Runners = {
       return typeof id === 'string' ? id : parseReviewOutcome(raw)
     },
     wait({ draft, cwd, id, timeoutMs }) {
-      const raw = sidecar(cwd, ['review', 'wait', draft, `--id=${id}`, `--timeout=${timeoutMs / 60_000}`])
-      return JSON.parse(raw).result === 'pending' ? null : parseReviewOutcome(raw)
+      return parseWaitOutcome(sidecar(cwd, ['review', 'wait', draft, `--id=${id}`, `--timeout=${timeoutMs / 60_000}`]))
     },
     usage({ draft, cwd }) {
       return JSON.parse(sidecar(cwd, ['review', 'usage', draft]))
@@ -165,4 +170,10 @@ function parseReviewOutcome(raw: string): ReviewOutcome | ReviewHandoff {
   } catch {
     throw new ReviewUnavailable('сайдкар вернул некорректный результат итерации.')
   }
+}
+
+export function parseWaitOutcome(raw: string): ReviewOutcome | ReviewHandoff | ReviewPending | null {
+  const out = JSON.parse(raw)
+  if (out.result !== 'pending') return parseReviewOutcome(raw)
+  return out.stall && typeof out.instruction === 'string' ? { pending: true, instruction: out.instruction } : null
 }

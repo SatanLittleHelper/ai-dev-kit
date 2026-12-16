@@ -3,7 +3,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 
 export class SidecarError extends Error {
@@ -175,6 +175,18 @@ export function acquireLock(dirObj: { dir: string }): () => void {
 
 export function pidIsAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true } catch { return false }
+}
+
+// Мягкое чтение JSON: нет файла или битый JSON — null.
+export function readJsonOrNull(path: string): any | null {
+  try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return null }
+}
+
+// Атомарная запись JSON: временный файл рядом (с PID, чтобы параллельные писатели не затирали чужой) и rename.
+export function writeJsonAtomic(path: string, value: unknown): void {
+  const temporary = `${path}.${process.pid}.tmp`
+  writeFileSync(temporary, JSON.stringify(value))
+  renameSync(temporary, path)
 }
 
 export function ensureGitignore(cwd: string, entry: string): void {

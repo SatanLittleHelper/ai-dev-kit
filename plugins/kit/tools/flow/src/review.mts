@@ -137,7 +137,7 @@ export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage
       } else {
         result = runners.run(options)
       }
-      if (!result) return pending()
+      if (!result || 'pending' in result) return pending()
       if ('handoff' in result) {
         // Статус running сохраняет петлю: следующий submit не сбросит её и разберёт отчёт.
         save({ status: 'running', draft, draftHash: hash })
