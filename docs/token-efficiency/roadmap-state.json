@@ -27,42 +27,17 @@
     },
     {
       "id": "B1",
-      "title": "Блокирующее ожидание в `flow wait` и `sidecar review wait`: один вызов вместо серии уведомлений, понятный результат по таймауту",
+      "title": "Тихое ожидание: блокирующее ожидание в `flow wait` и `sidecar review wait` (один вызов вместо серии уведомлений, понятный результат по таймауту) и правило «не отвечать текстом, пока ждёте фоновую команду или Inbox»; стоп-хук не напоминает, когда действий нет; доставка правила во все три агента через реестр",
       "ticket": "TBD",
       "dependsOn": [],
       "estimate": {
         "manual": {
-          "min": 1,
-          "max": 2
+          "min": 2,
+          "max": 5
         },
         "agent": {
-          "min": 0.5,
-          "max": 1
-        },
-        "basis": "initial",
-        "actualDays": null
-      },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
-      "testPlanPath": null,
-      "planPath": null
-    },
-    {
-      "id": "B2",
-      "title": "Правило «не отвечать текстом, пока ждёте фоновую команду или Inbox», стоп-хук не напоминает, когда действий нет; доставка во все три агента через реестр",
-      "ticket": "TBD",
-      "dependsOn": [
-        "B1"
-      ],
-      "estimate": {
-        "manual": {
-          "min": 1,
+          "min": 1.5,
           "max": 3
-        },
-        "agent": {
-          "min": 1,
-          "max": 2
         },
         "basis": "initial",
         "actualDays": null
@@ -121,17 +96,19 @@
     },
     {
       "id": "E1",
-      "title": "`flow next` выдаёт готовое задание субагенту: стадия, правила проекта, ожидаемый результат и формат ответа, включая `needs-input`",
+      "title": "Субагенты на стадии флоу в Claude Code: `flow next` выдаёт готовое задание субагенту (стадия, правила проекта, ожидаемый результат и формат ответа, включая `needs-input`); после согласованной спеки основной агент запускает субагента на каждую стадию и пробрасывает `needs-input` через `SendMessage`; ревью документов и кода, стадия `simplify` и правки по результатам `check` и `review` остаются у основного агента",
       "ticket": "TBD",
-      "dependsOn": [],
+      "dependsOn": [
+        "B1"
+      ],
       "estimate": {
         "manual": {
-          "min": 2,
-          "max": 4
+          "min": 5,
+          "max": 10
         },
         "agent": {
-          "min": 1,
-          "max": 2
+          "min": 3,
+          "max": 6
         },
         "basis": "initial",
         "actualDays": null
@@ -144,36 +121,10 @@
     },
     {
       "id": "E2",
-      "title": "Оркестрация в Claude Code: после согласованной спеки основной агент запускает субагента на каждую стадию, пробрасывает `needs-input` через `SendMessage`; ревью документов и кода остаются у основного агента",
-      "ticket": "TBD",
-      "dependsOn": [
-        "E1",
-        "B2"
-      ],
-      "estimate": {
-        "manual": {
-          "min": 3,
-          "max": 6
-        },
-        "agent": {
-          "min": 2,
-          "max": 4
-        },
-        "basis": "initial",
-        "actualDays": null
-      },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
-      "testPlanPath": null,
-      "planPath": null
-    },
-    {
-      "id": "E3",
       "title": "То же для Codex и OpenCode: проверка вложенности и доставка через адаптеры; где субагентов нет, явный запасной вариант",
       "ticket": "TBD",
       "dependsOn": [
-        "E2"
+        "E1"
       ],
       "estimate": {
         "manual": {
@@ -194,7 +145,7 @@
       "planPath": null
     },
     {
-      "id": "E4",
+      "id": "F1",
       "title": "Статус-бар: текущая стадия, прогресс по стадиям и размер контекста для Claude Code; запасной вариант для Codex и OpenCode через `flow status`",
       "ticket": "TBD",
       "dependsOn": [],
