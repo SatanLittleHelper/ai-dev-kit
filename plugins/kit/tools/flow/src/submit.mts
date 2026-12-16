@@ -13,8 +13,8 @@ import { blocked, currentStage } from './responses.mts'
 import type { Runners } from './runners.mts'
 import { isDocumentStage } from './stages.mts'
 import { writeState } from './store.mts'
-import { loadTask, withTaskLock } from './task-access.mts'
-import { validateDraft } from './validate.mts'
+import { loadTask, selectTask, withTaskLock } from './task-access.mts'
+import { validateDraftLocked } from './validate.mts'
 import type { FlowResponse, ReviewSummary, Session, TaskState } from './types.mts'
 
 interface SubmitOptions {
@@ -32,7 +32,7 @@ const WAIT_HINT = 'Показ открыт в Plannotator. Выполните fl
 
 export function submitDraft(options: SubmitOptions): FlowResponse {
   const { root, id } = options
-  const loaded = loadTask({ root, id })
+  const loaded = selectTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id
@@ -59,7 +59,7 @@ function submit({ root, cwd, id, draft, runners, now, agent, reviewJobId }: Subm
 
   if (currentStage(state) === 'review') return submitCodeReview({ root, state, runners, now, previous: session })
 
-  const checked = validateDraft({ root, id: state.id, draft, cwd })
+  const checked = validateDraftLocked({ root, id: state.id, draft, cwd })
   if (!('valid' in checked)) return checked
 
   const stage = checked.stage
@@ -116,10 +116,12 @@ interface DocumentFlow {
 function submitDocument({ root, state, stage, draftFile, target, targetFile, runners, now, session, skipPlannotator, skipDocReview, docReviewSkipped }: DocumentFlow): FlowResponse {
   const reviewedHash = isReviewedStage(stage) && !skipDocReview ? fileHash(root, draftFile) : null
   let review: ReviewSummary | undefined
+  let technicalMarkup = false
   if (isReviewedStage(stage) && !skipDocReview) {
     const reviewed = reviewDraft(root, state, stage, draftFile, runners.review, skipPlannotator)
     if ('response' in reviewed) return reviewed.response
     review = reviewed.summary
+    technicalMarkup = reviewed.technicalMarkup === true
     // Хеш сверяется сразу после ревью: за время ревью проверенная версия не должна измениться.
     if (fileHash(root, draftFile) !== reviewedHash) {
       delete state.reviews?.[stage]
@@ -129,7 +131,8 @@ function submitDocument({ root, state, stage, draftFile, target, targetFile, run
   }
 
   // Автоматическая ветка: сохранение полных байтов проверенного черновика, сессия не создаётся.
-  if (skipPlannotator) {
+  // Исправление границ меняет показанную выборку: такой план всегда уходит человеку целиком, даже при skipPlannotator.
+  if (skipPlannotator && !technicalMarkup) {
     if (stage === 'plan') {
       try {
         selectPlanBlocks(readFileSync(draftFile, 'utf8'), [IMPLEMENTATION_LABEL])
@@ -167,7 +170,7 @@ function submitDocument({ root, state, stage, draftFile, target, targetFile, run
       if (repoRelative(root, root, path) === null || pathsAlias(resolve(root, target), path)) {
         return blocked(`Недопустимый путь копии для согласования: ${path}.`)
       }
-      view = writePlanReview(draftFile, [IMPLEMENTATION_LABEL])
+      view = writePlanReview(draftFile, [IMPLEMENTATION_LABEL], { full: technicalMarkup })
       if (reviewedHash !== null && view.draftHash !== reviewedHash) {
         releasePlanReview(view.path, view.reviewHash)
         return blocked('План изменён во время автоматического ревью. Повторите flow submit.')
@@ -179,7 +182,8 @@ function submitDocument({ root, state, stage, draftFile, target, targetFile, run
 
     mkdirSync(dirname(resultFile), { recursive: true })
     const reviewView = view ? { path: view.path, hash: view.reviewHash } : undefined
-    state.session = { stage, draft: draftFile, ...(reviewView ? { reviewView } : {}), target, resultFile, draftHash, status: 'open', startedAt: now.toISOString(), ...(docReviewSkipped ? { docReviewSkipped: true as const } : {}) }
+    const basis = state.stages.filter(item => item.hash && item.evidence).map(item => ({ path: item.evidence!, hash: fileHash(root, item.evidence!) }))
+    state.session = { sessionId: randomUUID(), stage, draft: draftFile, ...(reviewView ? { reviewView } : {}), target, resultFile, draftHash, basis, status: 'open', startedAt: now.toISOString(), ...(docReviewSkipped ? { docReviewSkipped: true as const } : {}) }
     writeState(root, state)
     try {
       runners.plannotator.start({ draft: view?.path ?? draftFile, resultFile, cwd: root })
@@ -205,7 +209,7 @@ function submitCodeReview({ root, state, runners, now, previous }: { root: strin
 
   try {
     mkdirSync(dirname(resultFile), { recursive: true })
-    state.session = { stage: 'review', draft: '', target, resultFile, draftHash: '', status: 'open', startedAt: now.toISOString() }
+    state.session = { sessionId: randomUUID(), stage: 'review', draft: '', target, resultFile, draftHash: '', status: 'open', startedAt: now.toISOString() }
     writeState(root, state)
     try {
       runners.plannotator.startReview({ resultFile, cwd: root })

@@ -80,21 +80,24 @@ test('U16: изменённый документ — строка прежняя
   assert.equal(s2, 'A1 test-plan 3/11')
 })
 
-test('U17: удалённый документ — строка прежняя до команды, сбрасывающей стадии', () => {
+test('U17: удалённый документ — строка прежняя, flow status блокирует без сброса стадий', () => {
   const root = gitRepo()
   begin(root)
   closeThrough(root, 'A1', 'spec')
   const s0 = statusline(root).out
+  const stateFile = join(root, 'tmp', 'flow', 'A1.json')
+  const before = readFileSync(stateFile, 'utf8')
 
   rmSync(docPath(root, 'spec'))
   const s1 = statusline(root).out
-  const expected = lineAfterStatus(root)
+  const status = getStatus({ root, id: 'A1' })
   const s2 = statusline(root).out
 
   assert.equal(s0, 'A1 test-plan 3/11')
   assert.equal(s1, s0)
-  assert.equal(s2, expected)
-  assert.equal(s2, 'A1 spec 2/11')
+  assert.equal(status.result, 'blocked')
+  assert.equal(s2, s0)
+  assert.equal(readFileSync(stateFile, 'utf8'), before)
 })
 
 test('E2: stdin не влияет на вывод и не читается', () => {

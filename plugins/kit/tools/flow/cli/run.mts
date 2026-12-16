@@ -10,6 +10,8 @@ import { timeOf } from '../src/time.mts'
 import { getStatus, skipStage, startTask } from '../src/flow.mts'
 import { syncDrift } from '../src/drift.mts'
 import { restartStage } from '../src/restart.mts'
+import { recoverPlan } from '../src/recover-plan.mts'
+import { resetMissing } from '../src/reset-missing.mts'
 import { upgradeTask } from '../src/upgrade.mts'
 import { nextPackage } from '../src/next.mts'
 import type { JiraTransition } from '../src/jira-transition.mts'
@@ -38,10 +40,10 @@ export interface Io {
   sleep?(ms: number): void
 }
 
-const COMMANDS = ['usage', 'start', 'status', 'time', 'forget', 'skip', 'sync', 'restart', 'upgrade', 'next', 'validate', 'submit', 'wait', 'done', 'guard', 'statusline']
+const COMMANDS = ['usage', 'start', 'status', 'time', 'forget', 'skip', 'sync', 'restart', 'reset-missing', 'recover-plan', 'upgrade', 'next', 'validate', 'submit', 'wait', 'done', 'guard', 'statusline']
 
 // Команды, принимающие один позиционный аргумент: ключ, стадия или событие.
-const POSITIONAL_COMMANDS = ['start', 'skip', 'restart', 'done', 'guard']
+const POSITIONAL_COMMANDS = ['start', 'skip', 'restart', 'reset-missing', 'done', 'guard']
 
 function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
   const { cwd } = io
@@ -101,6 +103,8 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
     case 'skip': return skipStage({ root, id: args.task, stage: first ?? '', reason: args.reason })
     case 'sync': return syncDrift({ root, id: args.task })
     case 'restart': return restartStage({ root, id: args.task, stage: first ?? '', reason: args.reason, now })
+    case 'recover-plan': return recoverPlan({ root, id: args.task })
+    case 'reset-missing': return resetMissing({ root, id: args.task, stage: first ?? '', evidence: args.evidence, reason: args.reason, now })
     case 'upgrade': return upgradeTask({ root, id: args.task, reason: args.reason })
     case 'next': return nextPackage({
       root, id: args.task, now, jiraTransition: io.jiraTransition, jiraComment: io.jiraComment, commentState: args.commentState, confirmJira: args.confirmJira, noDryRun: args.noDryRun, method: args.method, agent: args.agent,

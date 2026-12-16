@@ -8,13 +8,13 @@ import { blocked, ok } from './responses.mts'
 import { isDocumentStage } from './stages.mts'
 import type { StageName } from './stages.mts'
 import { writeState } from './store.mts'
-import { loadTask, withTaskLock } from './task-access.mts'
+import { loadTask, selectTask, withTaskLock } from './task-access.mts'
 import type { FlowResponse } from './types.mts'
 import { clearAwaiting } from './waiting.mts'
 
 // Перезапуск с нуля: задача оказалась другой, поэтому документы указанной стадии и всех следующих пишутся заново.
 export function restartStage({ root, id, stage, reason, now }: { root: string; id?: string; stage: string; reason?: string; now: Date }): FlowResponse {
-  const loaded = loadTask({ root, id })
+  const loaded = selectTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id

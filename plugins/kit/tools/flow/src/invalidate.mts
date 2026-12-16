@@ -41,11 +41,16 @@ export function invalidate(root: string, state: TaskState): ResetNotice | undefi
     const current = fileHash(root, stage.evidence)
     if (current === stage.hash) continue
     if (current === null && isToleratedMissing(state, stage.name)) continue
+    if (current === null) throw new Error(`Документ стадии ${stage.name} недоступен: ${stage.evidence}`)
 
     if (current !== null && !changesDecision(root, state, stage) && recordDrift(state, stage, current)) continue
 
     const file = stage.evidence
     const reset = state.stages.slice(index)
+    // Собрать доказательства до удаления копии сессии и изменения состояния.
+    const hashes = reset.map(target => target.hash !== undefined && target.evidence !== undefined
+      ? target === stage ? current : fileHash(root, target.evidence)
+      : undefined)
     if (state.session && reset.some(target => target.name === state.session?.stage)) {
       releaseSessionView(root, state.session)
       delete state.session
@@ -58,11 +63,11 @@ export function invalidate(root: string, state: TaskState): ResetNotice | undefi
       state.annotated = state.annotated.filter(name => !reset.some(target => target.name === name))
       if (state.annotated.length === 0) delete state.annotated
     }
-    for (const target of reset) {
+    for (const [offset, target] of reset.entries()) {
       if (target.name === 'implement') delete state.method
       if (isDocumentStage(target.name) && state.reviews) delete state.reviews[target.name]
       if (target.hash !== undefined && target.evidence !== undefined) {
-        const hash = target === stage ? current : fileHash(root, target.evidence)
+        const hash = hashes[offset] ?? null
         const superseded = (state.superseded ?? []).filter(entry => entry.path !== target.evidence)
         state.superseded = hash === null ? superseded : [...superseded, { path: target.evidence, hash }]
       }

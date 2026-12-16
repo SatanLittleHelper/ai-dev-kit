@@ -1,7 +1,7 @@
 import { fileHash } from './evidence.mts'
 import { blocked, currentStage, ok } from './responses.mts'
 import { writeState } from './store.mts'
-import { loadTask, withTaskLock } from './task-access.mts'
+import { loadTask, selectTask, withTaskLock } from './task-access.mts'
 import type { BlockedResponse, Drift, FlowResponse, TaskState } from './types.mts'
 
 const describe = (entries: Drift[]): string => entries.map(entry => `${entry.stage} (${entry.path})`).join(', ')
@@ -18,7 +18,7 @@ export function syncBlock(state: TaskState): BlockedResponse | undefined {
 }
 
 export function syncDrift({ root, id }: { root: string; id?: string }): FlowResponse {
-  const loaded = loadTask({ root, id })
+  const loaded = selectTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id

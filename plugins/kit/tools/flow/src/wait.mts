@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { approved, finalizeDocument, removeApprovedDraft, staleDraft } from './document-finalization.mts'
 import { fileHash, repoRelative } from './evidence.mts'
+import { syncBlock } from './drift.mts'
 import { mark } from './history.mts'
 import { parseDecision, parseReviewDecision } from './plannotator.mts'
 import { releaseSessionView } from './plan-review.mts'
@@ -11,7 +13,7 @@ import type { Runners } from './runners.mts'
 import { ReviewUnavailable } from './runners.mts'
 import { submitDraft } from './submit.mts'
 import { readState, writeState } from './store.mts'
-import { loadTask, withTaskLock } from './task-access.mts'
+import { loadTask, loadTaskLocked, withTaskLock } from './task-access.mts'
 import { claim, clearAwaiting, readAwaiting, sleepSync, systemProbe, waitTarget, writeAwaiting } from './waiting.mts'
 import type { Awaiting, Lease, Probe } from './waiting.mts'
 import type { FlowResponse, ReviewProgress, Session, TaskState } from './types.mts'
@@ -55,7 +57,7 @@ interface Context {
 
 export function waitForDecision(options: WaitOptions): FlowResponse {
   const { root, runners, now = new Date(), sleep = sleepSync, probe = systemProbe, parentPid = () => process.ppid, time = Date.now, afterSubmit } = options
-  const loaded = loadTask({ root, id: options.id })
+  const loaded = loadTaskLocked({ root, id: options.id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id
@@ -85,7 +87,7 @@ export function waitForDecision(options: WaitOptions): FlowResponse {
 
 function waitLoop(ctx: Context): FlowResponse {
   while (true) {
-    const loaded = loadTask({ root: ctx.root, id: ctx.task })
+    const loaded = loadTaskLocked({ root: ctx.root, id: ctx.task })
     if (!('state' in loaded)) return loaded.response
 
     const { state } = loaded
@@ -132,7 +134,7 @@ function reviewStep(ctx: Context, stage: DocumentStageName, pending: Extract<Rev
 
 // Задание ревью завершилось: разбираем итерацию тем же submit, что и раньше; открытый показ не возвращаем агенту, а ждём в этом же вызове.
 function finishReview(ctx: Context, stage: DocumentStageName, pending: Extract<ReviewProgress, { status: 'waiting' }>): FlowResponse | 'continue' {
-  const current = loadTask({ root: ctx.root, id: ctx.task })
+  const current = loadTaskLocked({ root: ctx.root, id: ctx.task })
   if (!('state' in current)) return current.response
   if (current.state.reviews?.[stage]?.status !== 'waiting') return 'continue'
 
@@ -164,8 +166,22 @@ function finishReview(ctx: Context, stage: DocumentStageName, pending: Extract<R
 }
 
 function showStep(ctx: Context, state: TaskState): FlowResponse {
-  const session = state.session
+  let session = state.session
   if (!session) return noSession()
+  if (!session.sessionId) {
+    let migrated: Session | undefined
+    const expected = session
+    const result = withTaskLock(ctx.root, ctx.task, () => {
+      const fresh = loadTask({ root: ctx.root, id: ctx.task })
+      if (!('state' in fresh)) return fresh.response
+      migrated = fresh.state.session
+      if (!migrated || migrated.resultFile !== expected.resultFile || migrated.stage !== expected.stage) return blocked('Сессия Plannotator сменилась. Повторите flow wait.')
+      if (!migrated.sessionId) { migrated.sessionId = randomUUID(); writeState(ctx.root, fresh.state) }
+      return { result: 'ok' as const, task: ctx.task, stages: fresh.state.stages, current: currentStage(fresh.state), completed: currentStage(fresh.state) === null }
+    })
+    if (!migrated || result.result !== 'ok') return result
+    session = migrated
+  }
   if (session.status === 'stale') return staleDraft()
   if (repoRelative(ctx.root, ctx.root, session.resultFile) === null) return noSession()
 
@@ -179,7 +195,7 @@ function showStep(ctx: Context, state: TaskState): FlowResponse {
     if (polls % STATE_CHECK_EVERY === 0 && !sameShow(ctx, session)) return blocked(INTERRUPTED)
   }
 
-  return withTaskLock(ctx.root, ctx.task, () => consumeDecision(ctx.root, ctx.task, session.resultFile))
+  return withTaskLock(ctx.root, ctx.task, () => consumeDecision(ctx.root, ctx.task, session!))
 }
 
 // Показ тот же, пока в состоянии не закрытая сессия с тем же файлом результата; сбой чтения состояния ожидание не прерывает.
@@ -196,15 +212,22 @@ function noSession(): FlowResponse {
   return blocked('Показ не запускался. Сначала выполните: flow submit.')
 }
 
-function consumeDecision(root: string, id: string, resultFile: string): FlowResponse {
+function consumeDecision(root: string, id: string, expected: Session): FlowResponse {
   const loaded = loadTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const { state } = loaded
   const session = state.session
   if (!session) return noSession()
+  if (session.resultFile !== expected.resultFile || session.sessionId !== expected.sessionId || session.stage !== expected.stage || session.draftHash !== expected.draftHash || session.target !== expected.target || session.reviewView?.path !== expected.reviewView?.path || session.reviewView?.hash !== expected.reviewView?.hash || (session.status !== 'closed' && currentStage(state) !== session.stage)) return blocked('Сессия Plannotator сменилась. Повторите flow wait.')
+  if (JSON.stringify(session.basis) !== JSON.stringify(expected.basis)) return blocked('Основание сессии изменилось. Повторите flow wait.')
+  if ((!session.basis && state.drift?.length) || session.basis?.some(item => fileHash(root, item.path) !== item.hash)) {
+    if (state.session?.status === 'open') { state.session.status = 'stale'; writeState(root, state) }
+    return blocked('Согласованный документ изменён; решение показа нельзя применить к прежнему основанию. Повторите flow submit.')
+  }
+  const unsynced = syncBlock(state)
+  if (unsynced) return unsynced
   if (session.status === 'stale') return staleDraft()
-  if (session.resultFile !== resultFile) return blocked('Сессия Plannotator сменилась. Повторите flow wait.')
   if (session.status === 'closed') {
     removeApprovedDraft(root, session)
     return approved(state, session)

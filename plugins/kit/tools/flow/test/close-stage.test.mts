@@ -1,9 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { closeStage } from '../src/flow.mts'
 import { begin, closeThrough, expectBlocked, expectOk, readStateFile, stageOf, tempRoot, writeDoc } from './support.mts'
+
+test('закрытие стадии не меняет состояние при занятой блокировке', () => {
+  const root = tempRoot(); begin(root)
+  const evidence = writeDoc(root, 'spec'); const before = readStateFile(root, 'A1')
+  mkdirSync(join(root, 'tmp', 'flow', 'A1.json.lock'))
+  expectBlocked(closeStage({ root, id: 'A1', stage: 'spec', evidence }))
+  assert.deepEqual(readStateFile(root, 'A1'), before)
+})
 
 test('U7: закрытие текущей стадии продвигает задачу', () => {
   const root = tempRoot()

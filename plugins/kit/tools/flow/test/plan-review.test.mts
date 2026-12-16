@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { skipStage } from '../src/flow.mts'
-import { planReviewPath, savePlanDraft, selectPlanBlocks, writePlanReview } from '../src/plan-review.mts'
+import { planReviewPath, savePlanDraft, selectPlanBlocks, writePlanReview, sameReviewedContent, renderFullPlanReview } from '../src/plan-review.mts'
+import { recoverPlan } from '../src/recover-plan.mts'
+import { readState, writeState } from '../src/store.mts'
 import { restartStage } from '../src/restart.mts'
 import { submitDraft } from '../src/submit.mts'
 import { waitForDecision } from '../src/wait.mts'
@@ -227,6 +230,100 @@ test('U11: прерванный finish возобновляется; новая 
   assert.equal(submit(next.runners).result, 'pending')      // ревью уже сошлось (done) → ре-ревью не перезапускается
   assert.equal(next.calls.review.length, 0, 'после первого схождения док-ревью не перезапускается')
   assert.equal(next.calls.plannotator.length, 1, 'актуальная версия идёт на новый показ')
+})
+
+const NOTE = '## Не сошлись\n\nЗамечание ревью.\n<!-- plan-review-disagreement:end -->\n'
+const withNote = (text: string) => text.replace(/^(<!-- plan-review:implementation -->\n)/, `$1${NOTE}`)
+const atCapReview = { ...REVIEW, iter: 3, atCap: true, converged: false, verdict: 'ISSUES_REMAIN' }
+
+test('U15: полный показ содержит выбранные и исключённые части с отмеченными границами', () => {
+  const plan = implementation('Видимое решение') + tagged('tests', 'Ранее скрытый тест')
+  const shown = renderFullPlanReview(plan)
+  assert.match(shown, /Видимое решение/)
+  assert.match(shown, /Ранее скрытый тест/)
+  assert.match(shown, /область «implementation»: выбрана/)
+  assert.match(shown, /область «tests»: исключена/)
+  assert.doesNotMatch(shown, /<!-- plan-review:/)
+  assert.throws(() => renderFullPlanReview('<!-- plan-review:tests -->\nНет конца\n'), /не закрыт/)
+})
+
+test('U16: изменение содержания не выдаётся за исправление маркеров', () => {
+  const original = implementation('Первая строка\n```ts\nconst value = 1\n```\nПоследняя строка')
+  const changedMarkup = tagged('tests', 'Первая строка\n```ts\nconst value = 1\n```\nПоследняя строка')
+  assert.equal(sameReviewedContent(original, changedMarkup), true)
+  for (const changed of [
+    changedMarkup.replace('Первая', 'Другая'),
+    changedMarkup.replace('value = 1', 'value = 2'),
+    changedMarkup.replace('Последняя строка', 'Последняя  строка'),
+    tagged('tests', 'Последняя строка\n```ts\nconst value = 1\n```\nПервая строка'),
+  ]) assert.equal(sameReviewedContent(original, changed), false)
+  const fenced = implementation('```md\n<!-- plan-review:tests -->\n```')
+  assert.equal(sameReviewedContent(fenced, fenced.replace('implementation', 'tests')), true)
+  assert.equal(sameReviewedContent(fenced, fenced.replace('\n<!-- plan-review:tests -->', '')), false)
+})
+
+test('U17: исправленные границы показываются человеку целиком даже при skipPlannotator', () => {
+  const { root, draft, content, submit } = planDraft()
+  const atCap = stubRunners({ review: [atCapReview] })
+  assert.equal(submit(atCap.runners).result, 'review-feedback')
+  const changed = withNote(content.replace('<!-- plan-review:tests -->', '<!-- plan-review:implementation -->'))
+  assert.doesNotThrow(() => selectPlanBlocks(changed, ['implementation']))
+  writeFileSync(draft, changed)
+  mkdirSync(join(root, '.claude'), { recursive: true })
+  writeFileSync(join(root, '.claude', 'dev-conventions.json'), JSON.stringify({ documents: { skipPlannotator: { plan: true } } }))
+  const next = stubRunners()
+  assert.equal(submit(next.runners).result, 'pending')
+  assert.equal(next.calls.review.length, 0)
+  const shown = readFileSync(next.calls.plannotator[0].draft, 'utf8')
+  assert.match(shown, /testFixture/)
+  assert.match(shown, /Показан полный план/)
+  assert.match(shown, /Замечание ревью/)
+})
+
+test('U18: правка содержания после исчерпания ревью блокируется, без снимка сравнение невозможно', () => {
+  const { root, draft, content, submit } = planDraft()
+  const atCap = stubRunners({ review: [atCapReview] })
+  assert.equal(submit(atCap.runners).result, 'review-feedback')
+  const body = withNote(content.replace('<!-- plan-review:tests -->', '<!-- plan-review:implementation -->'))
+  writeFileSync(draft, body.replace('testFixture = 1', 'testFixture = 2'))
+  const changed = stubRunners()
+  assert.equal(submit(changed.runners).result, 'blocked')
+  assert.equal(changed.calls.plannotator.length, 0)
+
+  rmSync(join(root, 'tmp', 'flow', 'A1'), { recursive: true, force: true })
+  writeFileSync(draft, body)
+  const noSnapshot = stubRunners()
+  assert.equal(submit(noSnapshot.runners).result, 'blocked')
+  assert.equal(noSnapshot.calls.plannotator.length, 0)
+  assert.equal(readState(root, 'A1')?.reviews?.plan?.status, 'exhausted')
+})
+
+test('U19: план с неверной разметкой восстанавливается по хешу и показывается без нового ревью', () => {
+  const { root, draft, content, submit } = planDraft()
+  const reviewed = '<!-- plan-review:implementation -->\n' + content
+  writeFileSync(draft, withNote(reviewed))
+  const state = readState(root, 'A1')!
+  state.reviews = { plan: { status: 'exhausted', draft, draftHash: createHash('sha256').update(reviewed).digest('hex') } }
+  writeState(root, state)
+  expectOk(recoverPlan({ root, id: 'A1' }))
+  const before = readState(root, 'A1')
+  writeFileSync(draft, withNote(content))
+  const next = stubRunners()
+  assert.equal(submit(next.runners).result, 'pending')
+  assert.equal(next.calls.review.length, 0)
+  assert.match(readFileSync(next.calls.plannotator[0].draft, 'utf8'), /testFixture/)
+  assert.deepEqual(readState(root, 'A1')?.reviews, before?.reviews)
+  assert.deepEqual(readState(root, 'A1')?.history, before?.history)
+})
+
+test('approved на полной копии сохраняет весь исправленный план', () => {
+  const { root, draft, content, submit, wait } = planDraft()
+  assert.equal(submit(stubRunners({ review: [atCapReview] }).runners).result, 'review-feedback')
+  const fixed = withNote(content.replace('<!-- plan-review:tests -->', '<!-- plan-review:implementation -->'))
+  writeFileSync(draft, fixed)
+  assert.equal(submit(stubRunners({ result: { decision: 'approved' } }).runners).result, 'pending')
+  assert.equal(wait().result, 'approved')
+  assert.equal(readFileSync(join(root, TARGET), 'utf8'), fixed)
 })
 
 test('неразмеченный план с разделом «Не сошлись» показывается целиком', () => {

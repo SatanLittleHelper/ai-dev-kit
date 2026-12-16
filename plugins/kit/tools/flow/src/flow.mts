@@ -9,7 +9,7 @@ import { blocked, currentStage, ok } from './responses.mts'
 import { DOCUMENT_STAGES, TASK_TYPES, stageNamesFor } from './stages.mts'
 import type { StageName, TaskType } from './stages.mts'
 import { CorruptedState, isValidId, readState, writeState } from './store.mts'
-import { loadTask, withTaskLock } from './task-access.mts'
+import { loadTask, selectTask, withTaskLock } from './task-access.mts'
 import { resolveTrackedTicket } from './ticket.mts'
 import type { BlockedResponse, FlowResponse, ResetNotice, Stage, TaskState } from './types.mts'
 
@@ -59,10 +59,13 @@ export function startTask({ root, id, noTracker = false, stepDir, type, reason }
 }
 
 export function getStatus({ root, id }: { root: string; id?: string }): FlowResponse {
-  const loaded = loadTask({ root, id })
+  const loaded = selectTask({ root, id })
   if (!('state' in loaded)) return loaded.response
-
-  return ok(loaded.state, loaded.reset)
+  return withTaskLock(root, loaded.state.id, () => {
+    const fresh = loadTask({ root, id: loaded.state.id })
+    if (!('state' in fresh)) return fresh.response
+    return ok(fresh.state, fresh.reset)
+  })
 }
 
 // Общая проверка для закрытия и пропуска: стадия существует, ожидает и является текущей.
@@ -79,6 +82,12 @@ export function selectStage(state: TaskState, stage: string): Stage | BlockedRes
 }
 
 export function closeStage({ root, id, stage, evidence, cwd }: { root: string; stage: string; id?: string; evidence?: string; cwd?: string }): FlowResponse {
+  const selected = selectTask({ root, id })
+  if (!('state' in selected)) return selected.response
+  return withTaskLock(root, selected.state.id, () => closeStageLocked({ root, id: selected.state.id, stage, evidence, cwd }))
+}
+
+export function closeStageLocked({ root, id, stage, evidence, cwd }: { root: string; stage: string; id?: string; evidence?: string; cwd?: string }): FlowResponse {
   const loaded = loadTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
@@ -109,7 +118,7 @@ export function closeStage({ root, id, stage, evidence, cwd }: { root: string; s
 
 
 export function skipStage({ root, id, stage, reason }: { root: string; stage: string; id?: string; reason?: string }): FlowResponse {
-  const loaded = loadTask({ root, id })
+  const loaded = selectTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathsAlias, repoRelative } from './evidence.mts'
 import type { Session } from './types.mts'
 
@@ -13,6 +13,91 @@ const GENERATED = '<!-- plan-review:generated -->'
 const DISAGREEMENT_OPEN = '<!-- plan-review:disagreement -->'
 const hashOf = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
 const NOTICE = '> В копии для согласования показаны выбранные части полного плана.'
+const FULL_NOTICE = '> Показан полный план: границы выбранных и исключённых областей отмечены строками «── область … ──». Согласуется весь план.'
+
+export function sameReviewedContent(reviewed: string, candidate: string): boolean {
+  return contentWithoutMarkers(reviewed) === contentWithoutMarkers(candidate)
+}
+
+function contentWithoutMarkers(markdown: string): string {
+  return mapPlanMarkers(withoutDisagreement(markdown), () => '')
+}
+
+function withoutDisagreement(markdown: string): string {
+  return markdown
+    .replace(/^<!-- plan-review:disagreement -->\r?\n##[ \t]+Не сошлись[ \t]*\r?\n[\s\S]*?\n<!-- plan-review-disagreement:end -->\r?\n/, '')
+    .replace(/^(<!-- plan-review:implementation -->\r?\n)##[ \t]+Не сошлись[ \t]*\r?\n[\s\S]*?\n<!-- plan-review-disagreement:end -->\r?\n/, '$1')
+}
+
+// Заменяет отдельные строки-маркеры implementation, tests и end вне кодовых блоков; остальные строки остаются байт в байт.
+function mapPlanMarkers(markdown: string, replace: (marker: string) => string): string {
+  let fence: { delimiter: string; indent: number } | undefined
+  const listIndents = [0]
+  const kept: string[] = []
+  for (const raw of markdown.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    const line = raw.replace(/\r?\n$/, '')
+    const indent = line.match(/^ */)?.[0].length ?? 0
+    if (fence && line.trim() && indent < fence.indent) fence = undefined
+    while (!fence && line.trim() && listIndents.length > 1 && indent < listIndents.at(-1)!) listIndents.pop()
+    const containerIndent = fence?.indent ?? listIndents.at(-1)!
+    const insideList = line.slice(containerIndent)
+    const list = fence ? null : LIST.exec(insideList)
+    if (list) listIndents.push(containerIndent + list[0].length)
+    const fenceLine = indent >= containerIndent ? FENCE.exec(list ? insideList.slice(list[0].length) : insideList) : null
+    if (!fence && /^<!-- plan-review:(?:implementation|tests|end) -->$/.test(line)) {
+      const text = replace(line)
+      if (text) kept.push(text + (raw.endsWith('\r\n') ? '\r\n' : raw.endsWith('\n') ? '\n' : ''))
+      continue
+    }
+    kept.push(raw)
+    if (fenceLine) {
+      const [, delimiter, tail] = fenceLine
+      if (!fence) fence = { delimiter, indent: list ? containerIndent + list[0].length : containerIndent }
+      else if (delimiter[0] === fence.delimiter[0] && delimiter.length >= fence.delimiter.length && !tail.trim()) fence = undefined
+    }
+  }
+  return kept.join('')
+}
+
+// Полный план для человека: границы областей видны как обычный текст, а выбранная область (implementation) названа явно.
+export function renderFullPlanReview(markdown: string): string {
+  selectPlanBlocks(markdown, [IMPLEMENTATION_LABEL])
+  return mapPlanMarkers(markdown, marker => {
+    const label = /^<!-- plan-review:([a-z][a-z0-9-]*) -->$/.exec(marker)![1]
+    if (label === 'end') return '> ── конец области ──\n'
+    return `> ── область «${label}»: ${label === IMPLEMENTATION_LABEL ? 'выбрана для обычного показа' : 'исключена из обычного показа'} ──\n`
+  })
+}
+
+export function reviewedPlanSnapshotPath(root: string, id: string, draftHash: string): string {
+  return join(root, 'tmp', 'flow', id, `reviewed-plan-${draftHash}.md`)
+}
+
+// Читает снимок проверенного плана и возвращает его, только если SHA-256 совпадает с хешем ревью.
+export function readReviewedPlanSnapshot(root: string, id: string, draftHash: string): string | undefined {
+  if (!/^[a-f0-9]{64}$/.test(draftHash)) return undefined
+  const path = reviewedPlanSnapshotPath(root, id, draftHash)
+  if (repoRelative(root, root, path) === null) return undefined
+  try {
+    const text = readFileSync(path, 'utf8')
+    return hashOf(text) === draftHash ? text : undefined
+  } catch { return undefined }
+}
+
+// Атомарно сохраняет снимок: существующий снимок с тем же содержимым не трогается, чужое содержимое — ошибка.
+export function writeReviewedPlanSnapshot(snapshot: string, text: string): boolean {
+  mkdirSync(dirname(snapshot), { recursive: true })
+  const temporary = `${snapshot}.${randomUUID()}.tmp`
+  try {
+    writeFileSync(temporary, text, { flag: 'wx' })
+    linkSync(temporary, snapshot)
+    return true
+  } catch (error) {
+    try { return (error as NodeJS.ErrnoException).code === 'EEXIST' && readFileSync(snapshot, 'utf8') === text } catch { return false }
+  } finally {
+    rmSync(temporary, { force: true })
+  }
+}
 
 function requestedLabels(labels: readonly string[]): Set<string> {
   if (labels.length === 0 || labels.some(label => !LABEL.test(label) || label === 'end')) {
@@ -88,9 +173,11 @@ export function planReviewPath(draft: string, labels: readonly string[] = [IMPLE
   return `${resolve(draft)}.review${suffix}.md`
 }
 
-export function writePlanReview(draft: string, labels: readonly string[]): { path: string; draftHash: string; reviewHash: string } {
+export function writePlanReview(draft: string, labels: readonly string[], options: { full?: boolean } = {}): { path: string; draftHash: string; reviewHash: string } {
   const full = readFileSync(draft)
-  const selected = selectPlanBlocks(full.toString('utf8'), labels)
+  const selected = options.full
+    ? { markdown: renderFullPlanReview(full.toString('utf8')), shortened: false }
+    : selectPlanBlocks(full.toString('utf8'), labels)
   const path = planReviewPath(draft, labels)
   if (pathsAlias(resolve(draft), path)) throw new Error('Путь копии совпадает с исходным черновиком.')
   if (lstatSync(path, { throwIfNoEntry: false })) {
@@ -99,7 +186,7 @@ export function writePlanReview(draft: string, labels: readonly string[]): { pat
 
   const temporary = `${path}.${randomUUID()}.tmp`
   const separator = selected.markdown.includes('\r\n') ? '\r\n' : '\n'
-  const prefix = selected.shortened ? [GENERATED, '', NOTICE, ''] : [GENERATED]
+  const prefix = options.full ? [GENERATED, '', FULL_NOTICE, ''] : selected.shortened ? [GENERATED, '', NOTICE, ''] : [GENERATED]
   const content = [...prefix, selected.markdown].join(separator)
   try {
     writeFileSync(temporary, content, { flag: 'wx' })
