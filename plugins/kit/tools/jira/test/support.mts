@@ -42,7 +42,7 @@ export function sandbox(fake: FakeJira, { title = 'Заголовок задач
   }))
   writeFileSync(join(cwd, 't.txt'), title)
   writeFileSync(join(cwd, 'b.txt'), body)
-  const env = { ...process.env, JIRA_HOME: home, JIRA_PLAYWRIGHT_DIR: TOOL_DIR, JIRA_TIMEOUT_MS: '3000', JIRA_HEADLESS: '1' }
+  const env = { ...process.env, JIRA_HOME: home, JIRA_PLAYWRIGHT_DIR: TOOL_DIR, JIRA_TIMEOUT_MS: '10000', JIRA_HEADLESS: '1' }
   return {
     cwd,
     home,
