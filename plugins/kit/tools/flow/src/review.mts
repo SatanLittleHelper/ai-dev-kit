@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileHash } from './evidence.mts'
 import type { ReviewedStage } from './document-policy.mts'
 import { testPlanMode } from './next.mts'
+import { IMPLEMENTATION_LABEL, readReviewedPlanSnapshot, reviewedPlanSnapshotPath, sameReviewedContent, selectPlanBlocks, writeReviewedPlanSnapshot } from './plan-review.mts'
 import { loadRules } from './rules.mts'
 import { detectStacks } from './stack.mts'
 import { recordIterationCommand, ReviewUnavailable } from './runners.mts'
@@ -60,6 +61,28 @@ const PLAN_DISAGREEMENT = /^([ \t\r\n]*<!-- plan-review:implementation -->\r?\n)
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
+export function reviewedTextWithoutDisagreement(markdown: string): string | undefined {
+  const marked = markdown.trimStart().startsWith('<!-- plan-review:implementation -->')
+  const match = (marked ? PLAN_DISAGREEMENT : UNMARKED_DISAGREEMENT).exec(markdown)
+  if (match?.index === 0) return marked ? match[1] + markdown.slice(match[0].length) : markdown.slice(match[0].length)
+  if (markdown.includes('<!-- plan-review:disagreement -->') || markdown.includes('<!-- plan-review-disagreement:end -->')) return undefined
+  return markdown
+}
+
+// После исчерпания ревью плана допускается исправление только маркеров выбора частей: содержание обязано совпасть с проверенным снимком.
+function technicalMarkupFix(root: string, id: string, stage: ReviewedStage, draftHash: string, markdown: string):
+  { technicalMarkup: true } | { response: BlockedResponse } | undefined {
+  if (stage !== 'plan') return undefined
+  const snapshot = readReviewedPlanSnapshot(root, id, draftHash)
+  if (snapshot === undefined || markdown === snapshot || !sameReviewedContent(snapshot, markdown)) return undefined
+  try {
+    selectPlanBlocks(markdown, [IMPLEMENTATION_LABEL])
+  } catch (error) {
+    return { response: blocked(`План не прошёл проверку разметки: ${(error as Error).message}`) }
+  }
+  return { technicalMarkup: true }
+}
+
 const RESTART_HINT = 'Текст после последнего ревью менять нельзя. Если документ нужно переписать, выполните flow restart <стадия> --reason "<причина>": только так начинается новый цикл ревью.'
 
 function disagreementInstruction(stage: ReviewedStage, withoutHuman: boolean): string {
@@ -82,7 +105,7 @@ export function disagreementNote(markdown: string, stage: ReviewedStage): string
 }
 
 export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage, draft: string, runners: Runners['review'], withoutHuman = false):
-  { summary?: ReviewSummary } | { response: BlockedResponse | PendingResponse | ReviewFeedbackResponse | ReviewHandoffResponse } {
+  { summary?: ReviewSummary; technicalMarkup?: true } | { response: BlockedResponse | PendingResponse | ReviewFeedbackResponse | ReviewHandoffResponse } {
   const hash = fileHash(root, draft)
   const saved = state.reviews?.[stage]
   const staleDone = saved?.status === 'done' && saved.draftHash !== hash
@@ -102,9 +125,12 @@ export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage
       const reviewed = markedPlan ? note[1] + markdown.slice(note[0].length) : markdown.slice(note[0].length)
       if (sha256(reviewed) === progress.draftHash) return {}
       // Исчерпание окончательно: запись ревью сохраняется, начать заново можно только через flow restart.
+      const technical = technicalMarkupFix(root, state.id, stage, progress.draftHash, markdown)
+      if (technical) return technical
       return { response: blocked(`${stage === 'plan' ? 'План' : 'Документ'} изменён после последнего ревью: раздел «Не сошлись» принимается только к проверенному тексту. ${RESTART_HINT}`) }
     }
-    return exhaustedResponse()
+    const technical = technicalMarkupFix(root, state.id, stage, progress.draftHash, markdown)
+    return technical ?? exhaustedResponse()
   }
 
   try {
@@ -155,6 +181,10 @@ export function reviewDraft(root: string, state: TaskState, stage: ReviewedStage
 
     if (reason) runners.finish({ draft, cwd: root, reason })
     const reviewedHash = progress?.status === 'finishing' ? progress.draftHash : hash
+    // Проверенный план сохраняется как снимок: после исчерпания только он позволяет отличить правку маркеров от правки содержания.
+    if (reason === 'cap-hit' && stage === 'plan' && reviewedHash === hash) {
+      writeReviewedPlanSnapshot(reviewedPlanSnapshotPath(root, state.id, hash), readFileSync(draft, 'utf8'))
+    }
     save({ draft, draftHash: reviewedHash, status: reason === 'converged' ? 'done' : reason === 'cap-hit' ? 'exhausted' : 'running' })
     if (reviewedHash !== hash) {
       return { response: blocked('Предыдущее ревью завершено для другой версии документа. Повторите flow submit.') }

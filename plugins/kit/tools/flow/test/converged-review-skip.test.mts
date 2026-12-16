@@ -146,7 +146,7 @@ test('U5: restart снимает done, следующий submit ревьюит 
 
 // U6 · каскад invalidate снимает done у последующей стадии → ревью заново (done ставится реальными циклами;
 // каскад даёт только удаление файла: правка содержимого уходит в дрейф).
-test('U6: invalidate каскадом снимает done у plan — следующий submit ревьюит заново', () => {
+test('U6: пропавшая спека сохраняет done ревью плана', () => {
   const root = tempRoot(); begin(root, 'A2'); seedRules(root)
   config(root, { skipPlannotator: { spec: true, testPlan: true, plan: true } })   // все doc-стадии авто
   const { runners, calls } = stubRunners({ review: [converged, converged, converged, converged] })
@@ -163,12 +163,11 @@ test('U6: invalidate каскадом снимает done у plan — следу
   assert.equal(calls.review.length, 3)
   assert.equal(readState(root, 'A2')?.reviews?.plan?.status, 'done')
   const specFile = resolve(root, readState(root, 'A2')!.stages.find(s => s.name === 'spec')!.evidence!)
-  rmSync(specFile) // pending=implement → каскад
-  expectOk(getStatus({ root, id: 'A2' }))
-  assert.equal(readState(root, 'A2')?.reviews?.plan, undefined, 'done-запись plan снята каскадом')
-  draftOf('a2-design.md', `${spec}\n\nВозврат к спеке после сброса.`)
-  assert.equal(submit().result, 'approved')              // ревью по сброшенной стадии идёт заново
-  assert.equal(calls.review.length, 4, 'после каскадного сброса ревью-раннер вызван снова')
+  const before = readState(root, 'A2')
+  rmSync(specFile)
+  expectBlocked(getStatus({ root, id: 'A2' }))
+  assert.deepEqual(readState(root, 'A2'), before)
+  assert.equal(calls.review.length, 3)
 })
 
 // U8 · exhausted на ручном маршруте: правка даёт blocked без перезапуска цикла (сторожевой).

@@ -65,10 +65,10 @@
         "basis": "initial",
         "actualDays": null
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
-      "testPlanPath": null,
+      "stepFolder": "docs/token-efficiency/steps/document-deduplication/",
+      "status": "spec-validated",
+      "specPath": "docs/token-efficiency/steps/document-deduplication/2026-12-16-document-deduplication-design.md",
+      "testPlanPath": "docs/token-efficiency/steps/document-deduplication/2026-12-16-C1-document-deduplication-tests.md",
       "planPath": null
     },
     {

@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { mock } from 'node:test'
+import { syncBuiltinESMExports } from 'node:module'
 import { test } from 'node:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,6 +13,32 @@ import { begin, closeThrough, docPath, readStateFile, tempRoot } from './support
 const BRANCH = 'task-flow-f1'
 
 const ask = (root: string, event: GuardEvent, branch = BRANCH, stopActive = false) => guard({ root, event, branch, stopActive })
+
+test('повторная остановка разрешена при недоступном документе', () => {
+  const root = tempRoot(); begin(root, 'F1'); closeThrough(root, 'F1', 'spec')
+  rmSync(docPath(root, 'spec'))
+  assert.equal(ask(root, 'stop').decision, 'deny')
+  assert.equal(ask(root, 'stop', BRANCH, true).decision, 'allow')
+})
+
+test('ошибка создания lock не разрешает push известной задачи', () => {
+  const root = tempRoot(); begin(root, 'F1')
+  const original = fs.mkdirSync
+  const mocked = mock.method(fs, 'mkdirSync', (path, ...args) => {
+    if (String(path).endsWith('F1.json.lock')) throw Object.assign(new Error('нет доступа'), { code: 'EACCES' })
+    return original(path, ...args)
+  })
+  syncBuiltinESMExports()
+  try { assert.equal(ask(root, 'push').decision, 'deny') }
+  finally { mocked.mock.restore(); syncBuiltinESMExports() }
+})
+
+test('пропавшая спека блокирует push и PR без сброса', () => {
+  const root = tempRoot(); begin(root, 'F1'); closeThrough(root, 'F1', 'review')
+  const before = readStateFile(root, 'F1'); rmSync(docPath(root, 'spec'))
+  for (const event of ['push', 'pr'] as const) assert.equal(ask(root, event).decision, 'deny')
+  assert.deepEqual(readStateFile(root, 'F1'), before)
+})
 
 test('E1 хуки U1: задача находится по id в имени ветки', () => {
   const root = tempRoot()

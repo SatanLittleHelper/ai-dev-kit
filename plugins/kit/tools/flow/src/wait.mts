@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { approved, finalizeDocument, removeApprovedDraft, staleDraft } from './document-finalization.mts'
 import { fileHash, repoRelative } from './evidence.mts'
+import { syncBlock } from './drift.mts'
 import { mark } from './history.mts'
 import { parseDecision, parseReviewDecision } from './plannotator.mts'
 import { releaseSessionView } from './plan-review.mts'
@@ -10,7 +12,7 @@ import type { Runners } from './runners.mts'
 import { ReviewUnavailable } from './runners.mts'
 import { submitDraft } from './submit.mts'
 import { writeState } from './store.mts'
-import { loadTask, withTaskLock } from './task-access.mts'
+import { loadTask, loadTaskLocked, withTaskLock } from './task-access.mts'
 import type { FlowResponse, Session, TaskState } from './types.mts'
 
 export const sleepSync = (ms: number): void => {
@@ -18,7 +20,7 @@ export const sleepSync = (ms: number): void => {
 }
 
 export function waitForDecision({ root, id, timeoutMs, sleep = sleepSync, runners, now = new Date() }: { root: string; id?: string; timeoutMs: number; sleep?: (ms: number) => void; runners?: Runners; now?: Date }): FlowResponse {
-  const loaded = loadTask({ root, id })
+  const loaded = loadTaskLocked({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id
@@ -35,7 +37,7 @@ export function waitForDecision({ root, id, timeoutMs, sleep = sleepSync, runner
       if (!(error instanceof ReviewUnavailable)) throw error
       // Повторное чтение под блокировкой возвращает причину и освобождает состояние для явного повтора.
     }
-    const current = loadTask({ root, id: task })
+    const current = loadTaskLocked({ root, id: task })
     if (!('state' in current)) return current.response
     if (current.state.reviews?.[stage]?.status !== 'waiting') return waitForDecision({ root, id: task, timeoutMs: 0, sleep })
     if (fileHash(root, pending.draft) !== pending.draftHash) {
@@ -52,8 +54,21 @@ export function waitForDecision({ root, id, timeoutMs, sleep = sleepSync, runner
     }
     return submitDraft({ root, cwd: root, id: task, draft: pending.draft, runners, now, reviewJobId: pending.jobId })
   }
-  const session = loaded.state.session
+  let session = loaded.state.session
   if (!session) return noSession()
+  if (!session.sessionId) {
+    let migrated: Session | undefined
+    const result = withTaskLock(root, task, () => {
+      const fresh = loadTask({ root, id: task })
+      if (!('state' in fresh)) return fresh.response
+      migrated = fresh.state.session
+      if (!migrated || migrated.resultFile !== session!.resultFile || migrated.stage !== session!.stage) return blocked('Сессия Plannotator сменилась. Повторите flow wait.')
+      if (!migrated.sessionId) { migrated.sessionId = randomUUID(); writeState(root, fresh.state) }
+      return { result: 'ok', task, stages: fresh.state.stages, current: currentStage(fresh.state), completed: currentStage(fresh.state) === null }
+    })
+    if (!migrated || result.result !== 'ok') return result
+    session = migrated
+  }
   if (session.status === 'stale') return staleDraft()
   if (repoRelative(root, root, session.resultFile) === null) return noSession()
 
@@ -64,22 +79,29 @@ export function waitForDecision({ root, id, timeoutMs, sleep = sleepSync, runner
     sleep(Math.min(500, Math.max(1, deadline - Date.now())))
   }
 
-  return withTaskLock(root, task, () => consumeDecision(root, task, session.resultFile))
+  return withTaskLock(root, task, () => consumeDecision(root, task, session))
 }
 
 function noSession(): FlowResponse {
   return blocked('Показ не запускался. Сначала выполните: flow submit.')
 }
 
-function consumeDecision(root: string, id: string, resultFile: string): FlowResponse {
+function consumeDecision(root: string, id: string, expected: Session): FlowResponse {
   const loaded = loadTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const { state } = loaded
   const session = state.session
   if (!session) return noSession()
+  if (session.resultFile !== expected.resultFile || session.sessionId !== expected.sessionId || session.stage !== expected.stage || session.draftHash !== expected.draftHash || session.target !== expected.target || session.reviewView?.path !== expected.reviewView?.path || session.reviewView?.hash !== expected.reviewView?.hash || (session.status !== 'closed' && currentStage(state) !== session.stage)) return blocked('Сессия Plannotator сменилась. Повторите flow wait.')
+  if (JSON.stringify(session.basis) !== JSON.stringify(expected.basis)) return blocked('Основание сессии изменилось. Повторите flow wait.')
+  if ((!session.basis && state.drift?.length) || session.basis?.some(item => fileHash(root, item.path) !== item.hash)) {
+    if (state.session?.status === 'open') { state.session.status = 'stale'; writeState(root, state) }
+    return blocked('Согласованный документ изменён; решение показа нельзя применить к прежнему основанию. Повторите flow submit.')
+  }
+  const unsynced = syncBlock(state)
+  if (unsynced) return unsynced
   if (session.status === 'stale') return staleDraft()
-  if (session.resultFile !== resultFile) return blocked('Сессия Plannotator сменилась. Повторите flow wait.')
   if (session.status === 'closed') {
     removeApprovedDraft(root, session)
     return approved(state, session)

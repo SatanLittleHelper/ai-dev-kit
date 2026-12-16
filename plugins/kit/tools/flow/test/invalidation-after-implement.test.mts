@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { getStatus } from '../src/flow.mts'
-import { begin, closeThrough, docPath, expectOk, tempRoot } from './support.mts'
+import { begin, closeThrough, docPath, expectBlocked, expectOk, tempRoot } from './support.mts'
 
-test('F2 U10: после review удаление плана и тест-плана не сбрасывает стадии; раньше и для спеки — сбрасывает', () => {
+test('F2 U10: после review планы можно архивировать, а отсутствие спеки блокирует', () => {
   const early = tempRoot()
   begin(early)
   closeThrough(early, 'A1', 'implement')
   rmSync(docPath(early, 'plan'))
-  assert.equal(expectOk(getStatus({ root: early, id: 'A1' })).reset?.stages[0], 'plan')
+  expectBlocked(getStatus({ root: early, id: 'A1' }))
 
   const root = tempRoot()
   begin(root)
@@ -21,9 +21,7 @@ test('F2 U10: после review удаление плана и тест-план
   assert.equal(kept.current, 'pr')
 
   rmSync(docPath(root, 'spec'))
-  const reset = expectOk(getStatus({ root, id: 'A1' }))
-  assert.equal(reset.reset?.reason, 'deleted')
-  assert.equal(reset.reset?.stages[0], 'spec')
+  expectBlocked(getStatus({ root, id: 'A1' }))
 })
 
 test('F2 U11: изменение согласованного документа после implement не сбрасывает стадии', () => {

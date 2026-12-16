@@ -98,19 +98,16 @@ test('F1 U8: пакет local-test указывает skill и файл отчё
   assert.match(pack.instructions.join('\n'), /kit:testing-changes/)
 })
 
-test('F1 U34: удаление согласованной спеки сбрасывает implement, метод и последующие стадии', () => {
+test('F1 U34: удаление согласованной спеки блокирует без сброса', () => {
   const root = tempRoot()
   begin(root)
   reach(root, 'A1', 'implement')
   expectAgentPackage(nextPackage({ root, now: NOW, method: 'inline' }))
   closeThrough(root, 'A1', 'review')
+  const before = readStateFile(root, 'A1')
   rmSync(join(root, 'docs', 'spec.md'))
-
-  const status = expectOk(getStatus({ root, id: 'A1' }))
-
-  assert.equal(status.current, 'spec')
-  assert.deepEqual(status.reset?.stages.slice(0, 9), ['spec', 'test-plan', 'plan', 'implement', 'simplify', 'check', 'local-test', 'review', 'pr'])
-  assert.equal(readStateFile(root, 'A1').method, undefined)
+  assert.equal(getStatus({ root, id: 'A1' }).result, 'blocked')
+  assert.deepEqual(readStateFile(root, 'A1'), before)
 })
 
 test('F1 U36: пакеты review и pr указывают порядок действий', () => {

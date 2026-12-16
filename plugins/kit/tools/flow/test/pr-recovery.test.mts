@@ -139,17 +139,17 @@ test('U8: на другом хосте восстановление недост
   assert.deepEqual(calls, [])
 })
 
-test('U9: изменённая спека сбрасывает стадии, восстановление отклоняется', () => {
+test('U9: отсутствующая спека сохраняет стадии, восстановление отклоняется', () => {
   const root = skipped()
   rmSync(docPath(root, 'spec'))
 
   const { response, calls } = recover(root)
 
   expectBlocked(response)
-  assert.equal(stageOf(readStateFile(root, 'A1'), 'pr')?.status, 'pending')
+  assert.equal(stageOf(readStateFile(root, 'A1'), 'pr')?.status, 'skipped')
   assert.deepEqual(calls, [])
 
   const during = skipped()
   expectBlocked(recover(during, merged(), URL, { during: () => rmSync(docPath(during, 'spec')) }).response)
-  assert.equal(stageOf(readStateFile(during, 'A1'), 'pr')?.status, 'pending')
+  assert.equal(stageOf(readStateFile(during, 'A1'), 'pr')?.status, 'skipped')
 })

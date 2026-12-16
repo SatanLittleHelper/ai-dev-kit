@@ -2,12 +2,12 @@ import { mark } from './history.mts'
 import { blocked, ok } from './responses.mts'
 import { STAGE_NAMES } from './stages.mts'
 import { writeState } from './store.mts'
-import { loadTask, withTaskLock } from './task-access.mts'
+import { loadTask, selectTask, withTaskLock } from './task-access.mts'
 import type { FlowResponse } from './types.mts'
 
 // Лёгкий маршрут оказался тесным: добавляет документные стадии перед implement и возвращает задачу на обычный маршрут.
 export function upgradeTask({ root, id, reason }: { root: string; id?: string; reason?: string }): FlowResponse {
-  const loaded = loadTask({ root, id })
+  const loaded = selectTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id

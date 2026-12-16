@@ -4,7 +4,7 @@ import { renderText } from './format.mts'
 import { currentBranch } from './pr.mts'
 import { currentStage, ok } from './responses.mts'
 import { isValidId, stateDir } from './store.mts'
-import { loadTask } from './task-access.mts'
+import { loadTaskLocked } from './task-access.mts'
 import type { GuardResponse, ResetNotice, TaskState } from './types.mts'
 import type { StageName } from './stages.mts'
 
@@ -23,7 +23,9 @@ const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '
 export const idMatchesBranch = (id: string, branch: string): boolean => new RegExp(`(?<![a-z0-9])${escape(id.toLowerCase())}(?![a-z0-9])`).test(branch.toLowerCase())
 
 interface OpenTask {
-  state: TaskState
+  state?: TaskState
+  id: string
+  unavailable?: string
   reset?: ResetNotice
 }
 
@@ -39,11 +41,16 @@ export function openTaskForBranch(root: string, branch: string): OpenTask | unde
     const id = basename(name, '.json')
     if (!name.endsWith('.json') || !isValidId(id) || !idMatchesBranch(id, branch)) continue
 
-    const loaded = loadTask({ root, id })
-    if ('state' in loaded && currentStage(loaded.state) !== null) open.push(loaded)
+    let loaded: ReturnType<typeof loadTaskLocked>
+    try { loaded = loadTaskLocked({ root, id }) } catch (error) {
+      open.push({ id, unavailable: `Не удалось проверить задачу ${id}: ${error instanceof Error ? error.message : String(error)}` })
+      continue
+    }
+    if ('state' in loaded && currentStage(loaded.state) !== null) open.push({ ...loaded, id })
+    else if ('response' in loaded && loaded.response.result === 'blocked' && (loaded.response.kind === 'unavailable' || loaded.response.reason.includes('уже обрабатывается'))) open.push({ id, unavailable: loaded.response.reason })
   }
 
-  return open.sort((left, right) => right.state.id.length - left.state.id.length)[0]
+  return open.sort((left, right) => right.id.length - left.id.length)[0]
 }
 
 function decide(event: GuardEvent, state: TaskState, current: StageName, stopActive: boolean, reset?: ResetNotice): GuardResponse {
@@ -68,6 +75,13 @@ export function guard({ root, event, branch, stopActive = false }: { root: strin
   try {
     const found = openTaskForBranch(root, branch ?? currentBranch(root))
     if (!found) return allow()
+
+    if (found.unavailable) {
+      if (event === 'session-start') return allow(found.unavailable)
+      if (event === 'stop' && stopActive) return allow()
+      return deny(found.unavailable)
+    }
+    if (!found.state) return allow()
 
     return decide(event, found.state, currentStage(found.state) as StageName, stopActive, found.reset)
   } catch {

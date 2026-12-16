@@ -89,7 +89,7 @@ export interface TimeResponse {
 export interface BlockedResponse {
   result: 'blocked'
   reason: string
-  kind?: 'not-found' | 'ambiguous' | 'no-data' | 'error'
+  kind?: 'not-found' | 'ambiguous' | 'no-data' | 'error' | 'unavailable'
   task?: TimeTask | { found: false }
 }
 
@@ -167,6 +167,8 @@ export type FlowResponse = UsageResponse | GuardResponse | OkResponse | AgentPac
 export type FlowOutput = FlowResponse & { warnings?: string[] }
 
 export interface Session {
+  sessionId?: string
+  basis?: { path: string; hash: string | null }[]
   stage: SessionStage
   draft: string
   reviewView?: { path: string; hash: string }

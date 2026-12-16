@@ -6,13 +6,13 @@ import type { BlockedResponse, FlowResponse, Stage, TaskState } from './types.mt
 import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { repoRelative } from './evidence.mts'
-import { closeStage, selectStage } from './flow.mts'
+import { closeStageLocked, selectStage } from './flow.mts'
 import { syncBlock } from './drift.mts'
 import { blocked, ok } from './responses.mts'
 import { closeCommand, roadmapStep } from './roadmap-sync.mts'
 import { isAgentStage } from './stages.mts'
 import { writeState } from './store.mts'
-import { loadTask, withTaskLock } from './task-access.mts'
+import { loadTask, selectTask, withTaskLock } from './task-access.mts'
 
 export interface DoneOptions {
   root: string
@@ -26,7 +26,7 @@ export interface DoneOptions {
 }
 
 export function doneStage(options: DoneOptions): FlowResponse {
-  const loaded = loadTask({ root: options.root, id: options.id })
+  const loaded = selectTask({ root: options.root, id: options.id })
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id
@@ -55,7 +55,7 @@ function done({ root, cwd, id, stage, evidence, prLookup, jiraTransition, noDryR
   if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return blocked(`Файл доказательства не найден: ${proof}.`)
   if (readFileSync(file, 'utf8').trim() === '') return blocked(`Файл доказательства пуст: ${proof}.`)
 
-  return closeStage({ root, id, stage, evidence: proof, cwd })
+  return closeStageLocked({ root, id, stage, evidence: proof, cwd })
 }
 
 function donePr({ root, id, state, evidence, prLookup, jiraTransition, noDryRun }: { root: string; id: string; state: TaskState; evidence?: string; prLookup: PrLookup; jiraTransition: JiraTransition; noDryRun: boolean }): FlowResponse {
@@ -82,7 +82,7 @@ function donePr({ root, id, state, evidence, prLookup, jiraTransition, noDryRun 
   const failure = transitionToReview({ root, state, run: jiraTransition, noDryRun })
   if (failure) return failure
 
-  return closeStage({ root, id, stage: 'pr', evidence: proof })
+  return closeStageLocked({ root, id, stage: 'pr', evidence: proof })
 }
 
 // Общие проверки PR для закрытия и восстановления: различается только требование к состоянию PR.

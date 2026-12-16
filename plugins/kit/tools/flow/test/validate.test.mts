@@ -33,6 +33,15 @@ test('черновик по умолчанию берётся из пути те
   assert.equal('valid' in response && response.valid, true)
 })
 
+test('validate отклоняет неправильную разметку плана до ревью', () => {
+  const root = tempRoot()
+  begin(root, 'A2')
+  closeThrough(root, 'A2', 'spec')
+  expectOk(skipStage({ root, id: 'A2', stage: 'test-plan', reason: 'нет тест-плана' }))
+  writeDraft(root, 'a2-plan.md', `${PLAN_HEADER}\n${PLAN_TASK('текст')}\n<!-- plan-review:implementation -->\nне закрыт`)
+  assert.match(expectBlocked(validateDraft({ root })).reason, /разметк|блок/i)
+})
+
 test('--draft переопределяет путь черновика', () => {
   const root = tempRoot()
   begin(root, 'A2')

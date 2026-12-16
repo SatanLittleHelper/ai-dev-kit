@@ -3,13 +3,20 @@ import { resolve } from 'node:path'
 import { repoRelative } from './evidence.mts'
 import { testPlanMode } from './next.mts'
 import { draftPath } from './paths.mts'
+import { IMPLEMENTATION_LABEL, selectPlanBlocks } from './plan-review.mts'
 import { blocked, currentStage } from './responses.mts'
 import { isDocumentStage } from './stages.mts'
-import { loadTask } from './task-access.mts'
+import { loadTask, selectTask, withTaskLock } from './task-access.mts'
 import { validateDocument } from './validators/index.mts'
 import type { FlowResponse } from './types.mts'
 
-export function validateDraft({ root, id, draft, cwd }: { root: string; id?: string; draft?: string; cwd?: string }): FlowResponse {
+export function validateDraft(options: { root: string; id?: string; draft?: string; cwd?: string }): FlowResponse {
+  const selected = selectTask({ root: options.root, id: options.id })
+  if (!('state' in selected)) return selected.response
+  return withTaskLock(options.root, selected.state.id, () => validateDraftLocked({ ...options, id: selected.state.id }))
+}
+
+export function validateDraftLocked({ root, id, draft, cwd }: { root: string; id?: string; draft?: string; cwd?: string }): FlowResponse {
   const loaded = loadTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
@@ -35,7 +42,15 @@ export function validateDraft({ root, id, draft, cwd }: { root: string; id?: str
     testPlanText = existsSync(testPlanFile) ? readFileSync(testPlanFile, 'utf8') : undefined
   }
 
-  const { problems, taskCount } = validateDocument(stage, readFileSync(path, 'utf8'), { testPlan, testPlanText })
+  const markdown = readFileSync(path, 'utf8')
+  const { problems, taskCount } = validateDocument(stage, markdown, { testPlan, testPlanText })
+  if (stage === 'plan') {
+    try {
+      selectPlanBlocks(markdown, [IMPLEMENTATION_LABEL])
+    } catch (error) {
+      problems.push(`Ошибка разметки плана: ${error instanceof Error ? error.message : String(error)}.`)
+    }
+  }
   if (problems.length > 0) return blocked(`Документ ${path} не прошёл проверку: ${problems.join(' ')}`)
 
   return { result: 'ok', task: state.id, stage, valid: true, ...(taskCount === undefined ? {} : { taskCount }), ...(reset ? { reset } : {}) }

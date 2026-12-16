@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -134,6 +135,23 @@ function project() {
   symlinkSync(KIT, join(dir, '.claude', 'ai-dev-kit'))
   return dir
 }
+
+test('OpenCode блокирует push и PR при пропавшей спеке', async () => {
+  const dir = project()
+  execFileSync(process.execPath, [join(KIT, 'plugins/kit/tools/flow/cli/main.mts'), 'start', 'F1', '--no-tracker'], { cwd: dir })
+  const statePath = join(dir, 'tmp', 'flow', 'F1.json'); const state = JSON.parse(readFileSync(statePath, 'utf8'))
+  mkdirSync(join(dir, 'docs'), { recursive: true }); const spec = join(dir, 'docs', 'spec.md'); const bytes = 'согласованная спека'; writeFileSync(spec, bytes)
+  for (const stage of state.stages) {
+    if (stage.name === 'spec') Object.assign(stage, { status: 'done', evidence: 'docs/spec.md', hash: createHash('sha256').update(bytes).digest('hex') })
+    else if (stage.name !== 'pr') stage.status = 'done'
+  }
+  writeFileSync(statePath, JSON.stringify(state)); const handlers = {}
+  await register({ location: { directory: dir }, session: { hook: async () => {}, synthetic: async () => {}, context: async () => [] }, tool: { hook: async (name, handler) => { handlers[name] = handler } } }, nodeRun(KIT, dir))
+  const commands = ['git push origin task-flow-f1', 'gh pr create --base main']
+  for (const command of commands) await handlers['execute.before']({ tool: 'shell', input: { command } })
+  rmSync(spec)
+  for (const command of commands) await assert.rejects(handlers['execute.before']({ tool: 'shell', input: { command } }), /spec/)
+})
 
 test('U11 kit-sync для OpenCode не проверяет плагины чужих агентов', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kit-sync-opencode-'))

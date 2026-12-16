@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -36,6 +37,20 @@ function hook(cwd, event) {
 }
 
 const push = { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git push origin task-flow-f1' } };
+
+test('общий хук блокирует push и PR при пропавшей спеке', () => {
+  const dir = project(); const statePath = join(dir, 'tmp', 'flow', 'F1.json'); const state = JSON.parse(readFileSync(statePath, 'utf8'));
+  mkdirSync(join(dir, 'docs'), { recursive: true }); const spec = join(dir, 'docs', 'spec.md'); const bytes = 'согласованная спека'; writeFileSync(spec, bytes);
+  for (const stage of state.stages) {
+    if (stage.name === 'spec') Object.assign(stage, { status: 'done', evidence: 'docs/spec.md', hash: createHash('sha256').update(bytes).digest('hex') });
+    else if (stage.name !== 'pr') stage.status = 'done';
+  }
+  writeFileSync(statePath, JSON.stringify(state)); assert.equal(hook(dir, push).stdout, ''); rmSync(spec);
+  for (const command of ['git push origin task-flow-f1', 'gh pr create --title x']) {
+    const output = JSON.parse(hook(dir, { ...push, tool_input: { command } }).stdout).hookSpecificOutput;
+    assert.equal(output.permissionDecision, 'deny'); assert.match(output.permissionDecisionReason, /spec/);
+  }
+});
 
 test('E1 хуки U18: SessionStart выдаёт контекст', () => {
   const { code, stdout } = hook(project(), { hook_event_name: 'SessionStart' });

@@ -16,7 +16,7 @@ import { disagreementInstructions } from './disagreements.mts'
 import { documentPolicy, isReviewedStage } from './document-policy.mts'
 import { writeState } from './store.mts'
 import { resolve } from 'node:path'
-import { loadTask, withTaskLock } from './task-access.mts'
+import { loadTask, loadTaskLocked, withTaskLock } from './task-access.mts'
 import type { FlowResponse, ResetNotice, TaskState, TestPlanMode } from './types.mts'
 
 export function testPlanMode(state: TaskState): TestPlanMode {
@@ -42,7 +42,7 @@ export function nextPackage({
   confirmJira?: boolean
   noDryRun?: boolean
 }): FlowResponse {
-  const loaded = loadTask({ root, id })
+  const loaded = loadTaskLocked({ root, id })
   if (!('state' in loaded)) return loaded.response
 
   const { state, reset } = loaded

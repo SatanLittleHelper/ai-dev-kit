@@ -70,15 +70,13 @@ test('U17: повторный wait после annotated возвращает т�
   assert.deepEqual(second, first)
 })
 
-test('U18: удаление согласованного документа сбрасывает стадию', () => {
+test('U18: удаление согласованного документа блокирует без сброса', () => {
   const { root } = submitted({ result: { decision: 'approved' } })
   wait(root)
   rmSync(join(root, TARGET))
 
-  const status = expectOk(getStatus({ root, id: 'A2' }))
-
-  assert.equal(status.current, 'spec')
-  assert.equal(status.reset?.file, TARGET)
+  assert.match(expectBlocked(getStatus({ root, id: 'A2' })).reason, /недоступ/)
+  assert.equal(stageOf(readStateFile(root, 'A2'), 'spec')?.status, 'done')
 })
 
 test('U19: существующий другой файл не перезаписывается', () => {
@@ -113,20 +111,13 @@ test('U36: черновик, изменённый после показа, не 
   assert.equal(existsSync(join(root, TARGET)), false)
 })
 
-test('U37: сброс стадии очищает сессию показа', () => {
+test('U37: отсутствие документа сохраняет сессию показа', () => {
   const { root } = submitted({ result: { decision: 'approved' } })
   wait(root)
+  const before = readStateFile(root, 'A2')
   rmSync(join(root, TARGET))
-
-  expectOk(getStatus({ root, id: 'A2' }))
-
-  assert.equal(readStateFile(root, 'A2').session, undefined)
-  assert.equal(expectBlocked(wait(root)).reason.includes('flow submit'), true)
-
-  writeFileSync(join(root, 'tmp', 'drafts', 'a2-design.md'), `${SPEC}\nНовая версия.`)
-  submitDraft({ root, cwd: root, id: 'A2', runners: stubRunners({ result: { decision: 'approved' }, review: [CONVERGED] }).runners, now: NOW })
-  wait(root)
-  assert.match(readFileSync(join(root, TARGET), 'utf8'), /Новая версия/)
+  expectBlocked(getStatus({ root, id: 'A2' }))
+  assert.deepEqual(readStateFile(root, 'A2'), before)
 })
 
 test('F1: ожидание после таймаута применяет решение исходного показа', () => {

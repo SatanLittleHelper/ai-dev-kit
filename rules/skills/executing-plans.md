@@ -1,5 +1,7 @@
 # Executing Plans Conventions
 
+Если согласованный документ отсутствует, сначала восстановите его; подтверждённое удаление оформляется `flow reset-missing <стадия> --evidence <путь> --reason "<причина>"`. Техническое исправление маркеров плана после исчерпанного ревью — `flow recover-plan --task <id>`, затем правка только маркеров и `flow submit`; история сохраняется, а `flow restart` применяется для содержательной переработки другой задачи.
+
 ## Overview
 
 **REQUIRED SUB-SKILL:** Invoke `superpowers:executing-plans` — it owns the actual execution/review-checkpoint process. This file is a required layer on top: how mechanically to trust the plan, and what not to do around commits.
