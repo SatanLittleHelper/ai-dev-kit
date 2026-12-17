@@ -119,7 +119,8 @@ test('PL-U31: промпт для OpenCode без префикса', () => {
 test('PL-U32: в промпт попадает ключ тикета, если он есть', () => {
   assert.match(sessionPrompt({ roadmap: 'rm', id: '2', agent: 'claude', ticket: 'ACD-300', ticketFromLaunch: true }), /ACD-300.*--ticket ACD-300/)
   assert.match(sessionPrompt({ roadmap: 'rm', id: '2', agent: 'claude', ticket: 'ACD-300' }), /Тикет: ACD-300\./)
-  assert.doesNotMatch(sessionPrompt({ roadmap: 'rm', id: '2', agent: 'claude' }), /Тикет/)
+  assert.doesNotMatch(sessionPrompt({ roadmap: 'rm', id: '2', agent: 'claude' }), /Тикет:/)
+  assert.match(sessionPrompt({ roadmap: 'rm', id: '2', agent: 'claude' }), /без тикета.*--no-tracker/)
 })
 
 test('PL-U10: ключ из --ticket допускает шаг с Jira: TBD, задаёт ветку и доходит до Orca', () => {

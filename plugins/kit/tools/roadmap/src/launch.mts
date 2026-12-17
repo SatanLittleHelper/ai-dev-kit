@@ -23,6 +23,7 @@ export interface LaunchOptions {
   roadmap: string
   ids: string[]
   tickets?: Record<string, string>
+  noTicket?: boolean
   backend?: string
   dir?: string
   confirmOverlap?: boolean
@@ -35,7 +36,7 @@ export interface LaunchOptions {
 
 export interface LaunchedStep {
   id: string
-  ticket: string
+  ticket?: string
   branch: string
   path?: string
   backend: 'orca' | 'git'
@@ -46,7 +47,7 @@ export interface LaunchedStep {
 
 type LaunchResponse = CommandResponse<{ backend: 'orca' | 'git'; dryRun: boolean; steps: LaunchedStep[]; overlaps: Overlap[]; warnings?: string[] }>
 
-interface Planned { id: string; ticket: string; ticketFromLaunch: boolean; touches: string[] }
+interface Planned { id: string; ticket?: string; branch: string; ticketFromLaunch: boolean; touches: string[] }
 
 function reasonFor(step: StepStatus | undefined, id: string): string | undefined {
   if (!step) return `Шаг ${id}: не найден.`
@@ -59,14 +60,15 @@ function reasonFor(step: StepStatus | undefined, id: string): string | undefined
   }
 }
 
-function ticketFor({ id, jira, given }: { id: string; jira: string | undefined; given: string | undefined }): { ticket?: string; fromLaunch: boolean; reason?: string } {
+function ticketFor({ id, jira, given, noTicket }: { id: string; jira: string | undefined; given: string | undefined; noTicket: boolean }): { ticket?: string; ticketless?: boolean; fromLaunch: boolean; reason?: string } {
   if (given !== undefined) {
     if (!TICKET.test(given)) return { fromLaunch: true, reason: `Шаг ${id}: недопустимый ключ Jira ${given}.` }
     if (jira !== 'TBD') return { fromLaunch: true, reason: `Шаг ${id}: --ticket можно передать только шагу с Jira: TBD.` }
     return { ticket: given, fromLaunch: true }
   }
   if (jira === 'TBD') {
-    return { fromLaunch: false, reason: `Шаг ${id}: Jira: TBD. Подготовьте тикет через jira-writer и передайте ключ флагом --ticket ${id}=<КЛЮЧ>.` }
+    if (noTicket) return { ticketless: true, fromLaunch: false }
+    return { fromLaunch: false, reason: `Шаг ${id}: Jira: TBD. Подготовьте тикет через jira-writer и передайте ключ флагом --ticket ${id}=<КЛЮЧ> либо запустите без тикета флагом --no-ticket.` }
   }
   const ticket = jira ?? (TICKET.test(id) ? id : undefined)
   return ticket ? { ticket, fromLaunch: false } : { fromLaunch: false, reason: `Шаг ${id}: в строке роадмапа нет ключа тикета.` }
@@ -97,12 +99,12 @@ export function launchSteps(root: string, options: LaunchOptions): LaunchRespons
     for (const id of ids) {
       if (byId.get(id)?.status !== 'ready') continue
       const line = lines.get(id)
-      const resolved = ticketFor({ id, jira: line?.ticket, given: options.tickets?.[id] })
-      if (resolved.reason || !resolved.ticket) {
+      const resolved = ticketFor({ id, jira: line?.ticket, given: options.tickets?.[id], noTicket: options.noTicket === true })
+      if (resolved.reason || (!resolved.ticket && !resolved.ticketless)) {
         reasons.push(resolved.reason ?? `Шаг ${id}: нет ключа тикета.`)
         continue
       }
-      planned.push({ id, ticket: resolved.ticket, ticketFromLaunch: resolved.fromLaunch, touches: line?.touches ?? [] })
+      planned.push({ id, ticket: resolved.ticket, branch: resolved.ticket ?? `${roadmap}-${id}`, ticketFromLaunch: resolved.fromLaunch, touches: line?.touches ?? [] })
     }
     if (reasons.length) return blocked(reasons.join('\n'))
 
@@ -112,10 +114,10 @@ export function launchSteps(root: string, options: LaunchOptions): LaunchRespons
       return needsInput(`Шаги пересекаются по файлам: ${listed}. Запустить всё равно?`, ['Запустить с --confirm-overlap', 'Отменить'])
     }
 
-    const duplicated = planned.filter((step, index) => planned.findIndex(other => other.ticket === step.ticket) !== index)
-    if (duplicated.length) return blocked(duplicated.map(({ id, ticket }) => `Шаг ${id}: ключ ${ticket} уже использован другим шагом запуска.`).join('\n'))
-    const taken = planned.filter(({ ticket }) => run('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${ticket}`], { cwd: root }).code === 0)
-    if (taken.length) return blocked(taken.map(({ id, ticket }) => `Шаг ${id}: ветка ${ticket} уже существует.`).join('\n'))
+    const duplicated = planned.filter((step, index) => planned.findIndex(other => other.branch === step.branch) !== index)
+    if (duplicated.length) return blocked(duplicated.map(({ id, branch }) => `Шаг ${id}: ключ ${branch} уже использован другим шагом запуска.`).join('\n'))
+    const taken = planned.filter(({ branch }) => run('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: root }).code === 0)
+    if (taken.length) return blocked(taken.map(({ id, branch }) => `Шаг ${id}: ветка ${branch} уже существует.`).join('\n'))
 
     const config = options.config ?? { ...readLaunchConfig(mainCheckout(run, root)), ...readLaunchConfig(root) }
     const orca = options.backend === 'git' ? false : orcaAvailable(run, root)
@@ -133,7 +135,7 @@ export function launchSteps(root: string, options: LaunchOptions): LaunchRespons
     if (busy.length) return blocked(busy.join('\n'))
 
     const requests: WorktreeRequest[] = planned.map(step => ({
-      roadmap, id: step.id, branch: step.ticket, ticket: step.ticket, base: status.default,
+      roadmap, id: step.id, branch: step.branch, ticket: step.ticket, base: status.default,
       prompt: sessionPrompt({ roadmap, id: step.id, agent, ticket: step.ticket, ticketFromLaunch: step.ticketFromLaunch }),
     }))
     const describe = (request: WorktreeRequest, created?: Created): LaunchedStep => {

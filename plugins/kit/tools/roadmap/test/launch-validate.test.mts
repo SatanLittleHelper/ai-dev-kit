@@ -106,10 +106,32 @@ test('PL-U9: шаг с Jira: TBD без ключа отклонён', () => {
 
   assert.equal(res.result, 'blocked')
   assert.match(reasonOf(res), /jira-writer/)
+  assert.match(reasonOf(res), /--no-ticket/)
   assert.doesNotMatch(reasonOf(res), /--no-tracker/)
   const stray = launch(work, ['2'], { tickets: { '2': 'ACD-300', '9': 'ACD-301' } }).res
   assert.equal(stray.result, 'blocked')
   assert.match(reasonOf(stray), /не входящих в запуск: 9/)
+})
+
+test('PL-U9b: --no-ticket запускает шаг с Jira: TBD в ветке <роадмап>-<шаг>', () => {
+  const { work } = launchRepo([{ id: '2', jira: 'TBD' }, { id: '3', jira: 'TBD' }])
+
+  const { res } = launch(work, ['2', '3'], { noTicket: true, backend: 'git', dryRun: true })
+
+  assert.equal(res.result, 'ok')
+  if (res.result !== 'ok') return
+  assert.deepEqual(res.steps.map(step => [step.id, step.branch, step.ticket]), [['2', 'rm-2', undefined], ['3', 'rm-3', undefined]])
+  assert.match(res.steps[0].prompt, /без тикета/)
+})
+
+test('PL-U9c: --ticket для шага имеет приоритет над --no-ticket', () => {
+  const { work } = launchRepo([{ id: '2', jira: 'TBD' }, { id: '3', jira: 'TBD' }])
+
+  const { res } = launch(work, ['2', '3'], { noTicket: true, tickets: { '2': 'ACD-300' }, backend: 'git', dryRun: true })
+
+  assert.equal(res.result, 'ok')
+  if (res.result !== 'ok') return
+  assert.deepEqual(res.steps.map(step => step.branch), ['ACD-300', 'rm-3'])
 })
 
 test('PL-U15: совпавший путь двух шагов — пересечение', () => {

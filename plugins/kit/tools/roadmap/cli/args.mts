@@ -11,7 +11,7 @@ const VALUE_FLAGS = {
   '--backend': 'backend', '--dir': 'dir', '--forget': 'forget',
 } as const
 
-const BOOLEAN_FLAGS = { '--check': 'check', '--no-flow': 'noFlow', '--dry-run': 'dryRun', '--replace': 'replace', '--unblock': 'unblock', '--confirm-overlap': 'confirmOverlap' } as const
+const BOOLEAN_FLAGS = { '--check': 'check', '--no-flow': 'noFlow', '--dry-run': 'dryRun', '--replace': 'replace', '--unblock': 'unblock', '--confirm-overlap': 'confirmOverlap', '--no-ticket': 'noTicket' } as const
 const FLAGS: Record<Command, string[]> = {
   validate: [],
   init: [],
@@ -22,7 +22,7 @@ const FLAGS: Record<Command, string[]> = {
   mark: ['--roadmap', '--status', '--spec', '--plan', '--test-plan', '--manual', '--agent', '--basis', '--replace', '--clear', '--blocked-by', '--unblock'],
   ticket: ['--roadmap', '--key'],
   finish: ['--dry-run'],
-  launch: ['--roadmap', '--ticket', '--backend', '--dir', '--forget', '--confirm-overlap', '--dry-run'],
+  launch: ['--roadmap', '--ticket', '--no-ticket', '--backend', '--dir', '--forget', '--confirm-overlap', '--dry-run'],
 }
 
 type ValueKey = typeof VALUE_FLAGS[keyof typeof VALUE_FLAGS]
@@ -70,7 +70,7 @@ export function parseArgs(argv: string[]): Parsed {
   }
 
   if (command === 'launch' && args.forget !== undefined) {
-    const conflict = ['--ticket', '--backend', '--dir', '--confirm-overlap', '--dry-run'].some(flag => seen.has(flag))
+    const conflict = ['--ticket', '--no-ticket', '--backend', '--dir', '--confirm-overlap', '--dry-run'].some(flag => seen.has(flag))
     if (conflict || args.target !== undefined) return error('--forget нельзя сочетать с идентификаторами шагов и флагами, кроме --roadmap.')
   }
   if (!args.target) {
