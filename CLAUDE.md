@@ -16,6 +16,7 @@ Personal dev-conventions repo (`ai-dev-kit`), consumed by other projects three d
 - `plugins/kit/tools/changes/` — `scope`: the comparison base and the changed files of the current branch, for `simplify` and `test-run`. Node 24, no dependencies.
 - `plugins/kit/tools/test-run/` — deterministic part of `testing-changes` (`preflight`, `inspect`, `start`, `stop`, `browser-check`, `summary`, `cleanup`). Node 24, no dependencies; macOS and Linux.
 - `plugins/kit/tools/split-pr/` — splits an uncommitted diff into a stacked chain of blocks for `splitting-pr` (`init`, `plan`, `approve`, `commit`, `reviewed`, `record-pr`, `status`). Node 24, no dependencies.
+- `plugins/kit/tools/pages/` — CLI of the `reading-external-pages` skill (`fetch`, `read`, `outline`, `list`, `clean`): saves a large Confluence or web page to `tmp/pages/`, returns only an outline and reads pieces under hard size limits; the Confluence token comes from `CONFLUENCE_TOKEN`. Node 24, no dependencies.
 
 There is no application build or lint step here — the repo is markdown content, bash and Node scripts (`setup.sh`, `rules/build-agents-md.sh`, `rules/hooks/*`, `mods/*.sh`, `mods/*.js`, `defaults/install-dev-conventions.sh`) and the mods in `mods/`. The scripts have tests (`node --test`, see Commands). A mod's tests run with `claude plugin test mods/<name>`; validate with `claude plugin validate mods/<name>` and `claude plugin validate .` (marketplace).
 
@@ -84,6 +85,11 @@ node --test 'plugins/kit/tools/changes/test/*.test.mts' 'plugins/kit/tools/test-
 Run the tests of the split-pr tool:
 ```bash
 node --test 'plugins/kit/tools/split-pr/test/*.test.mts'
+```
+
+Run the tests of the pages tool (a local HTTP server on `127.0.0.1` and real git are used):
+```bash
+node --test 'plugins/kit/tools/pages/test/*.test.mts'
 ```
 
 ## Project rules

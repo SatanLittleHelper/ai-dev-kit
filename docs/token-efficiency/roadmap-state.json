@@ -74,7 +74,7 @@
     {
       "id": "D1",
       "title": "CLI и скилл для больших внешних страниц: страница сохраняется в `tmp/`, в основной чат возвращается выжимка и путь к файлу",
-      "ticket": "TBD",
+      "ticket": "KIT-1",
       "dependsOn": [],
       "estimate": {
         "manual": {
@@ -86,11 +86,11 @@
           "max": 2
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.2
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/token-efficiency/steps/external-pages/",
+      "status": "closed",
+      "specPath": "docs/token-efficiency/steps/external-pages/2026-12-17-external-pages-design.md",
       "testPlanPath": null,
       "planPath": null
     },
