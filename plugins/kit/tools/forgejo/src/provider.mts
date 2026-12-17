@@ -32,10 +32,8 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
 
   const admin: { value?: Promise<boolean> } = {}
 
-  // Права решает сервер: любая ошибка запроса — «прав нет», обход не разрешается по догадке.
   const isRepoAdmin = (): Promise<boolean> => (admin.value ??= call('GET', repoPath)
-    .then(repo => (repo as { permissions?: { admin?: boolean } } | null)?.permissions?.admin === true)
-    .catch(() => false))
+    .then(repo => (repo as { permissions?: { admin?: boolean } } | null)?.permissions?.admin === true))
 
   const reconcile = async (number: number, before: Set<number>, author: string, body: string): Promise<string | undefined> => {
     for (let attempt = 0; attempt < RECONCILE_ATTEMPTS; attempt++) {

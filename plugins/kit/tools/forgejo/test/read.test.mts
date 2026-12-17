@@ -103,11 +103,14 @@ test('U111: isRepoAdmin читает permissions.admin репозитория и
   assert.equal(calls.length, 1)
 })
 
-test('U112: isRepoAdmin — false без прав администратора, без поля permissions и при ошибке запроса', async () => {
+test('U112: isRepoAdmin — false без прав администратора и без поля permissions', async () => {
   assert.equal(await provider({ [`GET ${API}`]: ok('{"permissions":{"admin":false,"push":true}}') }).instance.isRepoAdmin(), false)
   assert.equal(await provider({ [`GET ${API}`]: ok('{}') }).instance.isRepoAdmin(), false)
-  assert.equal(await provider({ [`GET ${API}`]: failure(500) }).instance.isRepoAdmin(), false)
-  assert.equal(await provider({ [`GET ${API}`]: new Error('boom') }).instance.isRepoAdmin(), false)
+})
+
+test('isRepoAdmin сообщает об ошибке запроса вместо отказа в правах', async () => {
+  await assert.rejects(provider({ [`GET ${API}`]: failure(500) }).instance.isRepoAdmin())
+  await assert.rejects(provider({ [`GET ${API}`]: new Error('boom') }).instance.isRepoAdmin())
 })
 
 test('U137: listCommitDates отдаёт максимальную дату коммиттера, листая страницы', async () => {

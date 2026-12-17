@@ -16,6 +16,8 @@ Helps a human review someone else's PR: a filtered diff in Plannotator, explanat
 
 Run from the repository root (the CLI reads `.claude/dev-conventions.json` relative to it). Use Node 24 and a Forgejo token in the environment with administrator permissions on the target repository. Each `pr session` command checks those permissions. Keep the token out of command output.
 
+In Codex, run every `pr session` command outside the sandbox with `sandbox_permissions: "require_escalated"`: even local session commands check permissions through Forgejo. Run the Plannotator review outside the sandbox when it needs a local server or access to its history. If escalation is denied, stop and report that the session could not be opened.
+
 ## The CLI
 
 `<base>` is the skill's base directory. Commands print JSON:
