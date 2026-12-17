@@ -24,6 +24,8 @@ Check these once, before the first CLI call. If one fails, tell the user in Russ
 node <base>/../../tools/forgejo/cli/main.mts pr dashboard
 ```
 
+In Codex, run this CLI command outside the sandbox from the first attempt using `sandbox_permissions: "require_escalated"`, so it can resolve and reach the Forgejo host. If escalation is denied, stop and report that the dashboard could not be loaded. Never pass the token as an argument or print it.
+
 The CLI builds the whole dashboard itself and prints it on stdout as ready markdown: groups «Требует вашего действия» / «Ждёт других» with the row counts, one table per group, the «Упавшие проверки» line, the «Открытых PR нет.» message and the truncation note. The order of rows (a stack stays together as a chain from the root to its children; actions first, then ready to merge, then own PRs, then by number), the statuses, icons and columns are fixed in the CLI code, not in this file.
 
 ## Output
