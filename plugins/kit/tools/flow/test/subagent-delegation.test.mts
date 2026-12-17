@@ -1,3 +1,4 @@
+import { AGENT_CAPABILITIES } from '../src/agent-capabilities.mts'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -149,20 +150,25 @@ const LEGACY_KEYS = {
   plan: ['draftPath', 'instructions', 'language', 'rules', 'rulesDir', 'stacks', 'stage', 'targetPath', 'testPlan'],
 } as const
 
-test('U14: codex и opencode: ответ не изменился', () => {
+test('U14: агент без поддержки: прежний ответ плюс причина; с поддержкой: делегирование', () => {
   for (const agent of ['codex', 'opencode']) {
+    if (AGENT_CAPABILITIES[agent].supported) {
+      assert.equal(hasDelegation(asAgent(normalTask('spec'), agent)), true, agent)
+      continue
+    }
     const testPlan = expectPackage(asAgent(normalTask('spec'), agent))
-    assert.deepEqual(Object.keys(testPlan.package).sort(), [...LEGACY_KEYS['test-plan']].sort(), `${agent} test-plan`)
+    assert.deepEqual(Object.keys(testPlan.package).sort(), [...LEGACY_KEYS['test-plan'], 'subagentsUnavailable'].sort(), `${agent} test-plan`)
     assert.deepEqual(testPlan.package.instructions, instructionsFor('test-plan', [], { bug: false, jira: false, agent }), `${agent} test-plan`)
 
     const plan = expectPackage(asAgent(normalTask('test-plan'), agent))
-    assert.deepEqual(Object.keys(plan.package).sort(), [...LEGACY_KEYS.plan].sort(), `${agent} plan`)
+    assert.deepEqual(Object.keys(plan.package).sort(), [...LEGACY_KEYS.plan, 'subagentsUnavailable'].sort(), `${agent} plan`)
     assert.deepEqual(plan.package.instructions, instructionsFor('plan', [], { testPlan: plan.package.testPlan, bug: false, jira: false, agent }), `${agent} plan`)
 
     const root = normalTask('plan')
     const implement = expectAgentPackage(asAgent(root, agent, 'inline'))
     const planPath = join(root, 'docs', 'plan.md')
-    assert.deepEqual(implement.agentPackage, agentPackage('E1', 'implement', { method: 'inline', agent, planPath }), `${agent} implement`)
+    assert.ok(implement.agentPackage.subagentsUnavailable)
+    assert.deepEqual(implement.agentPackage, { ...agentPackage('E1', 'implement', { method: 'inline', agent, planPath }), subagentsUnavailable: implement.agentPackage.subagentsUnavailable }, `${agent} implement`)
   }
 })
 
@@ -189,14 +195,15 @@ test('U37: некорректное значение для claude блокир�
   assert.match(response.reason, /flow\.subagents/)
 })
 
-test('U38: некорректное значение не влияет на codex и opencode', () => {
+test('U38: некорректное значение блокирует только агента с поддержкой', () => {
   const root = normalTask('spec')
   writeConfig(root, { flow: { subagents: 'false' } })
 
   for (const agent of ['codex', 'opencode']) {
     const response = asAgent(root, agent)
 
-    assert.equal(expectPackage(response).stage, 'test-plan')
+    if (AGENT_CAPABILITIES[agent].supported) expectBlocked(response)
+    else assert.equal(expectPackage(response).stage, 'test-plan')
     assert.equal(hasDelegation(response), false)
   }
 })

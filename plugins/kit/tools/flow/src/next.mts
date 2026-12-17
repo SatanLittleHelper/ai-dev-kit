@@ -1,3 +1,5 @@
+import type { CapabilityTable } from './agent-capabilities.mts'
+import type { RuleText } from './rules.mts'
 import { decideDelegation } from './subagent-delegation.mts'
 import { buildDelegation } from './subagent-task.mts'
 import { syncBlock } from './drift.mts'
@@ -31,8 +33,10 @@ export function testPlanMode(state: TaskState): TestPlanMode {
 }
 
 export function nextPackage({
-  root, id, now, jiraTransition = runJiraTransition, jiraComment = runJiraComment, commentState, confirmJira = false, noDryRun = false, method, agent,
+  root, id, now, jiraTransition = runJiraTransition, jiraComment = runJiraComment, commentState, confirmJira = false, noDryRun = false, method, agent, capabilities, noSubagents,
 }: {
+  capabilities?: CapabilityTable
+  noSubagents?: boolean
   jiraComment?: JiraComment
   commentState?: 'posted' | 'missing'
   root: string
@@ -69,7 +73,7 @@ if (stage === 'implement' && method !== undefined) {
       if (currentStage(fresh.state) !== 'implement') return blocked('Стадия implement уже не текущая: состояние задачи изменилось. Повторите flow status.')
       fresh.state.method = method
       writeState(root, fresh.state)
-      return agentResponse(root, fresh.state, 'implement', agent, fresh.reset)
+      return agentResponse(root, fresh.state, 'implement', agent, fresh.reset, capabilities, noSubagents)
     })
   }
   if (stage === 'implement' && !state.method) {
@@ -81,10 +85,10 @@ if (stage === 'implement' && method !== undefined) {
       if (currentStage(fresh.state) !== 'implement') return blocked('Стадия implement уже не текущая: состояние задачи изменилось. Повторите flow status.')
       fresh.state.method = 'inline'
       writeState(root, fresh.state)
-      return agentResponse(root, fresh.state, 'implement', agent, fresh.reset)
+      return agentResponse(root, fresh.state, 'implement', agent, fresh.reset, capabilities, noSubagents)
     })
   }
-  if (isAgentStage(stage) || stage === 'review' || stage === 'pr') return agentResponse(root, state, stage, agent, reset)
+  if (isAgentStage(stage) || stage === 'review' || stage === 'pr') return agentResponse(root, state, stage, agent, reset, capabilities, noSubagents)
 
   const stacks = detectStacks(root)
   const loadedRules = loadRules(root, stage, stacks)
@@ -92,13 +96,13 @@ if (stage === 'implement' && method !== undefined) {
 
   const mode = testPlanMode(state)
   const testPlan = stage === 'plan' ? mode : undefined
-  const decision = decideDelegation({ root, state, stage, agent, testPlan: mode })
+  const decision = decideDelegation({ root, state, stage, agent, testPlan: mode, capabilities, noSubagents })
   if (decision.kind === 'blocked') return blocked(decision.reason)
 
   const draft = draftPath(root, state, stage)
   const instructions = [...instructionsFor(stage, stacks, { testPlan, bug: state.type === 'bug', jira: state.tracker === 'jira', agent }), ...(humanConnected(root, stage) ? disagreementInstructions(state) : [])]
   const delegation = decision.kind === 'delegate'
-    ? buildDelegation({ id: state.id, stage: decision.stage, resultPath: draft, resultKind: 'draft', sources: decision.sources, rules: loadedRules.rules, instructions })
+    ? buildDelegation({ agent: decision.agent, capability: decision.capability, id: state.id, stage: decision.stage, resultPath: draft, resultKind: 'draft', sources: decision.sources, rules: loadedRules.rules, instructions })
     : undefined
 
   return {
@@ -116,6 +120,7 @@ if (stage === 'implement' && method !== undefined) {
       rules: loadedRules.rules,
       instructions,
       ...(delegation ?? {}),
+      ...(decision.kind === 'unavailable' ? { subagentsUnavailable: decision.reason } : {}),
     },
     ...(reset ? { reset } : {}),
   }
@@ -132,6 +137,11 @@ const humanConnected = (root: string, stage: DocumentStageName): boolean => {
 }
 
 // Путь плана в состоянии хранится от корня репозитория; агенту отдаётся абсолютный, чтобы он не зависел от текущей папки.
+const implementRules = (root: string): RuleText[] => {
+  const loaded = loadRules(root, 'plan', [])
+  return 'rules' in loaded ? loaded.rules.filter(rule => rule.name === 'base/minimal-change.md') : []
+}
+
 const planEvidence = (root: string, state: TaskState): string | undefined => {
   const plan = state.stages.find(candidate => candidate.name === 'plan')
   return plan?.status === 'done' && plan.evidence ? resolve(root, plan.evidence) : undefined
@@ -142,15 +152,16 @@ const diagnosisPath = (root: string, state: TaskState): string | undefined => {
   return diagnosis?.evidence ? resolve(root, diagnosis.evidence) : undefined
 }
 
-function agentResponse(root: string, state: TaskState, stage: AgentStageName | 'review' | 'pr', agent: string | undefined, reset: ResetNotice | undefined): FlowResponse {
+function agentResponse(root: string, state: TaskState, stage: AgentStageName | 'review' | 'pr', agent: string | undefined, reset: ResetNotice | undefined, capabilities?: CapabilityTable, noSubagents?: boolean): FlowResponse {
   const options = { disagreements: stage === 'review' ? disagreementInstructions(state) : undefined, decision: state.decision, diagnosisPath: diagnosisPath(root, state), method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, quick: state.type === 'quick', closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
   const pack = agentPackage(state.id, stage, options)
-  const decision = decideDelegation({ root, state, stage, method: state.method, agent, testPlan: testPlanMode(state), planPath: options.planPath })
+  const decision = decideDelegation({ root, state, stage, method: state.method, agent, testPlan: testPlanMode(state), planPath: options.planPath, capabilities, noSubagents })
   if (decision.kind === 'blocked') return blocked(decision.reason)
 
   const delegation = decision.kind === 'delegate'
-    ? buildDelegation({ id: state.id, stage: decision.stage, resultPath: pack.evidencePath!, resultKind: 'evidence', sources: decision.sources, rules: [], instructions: pack.instructions, method: state.method })
+    ? buildDelegation({ agent: decision.agent, capability: decision.capability, id: state.id, stage: decision.stage, resultPath: pack.evidencePath!, resultKind: 'evidence', sources: decision.sources, rules: implementRules(root), instructions: pack.instructions, method: state.method })
     : undefined
+  const unavailable = decision.kind === 'unavailable' ? { subagentsUnavailable: decision.reason } : {}
 
-  return { result: 'ok', task: state.id, stage, agentPackage: { ...pack, ...(delegation ?? {}) }, ...(reset ? { reset } : {}) }
+  return { result: 'ok', task: state.id, stage, agentPackage: { ...pack, ...(delegation ?? {}), ...unavailable }, ...(reset ? { reset } : {}) }
 }

@@ -54,6 +54,7 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
   if (args.noDryRun && args.command !== 'next' && args.command !== 'done') return blocked('Флаг --no-dry-run поддерживается только командами next и done.')
   if (args.type !== undefined && args.command !== 'start') return blocked('Флаг --type поддерживается только командой start.')
   if (args.commentState && args.command !== 'next') return blocked('Флаги --comment-posted и --comment-missing поддерживаются только командой next.')
+  if (args.noSubagents && args.command !== 'next') return blocked('Флаг --no-subagents поддерживается только командой next.')
   if (args.confirmJira && !args.task) return blocked('Для --confirm-jira укажите явный ключ через --task.')
 
   const maxPositional = POSITIONAL_COMMANDS.includes(args.command ?? '') ? 1 : 0
@@ -107,7 +108,7 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
     case 'reset-missing': return resetMissing({ root, id: args.task, stage: first ?? '', evidence: args.evidence, reason: args.reason, now })
     case 'upgrade': return upgradeTask({ root, id: args.task, reason: args.reason })
     case 'next': return nextPackage({
-      root, id: args.task, now, jiraTransition: io.jiraTransition, jiraComment: io.jiraComment, commentState: args.commentState, confirmJira: args.confirmJira, noDryRun: args.noDryRun, method: args.method, agent: args.agent,
+      root, id: args.task, now, jiraTransition: io.jiraTransition, jiraComment: io.jiraComment, commentState: args.commentState, confirmJira: args.confirmJira, noDryRun: args.noDryRun, method: args.method, agent: args.agent, noSubagents: args.noSubagents,
     })
     case 'validate': return validateDraft({ root, id: args.task, draft: args.draft, cwd })
     case 'done': return doneStage({ root, cwd, id: args.task, stage: first ?? '', evidence: args.evidence, prLookup: io.prLookup, jiraTransition: io.jiraTransition, noDryRun: args.noDryRun })

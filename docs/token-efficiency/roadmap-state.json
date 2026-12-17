@@ -122,7 +122,7 @@
     {
       "id": "E2",
       "title": "То же для Codex и OpenCode: проверка вложенности и доставка через адаптеры; где субагентов нет, явный запасной вариант",
-      "ticket": "TBD",
+      "ticket": "KIT-2",
       "dependsOn": [
         "E1"
       ],
@@ -136,11 +136,11 @@
           "max": 4
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.3
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/token-efficiency/steps/flow-subagents-codex-opencode/",
+      "status": "closed",
+      "specPath": "docs/token-efficiency/steps/flow-subagents-codex-opencode/2026-12-17-flow-subagents-codex-opencode-design.md",
       "testPlanPath": null,
       "planPath": null
     },
