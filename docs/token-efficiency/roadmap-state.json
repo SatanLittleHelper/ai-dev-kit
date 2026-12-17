@@ -63,12 +63,12 @@
           "max": 1.5
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.1
       },
       "stepFolder": "docs/token-efficiency/steps/document-deduplication/",
-      "status": "spec-validated",
+      "status": "closed",
       "specPath": "docs/token-efficiency/steps/document-deduplication/2026-12-16-document-deduplication-design.md",
-      "testPlanPath": "docs/token-efficiency/steps/document-deduplication/2026-12-16-C1-document-deduplication-tests.md",
+      "testPlanPath": null,
       "planPath": null
     },
     {
