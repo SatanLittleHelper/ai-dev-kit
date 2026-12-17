@@ -1,3 +1,5 @@
+import { decideDelegation } from './subagent-delegation.mts'
+import { buildDelegation } from './subagent-task.mts'
 import { syncBlock } from './drift.mts'
 import { advanceHandoff, runJiraComment } from './handoff.mts'
 import type { JiraComment } from './handoff.mts'
@@ -88,7 +90,16 @@ if (stage === 'implement' && method !== undefined) {
   const loadedRules = loadRules(root, stage, stacks)
   if ('reason' in loadedRules) return blocked(loadedRules.reason)
 
-  const testPlan = stage === 'plan' ? testPlanMode(state) : undefined
+  const mode = testPlanMode(state)
+  const testPlan = stage === 'plan' ? mode : undefined
+  const decision = decideDelegation({ root, state, stage, agent, testPlan: mode })
+  if (decision.kind === 'blocked') return blocked(decision.reason)
+
+  const draft = draftPath(root, state, stage)
+  const instructions = [...instructionsFor(stage, stacks, { testPlan, bug: state.type === 'bug', jira: state.tracker === 'jira', agent }), ...(humanConnected(root, stage) ? disagreementInstructions(state) : [])]
+  const delegation = decision.kind === 'delegate'
+    ? buildDelegation({ id: state.id, stage: decision.stage, resultPath: draft, resultKind: 'draft', sources: decision.sources, rules: loadedRules.rules, instructions })
+    : undefined
 
   return {
     result: 'ok',
@@ -96,14 +107,15 @@ if (stage === 'implement' && method !== undefined) {
     stage,
     package: {
       stage,
-      draftPath: draftPath(root, state, stage),
+      draftPath: draft,
       targetPath: targetPath(state, stage, now),
       language: 'ru',
       stacks,
       ...(testPlan ? { testPlan } : {}),
       rulesDir: loadedRules.dir,
       rules: loadedRules.rules,
-      instructions: [...instructionsFor(stage, stacks, { testPlan, bug: state.type === 'bug', jira: state.tracker === 'jira', agent }), ...(humanConnected(root, stage) ? disagreementInstructions(state) : [])],
+      instructions,
+      ...(delegation ?? {}),
     },
     ...(reset ? { reset } : {}),
   }
@@ -132,5 +144,13 @@ const diagnosisPath = (root: string, state: TaskState): string | undefined => {
 
 function agentResponse(root: string, state: TaskState, stage: AgentStageName | 'review' | 'pr', agent: string | undefined, reset: ResetNotice | undefined): FlowResponse {
   const options = { disagreements: stage === 'review' ? disagreementInstructions(state) : undefined, decision: state.decision, diagnosisPath: diagnosisPath(root, state), method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, quick: state.type === 'quick', closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
-  return { result: 'ok', task: state.id, stage, agentPackage: agentPackage(state.id, stage, options), ...(reset ? { reset } : {}) }
+  const pack = agentPackage(state.id, stage, options)
+  const decision = decideDelegation({ root, state, stage, method: state.method, agent, testPlan: testPlanMode(state), planPath: options.planPath })
+  if (decision.kind === 'blocked') return blocked(decision.reason)
+
+  const delegation = decision.kind === 'delegate'
+    ? buildDelegation({ id: state.id, stage: decision.stage, resultPath: pack.evidencePath!, resultKind: 'evidence', sources: decision.sources, rules: [], instructions: pack.instructions, method: state.method })
+    : undefined
+
+  return { result: 'ok', task: state.id, stage, agentPackage: { ...pack, ...(delegation ?? {}) }, ...(reset ? { reset } : {}) }
 }

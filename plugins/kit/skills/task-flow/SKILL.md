@@ -51,6 +51,7 @@ CLI: `node <base>/../../tools/flow/cli/main.mts <команда>`, где `<base
 - `review-handoff` — ревьюит ваш субагент (только чтение); сами документ не ревьюйте, нет субагентов — остановитесь и сообщите.
 - `dismissed` — согласования нет: стадия остаётся открытой, дальше не продолжайте.
 - `approved` — стадия закрыта, к следующей без вопроса. Может прийти сразу от `flow submit` без показа (настройки `documents.skipPlannotator` и `documents.skipDocReview`, помечено `plannotatorSkipped` / `docReviewSkipped`).
+- `subagentTask` в пакете (только Claude Code, стадии `test-plan`, `plan`, `implement`) — стадию выполняет субагент: запустите его с этим текстом как есть и следуйте `mainAgentInstructions` из того же пакета. Ключ `flow.subagents: false` в `.claude/dev-conventions.json` или `.claude/dev-conventions.local.json` возвращает прежнее поведение.
 
 ## Жёсткие правила
 

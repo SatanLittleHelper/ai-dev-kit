@@ -111,11 +111,11 @@
           "max": 6
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.1
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/token-efficiency/steps/flow-subagents/",
+      "status": "closed",
+      "specPath": "docs/token-efficiency/steps/flow-subagents/2026-12-17-flow-subagents-design.md",
       "testPlanPath": null,
       "planPath": null
     },

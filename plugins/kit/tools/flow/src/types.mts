@@ -101,7 +101,7 @@ export interface NeedsInputResponse {
 
 export type TestPlanMode = { mode: 'separate'; path: string } | { mode: 'combined' } | { mode: 'none' }
 
-export interface WorkPackage {
+export interface WorkPackage extends Partial<Delegation> {
   stage: DocumentStageName
   draftPath: string
   targetPath: string
@@ -111,6 +111,12 @@ export interface WorkPackage {
   rulesDir: string
   rules: RuleText[]
   instructions: string[]
+}
+
+// Делегирование стадии субагенту: задание ему и инструкции основному агенту.
+export interface Delegation {
+  subagentTask: string
+  mainAgentInstructions: string[]
 }
 
 export interface PackageResponse {
@@ -132,7 +138,7 @@ export interface ValidResponse {
 
 export type SessionStage = DocumentStageName | 'review'
 
-export interface AgentPackage {
+export interface AgentPackage extends Partial<Delegation> {
   stage: AgentStageName | 'review' | 'pr'
   evidencePath?: string
   method?: ImplementMethod
