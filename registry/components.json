@@ -135,6 +135,11 @@
       "source": "./plugins/kit/skills/jira-writer"
     },
     {
+      "id": "reading-external-pages",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/reading-external-pages"
+    },
+    {
       "id": "roadmap",
       "kind": "skill",
       "source": "./plugins/kit/skills/roadmap"
@@ -198,6 +203,11 @@
       "id": "tool:nest-scaffold",
       "kind": "tool",
       "source": "./plugins/kit/tools/nest-scaffold"
+    },
+    {
+      "id": "tool:pages",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/pages"
     },
     {
       "id": "tool:roadmap",
