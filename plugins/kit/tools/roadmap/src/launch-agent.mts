@@ -10,6 +10,8 @@ export function sessionPrompt({ roadmap, id, agent, ticket, ticketFromLaunch }: 
   ticketFromLaunch?: boolean
 }): string {
   const skill = agentKind(agent) === 'plain' ? 'roadmap' : 'kit:roadmap'
-  const key = ticket ? ` Тикет: ${ticket}${ticketFromLaunch ? `, передай его в pick флагом --ticket ${ticket}` : ''}.` : ''
+  const key = ticket
+    ? ` Тикет: ${ticket}${ticketFromLaunch ? `, передай его в pick флагом --ticket ${ticket}` : ''}.`
+    : ' Работа без тикета: выбор сделан при запуске, про Jira не спрашивай, вызови pick без --ticket и веди flow с --no-tracker.'
   return `Используй скилл ${skill}: возьми шаг ${id} роадмапа ${roadmap}.${key}`
 }

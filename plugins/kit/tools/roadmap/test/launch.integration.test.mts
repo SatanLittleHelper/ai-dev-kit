@@ -96,3 +96,21 @@ test('PL-I5: ключ из launch --ticket доходит до pick в созд�
   assert.match(read(path, 'docs/rm/2026-12-01-rm-roadmap.md'), /\(Jira: ACD-300\)/)
   assert.match(out, /flow start ACD-300 --step-dir docs\/rm\/steps\/core/)
 })
+
+test('PL-I6: запуск с --no-ticket доходит до pick без ключа и даёт flow start --no-tracker', () => {
+  const { work } = launchRepo([{ id: '2', jira: 'TBD' }])
+  const runner = launchRunner()
+  const res = launchSteps(work, { roadmap: 'rm', ids: ['2'], noTicket: true, backend: 'git', run: runner.run, config: {} })
+  assert.equal(res.result, 'ok')
+  if (res.result !== 'ok') return
+  const [step] = res.steps
+  const path = step.path ?? ''
+  assert.equal(step.branch, 'rm-2')
+
+  let out = ''
+  runCli(['pick', '2', '--roadmap', 'rm', '--step-slug', 'core', '--text'], { cwd: path, out: text => { out += text }, runner: runner.run })
+
+  assert.equal(git(path, 'branch', '--show-current'), 'rm-2')
+  assert.equal(JSON.parse(read(path, 'docs/rm/roadmap-state.json')).steps[0].ticket, 'TBD')
+  assert.match(out, /flow start 2 --step-dir docs\/rm\/steps\/core --no-tracker/)
+})

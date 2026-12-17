@@ -195,6 +195,7 @@ export function run(argv: string[], io: CliIo): number {
           roadmap: args.roadmap ?? '',
           ids: (args.target ?? '').split(',').map(item => item.trim()).filter(Boolean),
           tickets,
+          noTicket: args.noTicket,
           backend: args.backend,
           dir: args.dir,
           confirmOverlap: args.confirmOverlap,

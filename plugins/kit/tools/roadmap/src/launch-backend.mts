@@ -3,7 +3,7 @@ import { mainCheckout } from './launches.mts'
 import { errorMessage } from './types.mts'
 import type { Runner } from './types.mts'
 
-export interface WorktreeRequest { roadmap: string; id: string; branch: string; ticket: string; base: string; prompt: string }
+export interface WorktreeRequest { roadmap: string; id: string; branch: string; ticket?: string; base: string; prompt: string }
 export interface Created { path: string; branch: string; session?: string; failure?: string }
 
 export interface Backend {
