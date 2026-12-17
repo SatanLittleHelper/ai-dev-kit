@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { duplicateProblems } from './duplicate-check.mts'
 import { repoRelative } from './evidence.mts'
 import { testPlanMode } from './next.mts'
 import { draftPath } from './paths.mts'
@@ -39,7 +40,11 @@ export function validateDraftLocked({ root, id, draft, cwd }: { root: string; id
   let testPlanText: string | undefined
   if (stage === 'plan' && testPlan.mode === 'separate') {
     const testPlanFile = resolve(root, testPlan.path)
-    testPlanText = existsSync(testPlanFile) ? readFileSync(testPlanFile, 'utf8') : undefined
+    try {
+      testPlanText = readFileSync(testPlanFile, 'utf8')
+    } catch {
+      testPlanText = undefined
+    }
   }
 
   const markdown = readFileSync(path, 'utf8')
@@ -51,6 +56,7 @@ export function validateDraftLocked({ root, id, draft, cwd }: { root: string; id
       problems.push(`Ошибка разметки плана: ${error instanceof Error ? error.message : String(error)}.`)
     }
   }
+  problems.push(...duplicateProblems(root, state, stage, markdown))
   if (problems.length > 0) return blocked(`Документ ${path} не прошёл проверку: ${problems.join(' ')}`)
 
   return { result: 'ok', task: state.id, stage, valid: true, ...(taskCount === undefined ? {} : { taskCount }), ...(reset ? { reset } : {}) }
