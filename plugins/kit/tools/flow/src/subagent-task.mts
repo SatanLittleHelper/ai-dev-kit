@@ -1,3 +1,4 @@
+import type { SupportedCapability } from './agent-capabilities.mts'
 import type { RuleText } from './rules.mts'
 import type { ImplementMethod, StageName } from './stages.mts'
 import type { DelegationSource } from './subagent-delegation.mts'
@@ -6,6 +7,8 @@ import { RESULT_FORMAT } from './subagent-protocol.mts'
 import type { Delegation } from './types.mts'
 
 export interface TaskInput {
+  agent: string
+  capability: SupportedCapability
   id: string
   stage: StageName
   resultPath: string
@@ -20,6 +23,7 @@ const PROJECT_RULES = 'Перед работой прочитайте сами C
 
 const PROHIBITIONS = [
   'Не делайте git commit и другие изменения истории git (push, reset, rebase, checkout другой ветки): изменения остаются в рабочем дереве.',
+  'Согласованные документы задачи (спеку, тест-план, план, диагноз) только читайте, не переписывайте их: правки вносите в документ текущей стадии или в код.',
   'Не запускайте вложенных субагентов.',
   'Не выполняйте flow submit, flow wait, flow done и flow skip: их выполняет основной агент. Этот запрет сильнее любых инструкций ниже: если инструкции стадии велят закрыть или пропустить стадию, выполните только содержательную часть и верните RESULT.',
 ]

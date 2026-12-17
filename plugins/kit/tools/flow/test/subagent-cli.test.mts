@@ -1,3 +1,4 @@
+import { AGENT_CAPABILITIES } from '../src/agent-capabilities.mts'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
@@ -27,12 +28,13 @@ test('I1: flow next --agent claude отдаёт subagentTask через CLI', ()
   assert.ok(Array.isArray(json.package.mainAgentInstructions))
 })
 
-test('I2: flow next --agent codex через CLI не меняется', () => {
+test('I2: flow next --agent codex через CLI: делегирование либо прежний пакет с причиной', () => {
   const root = normalTask('test-plan')
   initTestRepository(root)
 
   const { code, json } = next(root, 'codex')
 
   assert.equal(code, 0)
-  assert.deepEqual(Object.keys(json.package).sort(), [...LEGACY_KEYS].sort())
+  if (AGENT_CAPABILITIES.codex.supported) assert.equal(typeof json.package.subagentTask, 'string')
+  else assert.deepEqual(Object.keys(json.package).sort(), [...LEGACY_KEYS, 'subagentsUnavailable'].sort())
 })
