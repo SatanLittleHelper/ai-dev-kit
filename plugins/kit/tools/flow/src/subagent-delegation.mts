@@ -1,5 +1,7 @@
 import { resolve } from 'node:path'
 import { loadDevConventions, section } from '../../sidecar/src/config.mts'
+import { AGENT_CAPABILITIES, capabilityOf } from './agent-capabilities.mts'
+import type { CapabilityTable, SupportedCapability } from './agent-capabilities.mts'
 import type { ImplementMethod, StageName } from './stages.mts'
 import type { TaskState, TestPlanMode } from './types.mts'
 
@@ -18,12 +20,15 @@ export interface DecideInput {
   agent?: string
   testPlan: TestPlanMode
   planPath?: string
+  capabilities?: CapabilityTable
+  noSubagents?: boolean
 }
 
 export type DelegationDecision =
   | { kind: 'none' }
   | { kind: 'blocked'; reason: string }
-  | { kind: 'delegate'; stage: DelegableStage; sources: DelegationSource[] }
+  | { kind: 'unavailable'; reason: string }
+  | { kind: 'delegate'; stage: DelegableStage; sources: DelegationSource[]; agent: string; capability: SupportedCapability }
 
 const isDelegableStage = (stage: StageName): stage is DelegableStage => stage === 'test-plan' || stage === 'plan' || stage === 'implement'
 
@@ -69,15 +74,23 @@ function switchState(root: string): 'on' | 'off' | { reason: string } {
   return { reason: 'Ключ flow.subagents в dev-conventions должен быть true или false.' }
 }
 
+// Порядок R2: стадия и источники, затем запись агента, затем ключ flow.subagents. Агент не назван — решения нет.
 export function decideDelegation(input: DecideInput): DelegationDecision {
-  if (input.agent !== 'claude' || !isDelegableStage(input.stage)) return { kind: 'none' }
+  if (input.noSubagents || !input.agent || !isDelegableStage(input.stage)) return { kind: 'none' }
 
   const sources = requiredSources(input, input.stage)
   if (!sources) return { kind: 'none' }
+
+  const capability = capabilityOf(input.capabilities ?? AGENT_CAPABILITIES, input.agent)
+  if (!capability) return { kind: 'unavailable', reason: 'агент не описан в таблице возможностей.' }
+  if (!capability.supported) return { kind: 'unavailable', reason: capability.reason }
+  if (input.stage === 'implement' && input.method === 'sidecar-implement' && !capability.sidecarImplement) {
+    return { kind: 'unavailable', reason: 'метод sidecar-implement не делегируется.' }
+  }
 
   const config = switchState(input.root)
   if (config === 'off') return { kind: 'none' }
   if (config !== 'on') return { kind: 'blocked', reason: config.reason }
 
-  return { kind: 'delegate', stage: input.stage, sources }
+  return { kind: 'delegate', stage: input.stage, sources, agent: input.agent, capability }
 }

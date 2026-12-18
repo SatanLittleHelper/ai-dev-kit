@@ -5,6 +5,7 @@ export interface ParsedArgs {
   stopActive?: boolean
   branch?: string
   confirmJira?: boolean
+  noSubagents?: boolean
   noDryRun?: boolean
   commentState?: 'posted' | 'missing'
   type?: string
@@ -50,6 +51,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (arg === '--comment-posted') parsed.commentState = 'posted'
     else if (arg === '--comment-missing') parsed.commentState = 'missing'
     else if (arg === '--no-dry-run') parsed.noDryRun = true
+    else if (arg === '--no-subagents') parsed.noSubagents = true
     else if (Object.hasOwn(VALUE_FLAGS, arg)) {
       const value = argv[index + 1]
       if (value === undefined || value.startsWith('--')) return { ...parsed, error: `Флаг ${arg} требует значение.` }

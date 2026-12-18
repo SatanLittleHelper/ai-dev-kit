@@ -107,6 +107,8 @@ export interface NeedsInputResponse {
 export type TestPlanMode = { mode: 'separate'; path: string } | { mode: 'combined' } | { mode: 'none' }
 
 export interface WorkPackage extends Partial<Delegation> {
+  // Причина, по которой стадию не делегирует субагенту агент без поддержки.
+  subagentsUnavailable?: string
   stage: DocumentStageName
   draftPath: string
   targetPath: string
@@ -144,6 +146,7 @@ export interface ValidResponse {
 export type SessionStage = DocumentStageName | 'review'
 
 export interface AgentPackage extends Partial<Delegation> {
+  subagentsUnavailable?: string
   stage: AgentStageName | 'review' | 'pr'
   evidencePath?: string
   method?: ImplementMethod
