@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { run } from '../cli/run.mts'
 import type { Io } from '../cli/run.mts'
-import { closeThrough, initTestRepository, readStateFile, tempRoot, writeEvidence } from './support.mts'
+import { closeThrough, initTestRepository, readStateFile, tempRoot, writeEvidence, toLegacy } from './support.mts'
 import { seedRules } from './rules-support.mts'
 import { stubRunners } from './runners-support.mts'
 
@@ -78,6 +78,7 @@ test('F1 E1: задача проходит все 11 стадий', () => {
 
   flow('start', 'ABC-1')
   assert.equal(flow('next').json.current, 'spec')
+  toLegacy(root, 'ABC-1')
   assert.deepEqual(transitions, [undefined])
   assert.equal(flow('next').json.stage, 'spec')
 

@@ -14,7 +14,8 @@ export function syncBlock(state: TaskState): BlockedResponse | undefined {
   const due = dueDrift(state)
   if (due.length === 0) return undefined
 
-  return blocked(`Документы расходятся с согласованным: ${describe(due)}. Приведите их к согласованному документу (правьте только то, что ему противоречит), затем выполните flow sync.`)
+  const parallel = state.route === 'parallel' ? ' Ветки остановлены: нужно отдельное решение пользователя о пересмотре основания.' : ''
+  return blocked(`Документы расходятся с согласованным: ${describe(due)}. Приведите их к согласованному документу (правьте только то, что ему противоречит), затем выполните flow sync.${parallel}`)
 }
 
 export function syncDrift({ root, id }: { root: string; id?: string }): FlowResponse {

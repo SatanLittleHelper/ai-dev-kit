@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { tempRoot } from './support.mts'
+import { tempRoot, toLegacy } from './support.mts'
 
 const CLI = fileURLToPath(new URL('../cli/main.mts', import.meta.url))
 
@@ -30,6 +30,7 @@ test('E1: полный сценарий через процесс CLI', () => {
   const root = gitRepo()
 
   const started = flow(root, 'start', 'A1', '--no-tracker')
+  toLegacy(root, 'A1')
   const before = flow(root, 'status', '--task', 'A1')
   const skipped = flow(root, 'skip', 'spec', '--task', 'A1', '--reason', 'спека не нужна')
   const after = flow(root, 'status', '--task', 'A1')

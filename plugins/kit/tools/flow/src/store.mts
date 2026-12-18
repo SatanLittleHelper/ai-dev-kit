@@ -59,7 +59,9 @@ function parse(path: string): TaskState {
   if (candidate.type !== undefined && candidate.type !== 'bug' && candidate.type !== 'task' && candidate.type !== 'quick') throw new CorruptedState(path, 'недопустимый тип задачи')
   if (candidate.decision !== undefined && !(DECISIONS as readonly unknown[]).includes(candidate.decision)) throw new CorruptedState(path, 'недопустимое решение диагноза')
 
-  const problem = stagesProblem(candidate.stages, stageNamesFor(candidate.type))
+  if (candidate.route !== undefined && candidate.route !== 'parallel') throw new CorruptedState(path, 'недопустимый маршрут')
+
+  const problem = stagesProblem(candidate.stages, stageNamesFor(candidate.type, candidate.route))
   if (problem) throw new CorruptedState(path, problem)
 
   return candidate as TaskState

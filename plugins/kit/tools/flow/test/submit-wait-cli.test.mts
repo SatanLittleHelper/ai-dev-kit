@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { run } from '../cli/run.mts'
-import { initTestRepository, tempRoot } from './support.mts'
+import { initTestRepository, tempRoot, toLegacy } from './support.mts'
 import { seedRules } from './rules-support.mts'
 import { stubRunners } from './runners-support.mts'
 import type { Runners } from '../src/runners.mts'
@@ -27,6 +27,7 @@ test('E1: полный цикл стадии через CLI', () => {
   mkdirSync(dirname(draft), { recursive: true })
 
   flow(root, runners, 'start', 'A2', '--no-tracker')
+  toLegacy(root, 'A2')
   writeFileSync(draft, SPEC)
   const first = flow(root, runners, 'submit')
   const annotated = flow(root, runners, 'wait', '--timeout', '1')

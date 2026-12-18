@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { afterReset } from './decision.mts'
 import { mark } from './history.mts'
 import { draftPath, targetPath } from './paths.mts'
+import { onDocumentChange } from './parallel/basis.mts'
+import { contentDependents } from './parallel/route.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { blocked, ok } from './responses.mts'
 import { isDocumentStage } from './stages.mts'
@@ -18,10 +20,11 @@ export function restartStage({ root, id, stage, reason, now }: { root: string; i
   if (!('state' in loaded)) return loaded.response
 
   const task = loaded.state.id
-  return withTaskLock(root, task, () => restart(root, task, stage, reason, now))
+  return withTaskLock(root, task, () => restartLocked(root, task, stage, reason, now))
 }
 
-function restart(root: string, id: string, stage: string, reason: string | undefined, now: Date): FlowResponse {
+// Для вызова под уже взятой блокировкой задачи (flow parallel reapprove).
+export function restartLocked(root: string, id: string, stage: string, reason: string | undefined, now: Date): FlowResponse {
   const loaded = loadTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
@@ -33,7 +36,9 @@ function restart(root: string, id: string, stage: string, reason: string | undef
   if (!why) return blocked(`Для перезапуска стадии ${stage} нужна причина.`)
 
   const from = state.stages.findIndex(candidate => candidate.name === stage)
-  const stages = state.stages.slice(from)
+  // На маршруте parallel сбрасываются только зависящие от содержания стадии: независимая ветка сохраняется.
+  const dependents = contentDependents(stage as StageName)
+  const stages = state.route === 'parallel' ? state.stages.filter(candidate => candidate.name === stage || dependents.includes(candidate.name)) : state.stages.slice(from)
   for (const target of stages) {
     if (isDocumentStage(target.name)) {
       if (state.reviews) delete state.reviews[target.name]
@@ -46,7 +51,8 @@ function restart(root: string, id: string, stage: string, reason: string | undef
     delete target.evidence
     delete target.hash
   }
-  delete state.method
+  if (stages.some(target => target.name === 'implement')) delete state.method
+  if (state.route === 'parallel') onDocumentChange(state, stage as 'spec' | 'plan' | 'test-plan')
   releaseSessionView(root, state.session)
   delete state.session
   if (state.drift) {

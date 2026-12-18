@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterReset, decisionOf } from './decision.mts'
 import { fileHash } from './evidence.mts'
+import { onDocumentChange } from './parallel/basis.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { isDocumentStage } from './stages.mts'
 import type { DocumentStageName } from './stages.mts'
@@ -16,12 +17,14 @@ function recordDrift(state: TaskState, stage: TaskState['stages'][number], hash:
   const known = state.drift?.find(entry => entry.stage === stage.name)
   if (known) {
     known.hash = hash
+    onDocumentChange(state, stage.name as DocumentStageName)
     return true
   }
 
   const pending = state.stages.find(candidate => candidate.status === 'pending')
   const during = pending && state.stages.indexOf(pending) > state.stages.indexOf(stage) && isDocumentStage(pending.name) ? pending.name : stage.name
   state.drift = [...(state.drift ?? []), { stage: stage.name as DocumentStageName, path: stage.evidence, hash, since: during }]
+  onDocumentChange(state, stage.name as DocumentStageName)
   return true
 }
 

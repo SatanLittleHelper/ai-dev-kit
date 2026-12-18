@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { blocked, currentStage, ok } from './responses.mts'
 import { mark } from './history.mts'
 import { writeState } from './store.mts'
+import { adoptParallelRoute } from './parallel/route.mts'
 import { BUG_STAGE_NAMES } from './stages.mts'
 import { loadTask, withTaskLock } from './task-access.mts'
 import { checkJiraInstance, isIssueKey } from './ticket.mts'
@@ -137,6 +138,7 @@ export function advanceJiraStage({
     const lost = isBug && wasQuick ? 'Тикет оказался багом: лёгкий маршрут потерян, задача идёт по маршруту bug (диагноз вместо спеки). Сообщите об этом пользователю.' : undefined
 
     delete state.detectType
+    if (!isBug && state.type !== 'quick') adoptParallelRoute(state)
     const stage = state.stages.find(stage => stage.name === 'in-progress')!
     stage.status = 'done'
     mark(state, 'done', 'in-progress')

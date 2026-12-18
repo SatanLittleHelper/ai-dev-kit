@@ -1,6 +1,7 @@
 import { decideDelegation } from './subagent-delegation.mts'
 import { buildDelegation } from './subagent-task.mts'
 import { syncBlock } from './drift.mts'
+import { activeStages } from './parallel/route.mts'
 import { advanceHandoff, runJiraComment } from './handoff.mts'
 import type { JiraComment } from './handoff.mts'
 import { instructionsFor } from './instructions.mts'
@@ -22,6 +23,8 @@ import { loadTask, loadTaskLocked, withTaskLock } from './task-access.mts'
 import type { FlowResponse, ResetNotice, TaskState, TestPlanMode } from './types.mts'
 
 export function testPlanMode(state: TaskState): TestPlanMode {
+  // На маршруте parallel план реализации пишется до тест-плана: сверка ID с тест-планом не применяется.
+  if (state.route === 'parallel') return { mode: 'none' }
   const stage = state.stages.find(candidate => candidate.name === 'test-plan')
   if (stage?.status === 'done' && stage.evidence) return { mode: 'separate', path: stage.evidence }
   if (stage?.status === 'skipped' && stage.reason?.startsWith('combined')) return { mode: 'combined' }
@@ -31,8 +34,9 @@ export function testPlanMode(state: TaskState): TestPlanMode {
 }
 
 export function nextPackage({
-  root, id, now, jiraTransition = runJiraTransition, jiraComment = runJiraComment, commentState, confirmJira = false, noDryRun = false, method, agent,
+  root, id, now, jiraTransition = runJiraTransition, jiraComment = runJiraComment, commentState, confirmJira = false, noDryRun = false, method, agent, stage: requested,
 }: {
+  stage?: string
   jiraComment?: JiraComment
   commentState?: 'posted' | 'missing'
   root: string
@@ -50,7 +54,8 @@ export function nextPackage({
   const { state, reset } = loaded
   const unsynced = syncBlock(state)
   if (unsynced) return unsynced
-  const stage = currentStage(state)
+  if (requested !== undefined && !(activeStages(state) as string[]).includes(requested)) return blocked(`Стадия ${requested} сейчас недоступна. Доступны: ${activeStages(state).join(', ') || 'нет'}.`)
+  const stage = (requested as ReturnType<typeof currentStage> | undefined) ?? currentStage(state)
   if (method !== undefined && stage !== 'implement') return blocked('Флаг --method действует только на стадии implement.')
   if (commentState && stage !== 'handoff') return blocked('Флаги --comment-posted и --comment-missing действуют только на стадии handoff.')
   if (stage === 'in-progress') {
@@ -143,7 +148,7 @@ const diagnosisPath = (root: string, state: TaskState): string | undefined => {
 }
 
 function agentResponse(root: string, state: TaskState, stage: AgentStageName | 'review' | 'pr', agent: string | undefined, reset: ResetNotice | undefined): FlowResponse {
-  const options = { disagreements: stage === 'review' ? disagreementInstructions(state) : undefined, decision: state.decision, diagnosisPath: diagnosisPath(root, state), method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, quick: state.type === 'quick', closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined }
+  const options = { disagreements: stage === 'review' ? disagreementInstructions(state) : undefined, decision: state.decision, diagnosisPath: diagnosisPath(root, state), method: state.method, agent, planPath: planEvidence(root, state), stepDir: state.stepDir, quick: state.type === 'quick', closeCommand: stage === 'pr' ? closeCommand(root, state) : undefined, parallel: state.route === 'parallel' }
   const pack = agentPackage(state.id, stage, options)
   const decision = decideDelegation({ root, state, stage, method: state.method, agent, testPlan: testPlanMode(state), planPath: options.planPath })
   if (decision.kind === 'blocked') return blocked(decision.reason)

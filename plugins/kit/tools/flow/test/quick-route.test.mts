@@ -9,6 +9,7 @@ import { nextPackage } from '../src/next.mts'
 import { STAGE_NAMES, stageNamesFor } from '../src/stages.mts'
 import { timeOf } from '../src/time.mts'
 import type { TaskState } from '../src/types.mts'
+import { PARALLEL_STAGE_NAMES } from '../src/parallel/route.mts'
 import { upgradeTask } from '../src/upgrade.mts'
 import { seedRules } from './rules-support.mts'
 import { closeThrough, expectAgentPackage, expectBlocked, expectNeedsInput, expectOk, initTestRepository, readStateFile, seed, stageOf, tempRoot } from './support.mts'
@@ -182,7 +183,8 @@ test('Q13: upgrade превращает quick в task и сохраняет за
 
   const state = readStateFile(root, 'Q-1')
   assert.equal(state.type, 'task')
-  assert.deepEqual(state.stages.map(stage => stage.name), [...STAGE_NAMES])
+  assert.deepEqual(state.stages.map(stage => stage.name), [...PARALLEL_STAGE_NAMES])
+  assert.equal(state.route, 'parallel')
   assert.equal(stageOf(state, 'ticket')?.status, 'done')
   assert.equal(stageOf(state, 'spec')?.status, 'pending')
   assert.equal(state.method, undefined)

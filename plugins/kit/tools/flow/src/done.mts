@@ -10,6 +10,9 @@ import { closeStageLocked, selectStage } from './flow.mts'
 import { syncBlock } from './drift.mts'
 import { blocked, ok } from './responses.mts'
 import { closeCommand, roadmapStep } from './roadmap-sync.mts'
+import { defaultGit } from './parallel/git.mts'
+import { mergedStateId, runVerdict } from './parallel/merged-run.mts'
+import { recover } from './parallel/recovery.mts'
 import { isAgentStage } from './stages.mts'
 import { writeState } from './store.mts'
 import { loadTask, selectTask, withTaskLock } from './task-access.mts'
@@ -23,6 +26,7 @@ export interface DoneOptions {
   prLookup?: PrLookup
   jiraTransition?: JiraTransition
   noDryRun?: boolean
+  git?: (args: string[]) => string
 }
 
 export function doneStage(options: DoneOptions): FlowResponse {
@@ -33,7 +37,7 @@ export function doneStage(options: DoneOptions): FlowResponse {
   return withTaskLock(options.root, task, () => done({ ...options, id: task }))
 }
 
-function done({ root, cwd, id, stage, evidence, prLookup, jiraTransition, noDryRun }: DoneOptions & { id: string }): FlowResponse {
+function done({ root, cwd, id, stage, evidence, prLookup, jiraTransition, noDryRun, git }: DoneOptions & { id: string }): FlowResponse {
   const loaded = loadTask({ root, id })
   if (!('state' in loaded)) return loaded.response
 
@@ -44,6 +48,18 @@ function done({ root, cwd, id, stage, evidence, prLookup, jiraTransition, noDryR
   if (stage === 'pr') return donePr({ root, id, state, evidence, prLookup: prLookup ?? lookupPr, jiraTransition: jiraTransition ?? runJiraTransition, noDryRun: noDryRun ?? false })
   if (!isAgentStage(stage as never)) return blocked(`Стадия ${stage} закрывается не командой done: документы и ревью кода — через flow submit и flow wait, остальное — через flow next.`)
   if (stage === 'implement' && !state.method) return blocked('Сначала выберите метод реализации: flow next --method <метод>.')
+  if (stage === 'merge' && state.route === 'parallel') {
+    const verdict = runVerdict(state, mergedStateId(root, git ?? defaultGit(root)))
+    if (!verdict.success) return blocked(`Общий прогон не успешен: ${verdict.problems.join(' ')}`)
+    // Целостность артефактов и версии результатов проверяются перед закрытием: недействительный результат блокирует переход.
+    const integrity = recover(root, state)
+    if (integrity.problems.length) {
+      writeState(root, state)
+      return blocked(`Результаты веток недействительны: ${integrity.problems.join(' ')}`)
+    }
+    const invalid = (['implement', 'tests'] as const).filter(branch => !state.parallel?.branches[branch].result?.valid)
+    if (invalid.length) return blocked(`Нет действительного результата ветки: ${invalid.join(', ')}.`)
+  }
 
   const proof = evidence?.trim()
   if (!proof) return blocked(`Для закрытия стадии ${stage} нужно доказательство.`)
