@@ -3,7 +3,7 @@
 | Content | File |
 |---|---|
 | Any type/interface, even a single one | `*.types.ts` |
-| Constants used by 2+ files of the module | `*.constants.ts` (one per folder, not one per class). A constant with a single consumer stays a local `const` in that file |
+| Constants used by 2+ files of the module | `*.constants.ts` (one per folder, not one per class). A constant with a single consumer stays a local `const` in that file. Pure data only — computed values (calls, tagged templates) go to `*.helpers.ts` |
 | Custom error classes (2+ in the module) | `*.errors.ts`, the message lives inside the class. One error class stays in its consumer's file. No file that holds only message strings |
 | Pure builders/formatters without side effects or DI | `*.helpers.ts` |
 | Pure row/payload → domain mappers with no branching beyond `?? default` | `*.mapper.ts` |

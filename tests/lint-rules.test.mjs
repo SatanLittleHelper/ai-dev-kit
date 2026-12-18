@@ -42,9 +42,10 @@ test('production-правила не применяются к тестам и s
 });
 
 test('ограничивает параметры функций и методов, кроме конструкторов и сигнатур', async () => {
-  const code = 'function f(a: A,b: B,c: C) {}\nclass C { constructor(a: A,b: B,c: C) {} m(a: A,b: B,c: C) {} }\ninterface I { m(a: A,b: B,c: C): void }';
+  const code = 'function f(a: A,b: B,c: C,d: D) {}\nclass C { constructor(a: A,b: B,c: C,d: D) {} m(a: A,b: B,c: C,d: D) {} }\ninterface I { m(a: A,b: B,c: C,d: D): void }';
   assert.equal((await lint(code, 'kit/max-params')).length, 2);
-  assert.equal((await lint('const f = (a: A, b: B) => 1;', 'kit/max-params')).length, 0);
+  assert.equal((await lint('const f = (a: A, b: B, c: C) => 1;', 'kit/max-params')).length, 0);
+  assert.equal((await lint('function f(this: void, a: A, b: B, c: C) {}', 'kit/max-params')).length, 0);
 });
 
 test('запрещает строковое расписание только в Nest Cron', async () => {

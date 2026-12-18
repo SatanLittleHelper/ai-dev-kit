@@ -1,9 +1,10 @@
 import { load } from './resolve.mjs';
 import plugin from './plugin.mjs';
+import { withIgnores } from './with-ignores.mjs';
 
-export function angular(root) {
+export function angular(root, options) {
   const angular = load(root, 'angular-eslint');
-  return [{
+  return withIgnores([{
     files: ['**/*.ts'],
     ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts'],
     plugins: { kit: plugin },
@@ -13,5 +14,5 @@ export function angular(root) {
     languageOptions: { parser: angular.templateParser },
     plugins: { '@angular-eslint/template': angular.templatePlugin },
     rules: { '@angular-eslint/template/alt-text': 'error' },
-  }];
+  }], options?.ignores);
 }
