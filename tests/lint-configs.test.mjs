@@ -58,6 +58,21 @@ test('общие настройки Prettier допускают локально
   assert.equal(output, 'const text = "hello";\n');
 });
 
+test('наборы допускают исключение файлов из правил вторым параметром ignores', async () => {
+  const root = fileURLToPath(new URL('./fixtures/lint-consumer/', import.meta.url));
+  const { ESLint } = createRequire(join(root, 'package.json'))('eslint');
+  const { typescript } = await import('../configs/lint/typescript.mjs');
+  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: typescript(root, { ignores: ['**/legacy/**'] }) });
+  const code = 'function f(a: A,b: B,c: C,d: D) {}';
+  const [excluded] = await eslint.lintText(code, { filePath: join(root, 'src/legacy/old.ts') });
+  assert.equal(excluded.messages.filter(message => message.ruleId === 'kit/max-params').length, 0);
+  const [kept] = await eslint.lintText(code, { filePath: join(root, 'src/app.ts') });
+  assert.equal(kept.messages.filter(message => message.ruleId === 'kit/max-params').length, 1);
+  const { nestjs } = await import('../configs/lint/nestjs.mjs');
+  const [block] = nestjs(root, { ignores: ['**/legacy/**'] });
+  assert.deepEqual(block.ignores, ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts', '**/legacy/**']);
+});
+
 const eslintFixture = version => {
   const root = mkdtempSync(join(tmpdir(), 'kit-eslint-version-'));
   mkdirSync(join(root, 'node_modules', 'eslint'), { recursive: true });

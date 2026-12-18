@@ -1,12 +1,13 @@
 import { load } from './resolve.mjs';
 import { checkEslintVersion } from './eslint-version.mjs';
 import plugin from './plugin.mjs';
+import { withIgnores } from './with-ignores.mjs';
 
-export function typescript(root) {
+export function typescript(root, options) {
   const { version } = load(root, 'eslint/package.json');
   checkEslintVersion(root, version);
   const tseslint = load(root, 'typescript-eslint');
-  return [{
+  return withIgnores([{
     files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],
     ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts'],
     languageOptions: { parser: tseslint.parser },
@@ -27,5 +28,5 @@ export function typescript(root) {
     files: ['**/*.constants.ts'],
     ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts'],
     rules: { 'kit/constants-only': 'error' },
-  }];
+  }], options?.ignores);
 }
