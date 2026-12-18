@@ -8,15 +8,83 @@ export type Workspace = { root: string; rootStacks: Stack[]; deps: Set<string>; 
 type Pkg = Record<string, unknown>
 
 const STACK_PACKAGES: Record<Stack, string> = { angular: '@angular/core', nestjs: '@nestjs/core' }
+// Nx-интегрированные приложения без своего package.json: стек по executor'ам project.json и стековым файлам.
+const STACK_EXECUTORS: Record<Stack, string[]> = {
+  angular: ['@angular/', '@angular-devkit/', '@nx/angular'],
+  nestjs: ['@nestjs/', '@nx/nest'],
+}
+const STACK_FILES: Record<Stack, string> = { angular: 'angular.json', nestjs: 'nest-cli.json' }
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git', '.claude', 'tmp'])
 const NX_GLOBS = ['apps/*', 'libs/*', 'packages/*']
 
-export function readPackage(dir: string): Pkg | undefined {
+function readJson(path: string): Pkg | undefined {
   try {
-    return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Pkg
+    return JSON.parse(readFileSync(path, 'utf8')) as Pkg
   } catch {
     return undefined
   }
+}
+
+export function readPackage(dir: string): Pkg | undefined {
+  return readJson(join(dir, 'package.json'))
+}
+
+// Nx допускает в project.json формат JSONC: комментарии и хвостовые запятые.
+// TODO: хвостовая запятая внутри строки будет вырезана неверно, чинить при появлении такого кейса
+function readJsonc(path: string): Pkg | undefined {
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch {
+    return undefined
+  }
+  let out = ''
+  let inString = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (inString) {
+      if (ch === '\\') { out += ch + (text[i + 1] ?? ''); i++; continue }
+      if (ch === '"') inString = false
+      out += ch
+      continue
+    }
+    if (ch === '"') { inString = true; out += ch; continue }
+    if (ch === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++
+      continue
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2)
+      i = end === -1 ? text.length : end + 1
+      continue
+    }
+    out += ch
+  }
+  try {
+    return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1')) as Pkg
+  } catch {
+    return undefined
+  }
+}
+
+// Executor цели лежит в `targets` (формат Nx) или `architect` (старый формат Angular CLI).
+function projectExecutors(dir: string): string[] {
+  const json = readJsonc(join(dir, 'project.json'))
+  const targets = (json?.targets ?? json?.architect) as
+    | Record<string, { executor?: unknown; builder?: unknown } | undefined>
+    | undefined
+  if (!targets || typeof targets !== 'object') return []
+  return Object.values(targets).flatMap(target =>
+    [target?.executor, target?.builder].filter((value): value is string => typeof value === 'string'),
+  )
+}
+
+function stacksFromProject(dir: string): Stack[] {
+  const executors = projectExecutors(dir)
+  return (Object.keys(STACK_EXECUTORS) as Stack[]).filter(stack =>
+    executors.some(executor => STACK_EXECUTORS[stack].some(prefix => executor.startsWith(prefix)))
+    || existsSync(join(dir, STACK_FILES[stack])),
+  )
 }
 
 function depNames(pkg: Pkg | undefined): string[] {
@@ -81,8 +149,11 @@ export function scan(root: string): Workspace {
     own.forEach(name => deps.add(name))
     const rel = relative(root, dir)
     if (pkg) return { dir, rel, stacks: stacksOf(own), ambiguous: false }
-    // без своего package.json (интегрированный Nx) стек берётся из корня; два стека — неоднозначность
-    return rootStacks.length > 1
+    // без своего package.json (интегрированный Nx): сначала стек из project.json;
+    // если не распознан — берётся из корня; неопознанные два стека — неоднозначность
+    const detected = stacksFromProject(dir)
+    if (detected.length === 1) return { dir, rel, stacks: detected, ambiguous: false }
+    return rootStacks.length > 1 || detected.length > 1
       ? { dir, rel, stacks: [], ambiguous: true }
       : { dir, rel, stacks: rootStacks, ambiguous: false }
   })
