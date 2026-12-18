@@ -134,6 +134,18 @@ describe('lint-configs: поиск проектов', () => {
     assert.deepEqual(rels(root), [['apps/a', ['nestjs'], false]])
   })
 
+  const both = { 'package.json': pkg({ typescript: '5', '@nestjs/core': '10', '@angular/core': '19' }), 'nx.json': '{}' }
+
+  test('Nx: стек по тегу platform:node, когда executor его не выдал', () => {
+    const root = repo({ ...both, 'apps/api/project.json': JSON.stringify({ tags: ['type:app', 'platform:node'], targets: { build: { command: 'tsc -p apps/api' } } }) })
+    assert.deepEqual(rels(root), [['apps/api', ['nestjs'], false]])
+  })
+
+  test('Nx: e2e-приложение (Playwright) пропускается без стека и без manual', () => {
+    const root = repo({ ...both, 'apps/web-e2e/project.json': '{}', 'apps/web-e2e/playwright.config.ts': 'export default {}' })
+    assert.deepEqual(rels(root), [['apps/web-e2e', [], false]])
+  })
+
   test('каталог без package.json и project.json не считается проектом', () => {
     const root = repo({ 'package.json': pkg({}, { workspaces: ['apps/*'] }), 'apps/readme/x.md': 'x' })
     assert.deepEqual(scan(root).children, [])
