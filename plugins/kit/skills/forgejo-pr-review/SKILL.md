@@ -42,7 +42,8 @@ Exit code 2 with «фича выключена: features.forgejoPrReview» means
 - `--checkout` switches a clean working tree onto the PR head branch (so explanations outside the diff read the right tree). When `head.switched` is `true`, say in one line which branch the tree is on now. A warning about a dirty tree or a refused switch: act as step 2 of `forgejo-pr-feedback` (clean → switch; dirty → ask the user about a worktree; declined → continue and warn that explanations outside the diff may follow the wrong branch).
 - `hiddenAll: true` → nothing to review: say so and stop.
 - `warnings` and `contextReduced: true` → tell the user in one line each.
-- `mode: "incremental"` → say that only changes since the user's previous review are shown; print the `threads` summary (closed / the author replied with the reply text / no reply). With `seedsPath`, push the seeds after the session starts (step 2) with `answer --file <seedsPath>`.
+- `mode: "incremental"` → say that only changes since the user's previous review are shown; print the `threads` summary (closed / the author replied with the reply text / no reply). The incremental diff lists only the branch's own commits: changes merged into the branch from the base branch are cut out.
+- `seedsPath` is present (in either mode, when the user's past threads fall into the shown diff) → push the seeds after the session starts (step 2) with `answer --file <seedsPath>`.
 - Remember `headSha` and `hidden`.
 - The working tree does not have to be on the PR branch. To read code outside the diff, `git fetch origin <headRef>` and `git show origin/<headRef>:<path>`; a dirty tree (a modified submodule pointer, for example) is not a reason to stop or to ask about a worktree.
 - A stacked PR (`pr route` reports `stackParent`, or `baseRef` is not the default branch): the parent's code is the base of the diff, so read files of the parent branch the same way.
