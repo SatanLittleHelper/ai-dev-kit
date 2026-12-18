@@ -13,13 +13,13 @@ const flags = (report: { questions: { flag: string }[] }) => report.questions.ma
 test('каркас подключает общие настройки, когда кит доступен', () => {
   const root = repo({
     ...NX_ROOT,
-    '.claude/ai-dev-kit/configs/lint/typescript.mjs': 'export const typescript = () => []',
-    '.claude/ai-dev-kit/configs/lint/nestjs.mjs': 'export const nestjs = () => []',
+    '.shared-rules/configs/lint/typescript.mjs': 'export const typescript = () => []',
+    '.shared-rules/configs/lint/nestjs.mjs': 'export const nestjs = () => []',
   })
   const outcome = call(root, NX)
   assert.equal(outcome.code, 0, outcome.stdout)
   const config = text(root, 'eslint.base.config.mjs')
-  assert.match(config, /ai-dev-kit\/configs\/lint\/typescript\.mjs/)
+  assert.match(config, /\.shared-rules\/configs\/lint\/typescript\.mjs/)
   assert.match(config, /enforce-module-boundaries/)
   assert.match(config, /\.\.\.typescript\(/)
 })

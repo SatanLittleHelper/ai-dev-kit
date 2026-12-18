@@ -205,7 +205,7 @@ bash .claude/ai-dev-kit/rules/build-agents-md.sh
 
 ### Общие настройки ESLint и Prettier
 
-Настройки лежат в submodule. `kit install` и `kit update` сами подключают их: создают `eslint.config.mjs` и `prettier.config.mjs`, если их нет, а в существующий конфиг вставляют блоки между `// ai-dev-kit:imports:start|end` и `// ai-dev-kit:rules:start|end` — правила проекта остаются ниже и имеют приоритет. В монорепозитории корневой конфиг получает только базу, а каждое приложение — набор своего стека (Angular или NestJS) по его зависимостям. Конфиги в другой форме (`.js`, `.cjs`, `.ts`) и настройки Prettier в `.prettierrc` шаг не меняет, а перечисляет в отчёте со строкой для ручного добавления. Наборы кита поддерживают ESLint 9–10: если в `node_modules` стоит другая версия, шаг не записывает конфиги линтера и отдаёт по ним `manual` с командой установки. Зависимости он не ставит: недостающее выводится командой `npm install -D …`. Шаблоны `workspaces`, которые он не разбирает (например, `packages/*/apps/*`), попадают в отчёт отдельной строкой. Файлы линта не входят в журнал отката `kit update --rollback`, их изменения видны в `git diff`. Ручное подключение ниже нужно только для таких случаев.
+`kit install` и `kit update` доставляют настройки из submodule в `.shared-rules/` проекта. Закоммитьте эту директорию вместе с манифестом и конфигами: после checkout CI запускает линт без инициализации submodule. Не редактируйте управляемые файлы напрямую; при конфликте сохраните свои изменения, восстановите копию и повторите обновление. `kit install` и `kit update` сами подключают их: создают `eslint.config.mjs` и `prettier.config.mjs`, если их нет, а в существующий конфиг вставляют блоки между `// ai-dev-kit:imports:start|end` и `// ai-dev-kit:rules:start|end` — правила проекта остаются ниже и имеют приоритет. В монорепозитории корневой конфиг получает только базу, а каждое приложение — набор своего стека (Angular или NestJS) по его зависимостям. Конфиги в другой форме (`.js`, `.cjs`, `.ts`) и настройки Prettier в `.prettierrc` шаг не меняет, а перечисляет в отчёте со строкой для ручного добавления. Наборы кита поддерживают ESLint 9–10: если в `node_modules` стоит другая версия, шаг не записывает конфиги линтера и отдаёт по ним `manual` с командой установки. Зависимости он не ставит: недостающее выводится командой `npm install -D …`. Шаблоны `workspaces`, которые он не разбирает (например, `packages/*/apps/*`), попадают в отчёт отдельной строкой. Конфиги, `.shared-rules/` и манифест не входят в журнал отката `kit update --rollback`: после отката остаётся последняя доставленная копия, а очередное обновление синхронизирует её. Изменения видны в `git diff`. Ручное подключение ниже нужно только для таких случаев.
 
 ```bash
 npm install -D eslint@10 typescript typescript-eslint prettier
@@ -215,8 +215,8 @@ npm install -D eslint@10 typescript typescript-eslint prettier
 
 ```js
 import { fileURLToPath } from 'node:url';
-import { typescript } from './.claude/ai-dev-kit/configs/lint/typescript.mjs';
-import { nestjs } from './.claude/ai-dev-kit/configs/lint/nestjs.mjs';
+import { typescript } from './.shared-rules/configs/lint/typescript.mjs';
+import { nestjs } from './.shared-rules/configs/lint/nestjs.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
@@ -234,14 +234,14 @@ export default [
 Prettier можно подключить из `prettier.config.mjs`:
 
 ```js
-import config from './.claude/ai-dev-kit/configs/prettier.mjs';
+import config from './.shared-rules/configs/prettier.mjs';
 
 export default { ...config };
 ```
 
-Обновляйте ревизию submodule обычной командой `git submodule update --remote .claude/ai-dev-kit` и проверяйте конфигурацию проекта в CI: обновление кита может добавить или изменить правила.
+Обновляйте правила командой `kit update` и проверяйте конфигурацию проекта в CI: обновление кита может добавить или изменить правила.
 
-Для разработки самих настроек один раз установите небольшие тестовые зависимости командой `npm install --prefix tests/fixtures/lint-consumer --no-package-lock`. Проверки находятся в `tests/lint-*.test.mjs`. В NestJS scaffold общие правила добавляются к создаваемому конфигу, когда файлы кита доступны в проекте; существующие конфиги он не заменяет.
+Для разработки самих настроек один раз установите небольшие тестовые зависимости командой `npm install --prefix tests/fixtures/lint-consumer --no-package-lock`. Проверки находятся в `tests/lint-*.test.mjs`. В NestJS scaffold общие правила добавляются к создаваемому конфигу, когда `.shared-rules` доступна в проекте; существующие конфиги он не заменяет.
 
 ### Быстрый способ — одна команда
 

@@ -111,6 +111,23 @@ describe('kit update: C6 повторный прогон и коммит жур�
   const rollbackFrom = (root: string, head: string) =>
     dispatch(['update', '--rollback'], root, gitMock(root, g => g[0] === '-C' && git(g)[0] === 'rev-parse' ? { stdout: `${head}\n` } : undefined).runner)
 
+  test('rollback оставляет доставленные правила, следующее обновление синхронизирует их', () => {
+    const source = `${SUB}/configs/lint/typescript.mjs`
+    const root = project({ ...chosen('opencode'), 'package.json': JSON.stringify({ devDependencies: { typescript: '5' } }), [source]: 'v1' })
+    update(root, [], { on: line => { if (line.includes('submodule update')) writeFileSync(join(root, source), 'v2'); return undefined } })
+    const copy = join(root, '.shared-rules/configs/lint/typescript.mjs')
+    assert.equal(readFileSync(copy, 'utf8'), 'v2')
+    const runner = gitMock(root, args => {
+      if (git(args)[0] === 'checkout') writeFileSync(join(root, source), 'v1')
+      if (args[0] === '-C' && git(args)[0] === 'rev-parse') return { stdout: 'bbb\n' }
+      return undefined
+    }).runner
+    dispatch(['update', '--rollback'], root, runner)
+    assert.equal(readFileSync(copy, 'utf8'), 'v2')
+    update(root)
+    assert.equal(readFileSync(copy, 'utf8'), 'v1')
+  })
+
   test('после повторного update откат возвращает версию до обновления', () => {
     const root = project({ ...chosen('opencode'), 'opencode.jsonc': 'v1' })
     update(root, [], { on: heads(['aaa', 'bbb'], line => { if (line === 'bash mods/install-opencode.sh') writeFileSync(join(root, 'opencode.jsonc'), 'v2') }) })
