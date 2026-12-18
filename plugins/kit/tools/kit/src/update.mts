@@ -47,6 +47,8 @@ type Plan = {
   note?: string
   // выполняется перед командами; сбой даёт только предупреждение
   prepare?: string[]
+  // при совпадении с выводом упрекнувшей обязательной команды та выполняется повторно один раз
+  retry?: RegExp
   commands: () => string[][]
 }
 
@@ -133,12 +135,18 @@ function execute(plan: Plan, runner: Runner, root: string, ran: Ran[] = []): Ste
     ({ id, status, reason, output: output.filter(Boolean).join('\n'), warnings })
   const failures: string[] = []
   const run = ([command, ...args]: string[], required: boolean) => {
-    const r = runner.run(command, args, root)
-    ran.push({ argv: [command, ...args], code: r.code })
+    const argv = [command, ...args]
+    let r = runner.run(command, args, root)
+    // гонка на общем маркетплейсе (см. codex-plugins): идемпотентную команду повторяем один раз
+    if (required && r.code !== 0 && plan.retry?.test(`${r.stderr}\n${r.stdout}`)) {
+      warnings.push(`${argv.join(' ')}: код ${r.code} — ретрай по ошибке гонки`)
+      r = runner.run(command, args, root)
+    }
+    ran.push({ argv, code: r.code })
     output.push(r.stdout.trim())
     if (r.code !== 0 && required) {
       output.push(r.stderr.trim())
-      failures.push(`${[command, ...args].join(' ')}: код ${r.code}`)
+      failures.push(`${argv.join(' ')}: код ${r.code}`)
     } else warnings.push(...r.stderr.split('\n').filter(line => line.trim()))
   }
   try {
@@ -180,6 +188,8 @@ function stepPlans(root: string, agents: Agent[], runner: Runner): Plan[] {
       id: 'codex-plugins',
       skip: unless('codex'),
       note: codex ? undefined : 'CLI codex не найден: обновление marketplace пропущено',
+      // канал Claude обновляет тот же маркетплейс раньше: Codex видит изменение «в полёте» и падает, повтор идемпотентен
+      retry: /changed while .* was in flight/i,
       commands: () => {
         const names = selectPlugins(root, ['kit', ...Object.keys(STACK_PLUGINS)], codexPlugins(root))
         if (!names.length) return []

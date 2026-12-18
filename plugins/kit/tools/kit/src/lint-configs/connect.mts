@@ -1,5 +1,6 @@
+import { createRequire } from 'node:module'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import { SUBMODULE } from '../update-config.mts'
 import { ESLINT_OPENER, PRETTIER_OPENER, applyBlocks, type Blocks } from './blocks.mts'
 import { readPackage, scan, type Stack, type Workspace } from './workspace.mts'
@@ -18,6 +19,36 @@ const FACTORY: Record<RuleSet, string> = { typescript: 'kitTypescript', angular:
 const skipped = (reason: string): LintReport => ({ status: 'skipped', reason, files: [], install: [], unsupported: [] })
 
 const posixRelative = (from: string, to: string) => relative(from, to).replaceAll('\\', '/')
+
+// — пред-валидация гейта наборов (проблема фидбека: шаг не должен писать конфиг, который заведомо упадёт при загрузке)
+
+type EslintGate = { isSupported: (version: string) => boolean; label: string; hint: string }
+
+// Наборы проверяют версию при загрузке конфига; шаг не вправе писать конфиг, который заведомо на ней упадёт.
+// Спрашиваем тот же модуль submodule'а — единственный источник правды; в старой копии кита его нет
+// (бросает require): пред-валидация невозможна, шаг ведёт себя как раньше.
+function kitEslintGate(kit: string): EslintGate | undefined {
+  try {
+    const mod = createRequire(import.meta.url)(join(kit, 'configs/lint/eslint-version.mjs')) as {
+      isSupportedEslint: (version: string) => boolean
+      supportedEslintLabel: string
+      installEslintHint: string
+    }
+    return { isSupported: mod.isSupportedEslint, label: mod.supportedEslintLabel, hint: mod.installEslintHint }
+  } catch {
+    return undefined
+  }
+}
+
+// Фактически установленная версия eslint; undefined — не установлен (недостающие зависимости закрывает installHints).
+function installedEslintVersion(root: string): string | undefined {
+  try {
+    const path = createRequire(join(root, 'package.json')).resolve('eslint/package.json')
+    return (JSON.parse(readFileSync(path, 'utf8')) as { version?: string }).version
+  } catch {
+    return undefined
+  }
+}
 
 function importPath(fromDir: string, file: string): string {
   const path = posixRelative(fromDir, file)
@@ -80,7 +111,7 @@ function planPrettier(ws: Workspace, kit: string): Planned | undefined {
 
 function installHints(ws: Workspace, used: Set<RuleSet>): string[] {
   const hints: string[] = []
-  const base = [!ws.deps.has('eslint') && 'eslint@9', !ws.deps.has('typescript-eslint') && 'typescript-eslint'].filter(Boolean)
+  const base = [!ws.deps.has('eslint') && 'eslint@10', !ws.deps.has('typescript-eslint') && 'typescript-eslint'].filter(Boolean)
   if (base.length) hints.push(`npm install -D ${base.join(' ')}`)
   if (used.has('angular') && !ws.deps.has('angular-eslint')) hints.push('npm install -D angular-eslint')
   return hints
@@ -124,6 +155,16 @@ export function connectLintConfigs(root: string, kit: string = join(root, SUBMOD
   }
   const prettier = planPrettier(ws, kit)
   if (prettier) planned.push(prettier)
+  const gate = kitEslintGate(kit)
+  const installed = gate ? installedEslintVersion(root) : undefined
+  if (gate && installed !== undefined && !gate.isSupported(installed)) {
+    const reason = `наборы линта кита не поддерживают ESLint ${installed} (поддерживаемые версии: ${gate.label}): ${gate.hint} либо обновите кит; конфиги линтера не записаны`
+    for (const item of planned) {
+      if (!basename(item.result.path).startsWith('eslint.config.')) continue
+      item.text = undefined
+      item.result = { path: item.result.path, status: 'manual', reason }
+    }
+  }
   writeAll(planned)
   return { status: 'ok', files: planned.map(item => item.result), install: installHints(ws, used), unsupported: ws.unsupported }
 }

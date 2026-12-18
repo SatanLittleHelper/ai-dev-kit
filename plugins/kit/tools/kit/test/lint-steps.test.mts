@@ -46,7 +46,7 @@ describe('kit update: шаг lint-configs', () => {
     })
     const warnings: string[] = update(root).step('lint-configs').warnings
     assert.ok(warnings.some(line => line.startsWith('eslint.config.cjs:')))
-    assert.ok(warnings.some(line => line.includes('npm install -D eslint@9 typescript-eslint')))
+    assert.ok(warnings.some(line => line.includes('npm install -D eslint@10 typescript-eslint')))
   })
 })
 
@@ -61,7 +61,7 @@ describe('kit install: шаг lint-configs', () => {
     assert.equal(ids.indexOf('lint-configs'), ids.indexOf('apply') - 1)
     const step = report.steps.find((s: { id: string }) => s.id === 'lint-configs')
     assert.equal(step.status, 'ok')
-    assert.ok(step.notes.some((line: string) => line.includes('npm install -D eslint@9 typescript-eslint')))
+    assert.ok(step.notes.some((line: string) => line.includes('npm install -D eslint@10 typescript-eslint')))
     assert.equal(existsSync(join(root, 'eslint.config.mjs')), true)
   })
 

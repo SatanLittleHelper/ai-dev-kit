@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { basename, join, relative } from 'node:path'
 
 export type Stack = 'angular' | 'nestjs'
 export type Project = { dir: string; rel: string; stacks: Stack[]; ambiguous: boolean }
@@ -103,7 +103,20 @@ function stacksFromTags(dir: string, rootStacks: Stack[]): Stack[] {
   return rootStacks.filter(stack => STACK_TAGS[stack].some(tag => tags.includes(tag)))
 }
 
+// Кроме executor'ов и локальных конфигов — имена проекта/таргета и упоминание фреймворка в project.json:
+// в Nx конфиг и запускающая команда часто живут в корне, а у проекта остаются только targets с command.
+const E2E_SUFFIX = /(?:^|[-_])e2e$/i
+const E2E_WORDS = /playwright|cypress/i
+
 function isE2e(dir: string): boolean {
+  const json = readJsonc(join(dir, 'project.json'))
+  if (json) {
+    const name = typeof json.name === 'string' && json.name ? json.name : basename(dir)
+    if (E2E_SUFFIX.test(name)) return true
+    const targets = (json.targets ?? json.architect) as Record<string, unknown> | undefined
+    if (targets && typeof targets === 'object' && Object.keys(targets).some(key => /^e2e\b/i.test(key))) return true
+    if (E2E_WORDS.test(JSON.stringify(json))) return true
+  }
   return projectExecutors(dir).some(executor => E2E_EXECUTORS.some(prefix => executor.startsWith(prefix)))
     || E2E_FILES.some(file => existsSync(join(dir, file)))
 }

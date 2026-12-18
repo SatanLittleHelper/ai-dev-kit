@@ -3,19 +3,27 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync } from '
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
 import { connectLintConfigs, lintNotes } from '../src/lint-configs/connect.mts'
 import { write } from './fixtures.mts'
 
 const KIT_TS = '.claude/ai-dev-kit/configs/lint/typescript.mjs'
+const KIT_GATE = '.claude/ai-dev-kit/configs/lint/eslint-version.mjs'
+// один источник правды: шаг сверяется с тем же модулем, что стоит в submodule у потребителя
+const GATE_SRC = readFileSync(fileURLToPath(new URL('../../../../../configs/lint/eslint-version.mjs', import.meta.url)), 'utf8')
 const pkg = (deps: Record<string, string> = {}, extra: Record<string, unknown> = {}) =>
   JSON.stringify({ name: 'x', devDependencies: deps, ...extra })
 const repo = (files: Record<string, string>, kit = true): string => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'lint-connect-')))
-  if (kit) write(root, KIT_TS, 'export const typescript = () => []\n')
+  if (kit) {
+    write(root, KIT_TS, 'export const typescript = () => []\n')
+    write(root, KIT_GATE, GATE_SRC)
+  }
   for (const [path, text] of Object.entries(files)) write(root, path, text)
   return root
 }
+const eslintInstalled = (version: string) => ({ [`node_modules/eslint/package.json`]: JSON.stringify({ name: 'eslint', version }) })
 const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8')
 const status = (report: ReturnType<typeof connectLintConfigs>, path: string) =>
   report.files.find(file => file.path === path)?.status
@@ -149,6 +157,46 @@ describe('lint-configs: монорепозиторий', () => {
   })
 })
 
+describe('lint-configs: версия ESLint и пред-валидация набора', () => {
+  test('ESLint 10 в node_modules: файлы пишутся как обычно', () => {
+    const root = repo({ 'package.json': pkg(BASE), ...eslintInstalled('10.13.0') })
+    assert.equal(status(connectLintConfigs(root), 'eslint.config.mjs'), 'created')
+    syntaxOk(root, 'eslint.config.mjs')
+  })
+
+  test('COMPACT: существующий конфиг в компактной форме — updated, правила проекта сохранены', () => {
+    const own = "import own from './own.config.mjs';\n\nexport default [...own];\n"
+    const root = repo({ 'package.json': pkg(BASE), 'eslint.config.mjs': own })
+    assert.equal(status(connectLintConfigs(root), 'eslint.config.mjs'), 'updated')
+    const text = read(root, 'eslint.config.mjs')
+    assert.ok(text.indexOf('ai-dev-kit:rules:end') < text.indexOf('...own];'))
+    syntaxOk(root, 'eslint.config.mjs')
+    assert.equal(status(connectLintConfigs(root), 'eslint.config.mjs'), 'unchanged')
+  })
+
+  test('наборы не поддерживают версию ESLint: manual, линт-файлы не записаны, Prettier не затронут', () => {
+    const own = 'export default [\n];\n'
+    const root = repo({
+      'package.json': pkg({ ...BASE, prettier: '3' }, { workspaces: ['apps/*'] }),
+      'apps/web/package.json': pkg({ '@nestjs/core': '10' }),
+      'eslint.config.mjs': own,
+      ...eslintInstalled('8.57.1'),
+    })
+    const report = connectLintConfigs(root)
+    assert.equal(status(report, 'eslint.config.mjs'), 'manual')
+    assert.equal(status(report, 'apps/web/eslint.config.mjs'), 'manual')
+    assert.equal(read(root, 'eslint.config.mjs'), own)
+    assert.equal(existsSync(join(root, 'apps/web/eslint.config.mjs')), false)
+    assert.equal(status(report, 'prettier.config.mjs'), 'created')
+    assert.ok(lintNotes(report).some(line => line.includes('ESLint 8.57.1')))
+  })
+
+  test('ESLint не установлен (нет node_modules): проверка пропускается, пишутся hint-строки', () => {
+    const root = repo({ 'package.json': pkg({ typescript: '5', '@angular/core': '19' }) })
+    assert.equal(status(connectLintConfigs(root), 'eslint.config.mjs'), 'created')
+  })
+})
+
 describe('lint-configs: замечания ревью', () => {
   const monorepo = {
     'package.json': pkg({ ...BASE }, { workspaces: ['apps/*'] }),
@@ -218,7 +266,7 @@ describe('lint-configs: Prettier и зависимости', () => {
 
   test('недостающие зависимости попадают в install; при полном наборе пусто', () => {
     const missing = connectLintConfigs(repo({ 'package.json': pkg({ typescript: '5', '@angular/core': '19' }) }))
-    assert.deepEqual(missing.install, ['npm install -D eslint@9 typescript-eslint', 'npm install -D angular-eslint'])
+    assert.deepEqual(missing.install, ['npm install -D eslint@10 typescript-eslint', 'npm install -D angular-eslint'])
     const full = connectLintConfigs(repo({ 'package.json': pkg(BASE) }))
     assert.deepEqual(full.install, [])
   })

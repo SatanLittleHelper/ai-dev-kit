@@ -2,7 +2,8 @@ export type Blocks = { imports: string[]; rules: string[] }
 export type Edited = { text: string } | { manual: string }
 
 // `export default [`, а также вызов с конфигами первым аргументом: `export default tseslint.config(`, `defineConfig([`.
-export const ESLINT_OPENER = /^export default (?:\[|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\(\[?)[ \t]*\r?\n/m
+// Скобка может стоять и не в конце строки (compact-форма `export default [...config];`): тогда блок раскрывает её.
+export const ESLINT_OPENER = /^export default (?:\[|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\()\[?[ \t]*(?:\r?\n|(?=\S))/m
 export const PRETTIER_OPENER = /^export default \{[ \t]*\r?\n/m
 
 const IMPORTS = ['// ai-dev-kit:imports:start', '// ai-dev-kit:imports:end'] as const
@@ -37,7 +38,9 @@ export function applyBlocks(text: string, blocks: Blocks, opener: RegExp): Edite
     return { text: text.replace(foundImports[0], () => imports).replace(foundRules[0], () => rules) }
   }
   const match = opener.exec(text)
-  if (!match) return { manual: `не найдено начало \`export default\` в стандартной форме (скобка в конце строки). ${MANUAL_HINT}` }
+  if (!match) return { manual: `не найдено начало \`export default\` в стандартной форме (массив или вызов с массивом). ${MANUAL_HINT}` }
   const at = match.index + match[0].length
-  return { text: `${imports}\n\n${text.slice(0, at)}  ${rules}\n${text.slice(at)}` }
+  if (/\n$/.test(match[0])) return { text: `${imports}\n\n${text.slice(0, at)}  ${rules}\n${text.slice(at)}` }
+  // compact-форма: скобка закрыла строку с содержимым — переносим содержимое ниже блока
+  return { text: `${imports}\n\n${text.slice(0, at)}\n  ${rules}\n  ${text.slice(at)}` }
 }

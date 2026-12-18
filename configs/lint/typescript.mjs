@@ -1,9 +1,10 @@
 import { load } from './resolve.mjs';
+import { checkEslintVersion } from './eslint-version.mjs';
 import plugin from './plugin.mjs';
 
 export function typescript(root) {
   const { version } = load(root, 'eslint/package.json');
-  if (!/^9\./.test(version)) throw new Error(`В проекте ${root} установлен ESLint ${version}; установите: npm install -D eslint@9`);
+  checkEslintVersion(root, version);
   const tseslint = load(root, 'typescript-eslint');
   return [{
     files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],

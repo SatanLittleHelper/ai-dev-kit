@@ -131,3 +131,35 @@ describe('kit update: выбор плагинов', () => {
     assert.ok(r.calls.includes('bash mods/install-codex-plugins.sh kit'))
   })
 })
+
+describe('kit update: гонка обновления marketplace в Codex', () => {
+  const CONFLICT = 'Failed to upgrade marketplace `ai-dev-kit`: installed marketplace `ai-dev-kit` changed while auto-upgrade was in flight'
+
+  test('U22 conflict «changed while in flight» ретраится однократно и шаг становится ok', () => {
+    let attempts = 0
+    const r = update(project(chosen('claude', 'codex')), [], {
+      on: line => {
+        if (line !== 'codex plugin marketplace upgrade ai-dev-kit') return undefined
+        attempts += 1
+        return attempts === 1 ? { code: 1, stderr: CONFLICT } : undefined
+      },
+    })
+    assert.equal(attempts, 2)
+    assert.equal(r.step('codex-plugins').status, 'ok')
+    assert.equal(r.report().result, 'ok')
+  })
+
+  test('U23 другая ошибка upgrade не ретраится и остаётся failed', () => {
+    let attempts = 0
+    const r = update(project(chosen('claude', 'codex')), [], {
+      on: line => {
+        if (line !== 'codex plugin marketplace upgrade ai-dev-kit') return undefined
+        attempts += 1
+        return { code: 1, stderr: 'network unreachable' }
+      },
+    })
+    assert.equal(attempts, 1)
+    assert.equal(r.step('codex-plugins').status, 'failed')
+    assert.match(r.step('codex-plugins').reason, /network unreachable|код 1/)
+  })
+})

@@ -146,6 +146,18 @@ describe('lint-configs: поиск проектов', () => {
     assert.deepEqual(rels(root), [['apps/web-e2e', [], false]])
   })
 
+  test('Nx: e2e по имени проекта, когда конфиг и executor в корне', () => {
+    const root = repo({ ...both, 'apps/web-e2e/project.json': JSON.stringify({ targets: { e2e: { command: 'playwright test --config playwright.config.ts' } } }) })
+    assert.deepEqual(rels(root), [['apps/web-e2e', [], false]])
+  })
+
+  test('Nx: e2e по имени таргета и упоминанию playwright/cypress в project.json', () => {
+    const a = repo({ ...both, 'apps/website-test/project.json': JSON.stringify({ name: 'website-test', targets: { e2e: { command: 'npx cypress run' } } }) })
+    assert.deepEqual(rels(a), [['apps/website-test', [], false]])
+    const b = repo({ ...both, 'apps/site/project.json': JSON.stringify({ targets: { test: { executor: '@nx/webpack:webpack' } }, implicitDependencies: ['playwright'] }) })
+    assert.deepEqual(rels(b), [['apps/site', [], false]])
+  })
+
   test('каталог без package.json и project.json не считается проектом', () => {
     const root = repo({ 'package.json': pkg({}, { workspaces: ['apps/*'] }), 'apps/readme/x.md': 'x' })
     assert.deepEqual(scan(root).children, [])

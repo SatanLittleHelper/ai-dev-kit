@@ -58,13 +58,29 @@ test('общие настройки Prettier допускают локально
   assert.equal(output, 'const text = "hello";\n');
 });
 
-test('несовместимая версия ESLint сообщает поддерживаемую версию', async () => {
+const eslintFixture = version => {
   const root = mkdtempSync(join(tmpdir(), 'kit-eslint-version-'));
+  mkdirSync(join(root, 'node_modules', 'eslint'), { recursive: true });
+  writeFileSync(join(root, 'package.json'), '{}');
+  writeFileSync(join(root, 'node_modules', 'eslint', 'package.json'), JSON.stringify({ name: 'eslint', version }));
+  return root;
+};
+
+test('ESLint 9 и 10 проходят гейт набора: peer-зависимости typescript-eslint поддерживают оба', async () => {
+  const { typescript } = await import('../configs/lint/typescript.mjs');
+  for (const version of ['9.39.4', '10.13.0']) {
+    const root = eslintFixture(version);
+    try {
+      // зависимости в фикстуре нет: что гейт пропущен видно по ошибке про typescript-eslint, а не про версию ESLint
+      assert.throws(() => typescript(root), /typescript-eslint/, version);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
+});
+
+test('несовместимая версия ESLint сообщает диапазон наборов и команду установки', async () => {
+  const root = eslintFixture('8.57.1');
   try {
-    mkdirSync(join(root, 'node_modules', 'eslint'), { recursive: true });
-    writeFileSync(join(root, 'package.json'), '{}');
-    writeFileSync(join(root, 'node_modules', 'eslint', 'package.json'), JSON.stringify({ name: 'eslint', version: '10.0.0' }));
     const { typescript } = await import('../configs/lint/typescript.mjs');
-    assert.throws(() => typescript(root), /eslint@9/);
+    assert.throws(() => typescript(root), /ESLint 8\.57\.1[\s\S]*9–10[\s\S]*npm install -D eslint@10/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
