@@ -56,6 +56,33 @@ describe('lint-configs: маркер-блоки', () => {
 
   test('нестандартный экспорт — manual', () => {
     assert.ok('manual' in applyBlocks('module.exports = [];\n', blocks('ts'), ESLINT_OPENER))
-    assert.ok('manual' in applyBlocks('export default [{}];\n', blocks('ts'), ESLINT_OPENER))
+    assert.ok('manual' in applyBlocks('export default config;\n', blocks('ts'), ESLINT_OPENER))
+    // объект-экспорт (Prettier-форма) линтерский опener не берёт
+    assert.ok('manual' in applyBlocks('export default { rules: {} };\n', blocks('ts'), ESLINT_OPENER))
+  })
+
+  test('compact-форма массива: скобка не в конце строки — блок раскрывает её', () => {
+    const source = "import angularConfig from '../../eslint.angular.config.mjs';\n\nexport default [...angularConfig];\n"
+    const once = text(applyBlocks(source, blocks('angular'), ESLINT_OPENER))
+    assert.ok(once.startsWith('// ai-dev-kit:imports:start\n'))
+    assert.match(once, /export default \[\n {2}\/\/ ai-dev-kit:rules:start/)
+    assert.ok(once.includes('...angularConfig];'))
+    assert.equal(text(applyBlocks(once, blocks('angular'), ESLINT_OPENER)), once)
+  })
+
+  test('compact-форма вызова и однострочный массив с объектом', () => {
+    const call = text(applyBlocks("export default tseslint.config([{ rules: {} }]);\n", blocks('ts'), ESLINT_OPENER))
+    assert.ok(call.includes('...ts(kitRoot),'))
+    assert.ok(call.includes('{ rules: {} }'));
+    const arr = text(applyBlocks('export default [{}];\n', blocks('ts'), ESLINT_OPENER))
+    assert.ok(arr.includes('...ts(kitRoot),'))
+    assert.ok(arr.includes('{}];'))
+  })
+
+  test('пробелы после скобки и перевод строки ниже — обычная вставка, не compact', () => {
+    const source = 'export default [   \n  { files: [] },\n];\n'
+    const once = text(applyBlocks(source, blocks('ts'), ESLINT_OPENER))
+    assert.match(once, /export default \[ {3}\n {2}\/\/ ai-dev-kit:rules:start/)
+    assert.ok(once.includes('{ files: [] }'))
   })
 })
