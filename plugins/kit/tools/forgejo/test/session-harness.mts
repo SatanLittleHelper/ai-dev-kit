@@ -74,10 +74,18 @@ export const A_SPEC = hunk('src/a.spec.ts', BODY)
 export const GUIDE = hunk('docs/guide.md', BODY)
 export const PATCH = A_TS + A_SPEC + GUIDE
 
+const BLOCKS: Record<string, string> = { 'src/a.ts': A_TS, 'src/a.spec.ts': A_SPEC, 'docs/guide.md': GUIDE }
+const BRANCH_FILES = Object.keys(BLOCKS).join('\0') + '\0'
+
 export const gitOk: GitFn = args => {
   if (args[0] === 'rev-parse') return { code: 0, stdout: 'h2\n' }
   if (args[0] === 'merge-base') return { code: 0, stdout: 'mb1\n' }
-  if (args[0] === 'diff') return { code: 0, stdout: PATCH }
+  if (args[0] === 'log') return { code: 0, stdout: BRANCH_FILES }
+  if (args[0] === 'diff') {
+    const sep = args.indexOf('--')
+    const stdout = sep === -1 ? PATCH : args.slice(sep + 1).map(path => BLOCKS[path] ?? '').join('')
+    return { code: 0, stdout }
+  }
   return { code: 0, stdout: '' }
 }
 

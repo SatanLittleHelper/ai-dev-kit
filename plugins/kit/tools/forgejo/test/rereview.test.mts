@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { comment, review, thread } from './helpers.mts'
-import { config, gitOk, harness } from './session-harness.mts'
+import { A_TS, config, gitOk, harness } from './session-harness.mts'
 import type { GitFn } from './session-harness.mts'
 
 interface Prepared {
@@ -25,7 +25,7 @@ test('U25: при прошлом ревью на другом коммите д�
   assert.equal(result.mode, 'incremental')
   assert.equal(result.baseSha, 'h1')
   assert.match(result.title, /изменения с вашего ревью/)
-  assert.deepEqual(h.calls.git.find(args => args[0] === 'diff'), ['diff', '-U15', 'h1', 'h2'])
+  assert.deepEqual(h.calls.git.find(args => args[0] === 'diff'), ['diff', '-U15', 'h1', 'h2', '--', 'src/a.ts', 'src/a.spec.ts', 'docs/guide.md'])
 })
 
 test('U26: без прошлого ревью или при совпадении коммитов открывается полный диф', async () => {
@@ -83,4 +83,35 @@ test('U31: подкладываются только треды, чьи стро
   assert.deepEqual([result.seeds[0].filePath, result.seeds[0].lineStart, result.seeds[0].side, result.seeds[0].source], ['src/a.ts', 2, 'new', 'claude-context'])
   assert.match(result.seeds[0].text, /Тут null/)
   assert.ok(h.calls.written['tmp/drafts/pr-42-seeds.json'])
+})
+
+test('U32: инкрементальный диф включает только файлы коммитов ветки, не влитый main', async () => {
+  const git: GitFn = args => (args[0] === 'log' ? { code: 0, stdout: 'src/a.ts\0' } : gitOk(args))
+  const h = harness({ files: config(), git, data: { reviews: { 42: [mine()] } } })
+  const result = await prepared(h)
+  assert.equal(result.mode, 'incremental')
+  assert.deepEqual(h.calls.git.find(args => args[0] === 'log'), ['log', '--no-merges', '--first-parent', '--name-only', '--pretty=format:', '-z', 'h1..h2'])
+  assert.deepEqual(h.calls.git.find(args => args[0] === 'diff'), ['diff', '-U15', 'h1', 'h2', '--', 'src/a.ts'])
+  assert.equal(h.calls.written['tmp/drafts/pr-42.patch'], A_TS)
+})
+
+test('U33: влитый main без авторских изменений даёт пустой диф с предупреждением', async () => {
+  const git: GitFn = args => (args[0] === 'log' ? { code: 0, stdout: '' } : gitOk(args))
+  const h = harness({ files: config(), git, data: { reviews: { 42: [mine()] } } })
+  const result = await prepared(h)
+  assert.equal(result.mode, 'incremental')
+  assert.match(result.warnings.join('\n'), /только вливала main/)
+  assert.equal(h.calls.written['tmp/drafts/pr-42.patch'], '')
+  assert.ok(!h.calls.git.some(args => args[0] === 'diff'))
+})
+
+test('U34: при --full треды подкладываются тоже', async () => {
+  const threads = [
+    thread({ id: '11:src/a.ts:2', path: 'src/a.ts', line: 2, comments: [comment({ author: 'me', body: 'Тут null' })] }),
+    thread({ id: '11:src/b.ts:9', path: 'src/b.ts', line: 9, comments: [comment({ author: 'me', body: 'Нет в дифе' })] }),
+  ]
+  const result = await prepared(harness({ files: config(), git: gitOk, data: { reviews: { 42: [mine()] }, threads: { 42: { threads, general: [] } } } }), '--full')
+  assert.equal(result.mode, 'full')
+  assert.equal(result.seeds.length, 1)
+  assert.match(result.seeds[0].text, /Тут null/)
 })

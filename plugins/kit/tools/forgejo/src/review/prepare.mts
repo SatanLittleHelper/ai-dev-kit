@@ -60,8 +60,17 @@ export interface PrepareResult {
   seeds: Seed[]
 }
 
+// Файлы, которые меняли собственные коммиты ветки между `baseSha` и `headSha`.
+// Прямое сравнение `baseSha..headSha` захватывает и всё влитое в ветку из базовой
+// ветки, поэтому берём только first-parent историю без мержей.
+function branchFiles(git: NonNullable<Shell['git']>, baseSha: string, headSha: string): string[] | null {
+  const log = git(['log', '--no-merges', '--first-parent', '--name-only', '--pretty=format:', '-z', `${baseSha}..${headSha}`])
+  if (log.code !== 0) return null
+  return [...new Set(log.stdout.split('\0').filter(Boolean))]
+}
+
 // Дифф PR локальным git: левый операнд — merge-base с базовой веткой (или коммит прошлого ревью), правый — head PR.
-function localDiff(shell: Shell, pullRef: string, baseRef: string, headSha: string, context: number, baseSha: string | null): string | null {
+function localDiff(shell: Shell, pullRef: string, baseRef: string, headSha: string, context: number, baseSha: string | null, warnings: string[]): string | null {
   const git = shell.git
   if (!git) return null
   if (git(['fetch', 'origin', baseRef]).code !== 0 || git(['fetch', 'origin', pullRef]).code !== 0) return null
@@ -70,7 +79,17 @@ function localDiff(shell: Shell, pullRef: string, baseRef: string, headSha: stri
   checkHead(headSha, fetched.stdout.trim())
   const left = baseSha ?? git(['merge-base', `origin/${baseRef}`, headSha]).stdout.trim()
   if (!left) return null
-  const diff = git(['diff', `-U${context}`, left, headSha])
+  if (baseSha === null) {
+    const diff = git(['diff', `-U${context}`, left, headSha])
+    return diff.code === 0 ? diff.stdout : null
+  }
+  const files = branchFiles(git, baseSha, headSha)
+  if (files === null) return null
+  if (files.length === 0) {
+    warnings.push('с прошлого ревью ветка только вливала main: инкрементальный диф пуст, авторских изменений нет')
+    return ''
+  }
+  const diff = git(['diff', `-U${context}`, left, headSha, '--', ...files])
   return diff.code === 0 ? diff.stdout : null
 }
 
@@ -147,7 +166,7 @@ export async function prepare(provider: ForgeProvider, number: number, shell: Sh
   }
 
   let contextReduced = false
-  let raw = localDiff(shell, provider.pullRef(number), pull.baseRef, pull.headSha, settings.context, baseSha)
+  let raw = localDiff(shell, provider.pullRef(number), pull.baseRef, pull.headSha, settings.context, baseSha, warnings)
   const diffIsLocal = raw !== null
   if (raw === null) {
     contextReduced = true
@@ -162,7 +181,7 @@ export async function prepare(provider: ForgeProvider, number: number, shell: Sh
   shell.writeFile(patchPath, filtered.patch)
 
   const mine = discussion.threads.filter(thread => thread.comments.length > 0 && same(thread.comments[0].author, me))
-  const seeds = baseSha === null ? [] : mine.flatMap(thread => {
+  const seeds = mine.flatMap(thread => {
     const seed = seedOf(thread, me)
     return seed !== null && touches(filtered.patch, seed.filePath, seed.lineStart) ? [seed] : []
   })
