@@ -42,7 +42,7 @@ test('E1 хуки E1: настоящий git push блокируется и за
   assert.notEqual(viaHead.status, 0);
   assert.match(viaHead.stderr, /simplify/);
 
-  for (const stage of ['spec', 'test-plan', 'plan', 'implement', 'simplify', 'check', 'local-test', 'review']) {
+  for (const stage of ['spec', 'plan', 'implement', 'test-plan', 'tests', 'merge', 'simplify', 'check', 'local-test', 'review']) {
     assert.equal(flow(dir, 'skip', stage, '--reason', 'проверка хука').status, 0, stage);
   }
   const allowed = git(dir, 'push', 'origin', 'task-flow-f1');
