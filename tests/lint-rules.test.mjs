@@ -36,8 +36,24 @@ test('запрещает подавления TypeScript', async () => {
 });
 
 test('production-правила не применяются к тестам и stories', async () => {
-  for (const file of ['src/app.spec.ts', 'src/app.test.ts', 'src/app.stories.ts']) {
+  for (const file of ['src/app.spec.ts', 'src/app.test.ts', 'src/app.stories.ts', 'src/app.e2e-spec.ts']) {
     assert.equal((await lint('const x = value!;', '@typescript-eslint/no-non-null-assertion', file)).length, 0);
+  }
+});
+
+test('наборы NestJS и Angular исключают e2e, сохраняя правила для обычных файлов', async () => {
+  const { nestjs } = await import('../configs/lint/nestjs.mjs');
+  const { angular } = await import('../configs/lint/angular.mjs');
+  for (const blocks of [nestjs(root), angular(root)]) {
+    const instance = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: [...typescript(root), ...blocks] });
+    const rule = blocks[0].rules['kit/no-raw-cron'] ? 'kit/no-raw-cron' : 'kit/signal-io';
+    const code = rule === 'kit/no-raw-cron'
+      ? "import { Cron } from '@nestjs/schedule'; class J { @Cron('* * * * *') run() {} }"
+      : "import { Input } from '@angular/core'; class C { @Input() name: string; }";
+    const normal = await instance.lintText(code, { filePath: join(root, 'src/app.ts') });
+    const e2e = await instance.lintText(code, { filePath: join(root, 'src/app.e2e-spec.ts') });
+    assert.ok(normal[0].messages.some(message => message.ruleId === rule), rule);
+    assert.ok(!e2e[0].messages.some(message => message.ruleId === rule), rule);
   }
 });
 

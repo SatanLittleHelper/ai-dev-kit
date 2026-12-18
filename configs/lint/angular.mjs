@@ -6,7 +6,7 @@ export function angular(root, options) {
   const angular = load(root, 'angular-eslint');
   return withIgnores([{
     files: ['**/*.ts'],
-    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts', '**/*.e2e-spec.ts'],
     plugins: { kit: plugin },
     rules: { 'kit/signal-io': 'error', 'kit/external-component-files': 'error' },
   }, {

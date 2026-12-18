@@ -41,6 +41,7 @@ describe('lint-configs: одиночный проект', () => {
     assert.match(text, /kitNestjs\(kitRoot\)/)
     assert.ok(!text.includes('kitAngular'))
     assert.ok(text.includes("'./.claude/ai-dev-kit/configs/lint/typescript.mjs'"))
+    assert.match(text, /import [^\n]+;\n\nconst kitRoot/)
     syntaxOk(root, 'eslint.config.mjs')
   })
 
@@ -50,6 +51,7 @@ describe('lint-configs: одиночный проект', () => {
     const before = read(root, 'eslint.config.mjs')
     assert.equal(status(connectLintConfigs(root), 'eslint.config.mjs'), 'unchanged')
     assert.equal(read(root, 'eslint.config.mjs'), before)
+    assert.match(before, /import [^\n]+;\n\nconst kitRoot/)
   })
 
   test('существующий конфиг: блок вставлен, правила проекта ниже и сохранены', () => {

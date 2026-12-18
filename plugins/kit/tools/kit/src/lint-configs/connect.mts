@@ -64,6 +64,7 @@ function eslintBlocks(dir: string, root: string, kit: string, sets: RuleSet[], w
       "import { fileURLToPath as kitFileURLToPath } from 'node:url';",
       ...sets.map(set => `import { ${set} as ${FACTORY[set]} } from '${importPath(dir, join(kit, 'configs/lint', `${set}.mjs`))}';`),
       ...(withBase ? [`import kitBase from '${importPath(dir, join(root, 'eslint.config.mjs'))}';`] : []),
+      '',
       `const kitRoot = kitFileURLToPath(new URL('${rootPath}/', import.meta.url));`,
     ],
     rules: [...(withBase ? ['...kitBase,'] : []), ...sets.map(set => `...${FACTORY[set]}(kitRoot),`)],

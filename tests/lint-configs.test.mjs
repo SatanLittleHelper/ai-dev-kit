@@ -70,7 +70,7 @@ test('наборы допускают исключение файлов из п�
   assert.equal(kept.messages.filter(message => message.ruleId === 'kit/max-params').length, 1);
   const { nestjs } = await import('../configs/lint/nestjs.mjs');
   const [block] = nestjs(root, { ignores: ['**/legacy/**'] });
-  assert.deepEqual(block.ignores, ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts', '**/legacy/**']);
+  assert.deepEqual(block.ignores, ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts', '**/*.e2e-spec.ts', '**/legacy/**']);
 });
 
 const eslintFixture = version => {
