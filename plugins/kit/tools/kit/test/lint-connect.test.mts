@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,6 +19,9 @@ const repo = (files: Record<string, string>, kit = true): string => {
   if (kit) {
     write(root, KIT_TS, 'export const typescript = () => []\n')
     write(root, KIT_GATE, GATE_SRC)
+    write(root, '.claude/ai-dev-kit/configs/lint/angular.mjs', 'export const angular = () => []\n')
+    write(root, '.claude/ai-dev-kit/configs/lint/nestjs.mjs', 'export const nestjs = () => []\n')
+    write(root, '.claude/ai-dev-kit/configs/prettier.mjs', 'export default {}\n')
   }
   for (const [path, text] of Object.entries(files)) write(root, path, text)
   return root
@@ -32,6 +35,91 @@ const syntaxOk = (root: string, path: string) =>
 const BASE = { typescript: '5', eslint: '9', 'typescript-eslint': '8' }
 
 describe('lint-configs: одиночный проект', () => {
+  test('чистый checkout запускает ESLint и загружает Prettier без исходного кита', t => {
+    const root = repo({ 'package.json': pkg({ ...BASE, prettier: '3' }), 'sample.ts': 'const answer = 42;\n' }, false)
+    const kit = fileURLToPath(new URL('../../../../../', import.meta.url))
+    const modules = join(kit, 'tests/fixtures/lint-consumer/node_modules')
+    if (!existsSync(modules)) return t.skip('установите зависимости tests/fixtures/lint-consumer')
+    symlinkSync(modules, join(root, 'node_modules'))
+    connectLintConfigs(root, kit)
+    const git = (...args: string[]) => {
+      const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+      assert.equal(result.status, 0, result.stderr)
+    }
+    git('init', '-q')
+    git('add', 'package.json', 'sample.ts', '.shared-rules', 'eslint.config.mjs', 'prettier.config.mjs')
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'fixture')
+    const checkout = join(realpathSync(mkdtempSync(join(tmpdir(), 'lint-checkout-'))), 'repo')
+    git('clone', '-q', '--no-local', root, checkout)
+    symlinkSync(modules, join(checkout, 'node_modules'))
+    const lint = spawnSync(process.execPath, [join(modules, 'eslint/bin/eslint.js'), 'sample.ts'], { cwd: checkout, encoding: 'utf8' })
+    assert.equal(lint.status, 0, lint.stderr + lint.stdout)
+    const prettier = spawnSync(process.execPath, ['--input-type=module', '-e', "import('./prettier.config.mjs')"], { cwd: checkout, encoding: 'utf8' })
+    assert.equal(prettier.status, 0, prettier.stderr)
+  })
+  test('копия обновляется, а пользовательские изменения защищены', () => {
+    const root = repo({ 'package.json': pkg(BASE) })
+    connectLintConfigs(root)
+    const local = '.shared-rules/configs/lint/typescript.mjs'
+    assert.equal(read(root, local), read(root, KIT_TS))
+    write(root, KIT_TS, 'export const typescript = () => [1]\n')
+    connectLintConfigs(root)
+    assert.equal(read(root, local), read(root, KIT_TS))
+    write(root, local, 'свои изменения')
+    const report = connectLintConfigs(root)
+    assert.equal(status(report, '.shared-rules'), 'manual')
+    assert.equal(read(root, local), 'свои изменения')
+  })
+
+  test('пользовательский код внутри блока сохраняется и останавливает обновление', () => {
+    const root = repo({ 'package.json': pkg(BASE) })
+    connectLintConfigs(root)
+    const file = 'eslint.config.mjs'
+    const edited = read(root, file).replace('// ai-dev-kit:imports:end', "import custom from './custom.mjs';\n// ai-dev-kit:imports:end")
+    write(root, file, edited)
+    write(root, KIT_TS, 'changed')
+    const previous = read(root, '.shared-rules/configs/lint/typescript.mjs')
+    assert.equal(status(connectLintConfigs(root), file), 'manual')
+    assert.equal(read(root, file), edited)
+    assert.equal(read(root, '.shared-rules/configs/lint/typescript.mjs'), previous)
+  })
+
+  test('игнорируемая копия не создаётся', () => {
+    const root = repo({ 'package.json': pkg(BASE), '.gitignore': '.shared-rules/\n' })
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0)
+    const report = connectLintConfigs(root)
+    assert.equal(status(report, '.shared-rules'), 'manual')
+    assert.equal(existsSync(join(root, '.shared-rules')), false)
+  })
+
+  test('несовместимая версия ESLint не обновляет уже подключённые правила', () => {
+    const root = repo({ 'package.json': pkg(BASE), ...eslintInstalled('9.39.0') })
+    connectLintConfigs(root)
+    const before = read(root, '.shared-rules/configs/lint/typescript.mjs')
+    write(root, KIT_TS, 'новая версия')
+    write(root, 'node_modules/eslint/package.json', JSON.stringify({ name: 'eslint', version: '8.0.0' }))
+    assert.equal(status(connectLintConfigs(root), '.shared-rules'), 'manual')
+    assert.equal(read(root, '.shared-rules/configs/lint/typescript.mjs'), before)
+  })
+
+  test('не удаляет файл, который дополнительно импортирует конфиг проекта', () => {
+    const root = repo({ 'package.json': pkg(BASE), '.claude/ai-dev-kit/configs/lint/extra.mjs': 'export default {}\n' })
+    connectLintConfigs(root)
+    const config = read(root, 'eslint.config.mjs') + "\nimport extra from './.shared-rules/configs/lint/extra.mjs';\n"
+    write(root, 'eslint.config.mjs', config)
+    rmSync(join(root, '.claude/ai-dev-kit/configs/lint/extra.mjs'))
+    assert.equal(status(connectLintConfigs(root), '.shared-rules'), 'manual')
+    assert.ok(existsSync(join(root, '.shared-rules/configs/lint/extra.mjs')))
+  })
+
+  test('старые управляемые импорты переводятся на локальную копию', () => {
+    const root = repo({ 'package.json': pkg(BASE) })
+    connectLintConfigs(root)
+    const file = 'eslint.config.mjs'
+    write(root, file, read(root, file).replace('.shared-rules/', '.claude/ai-dev-kit/'))
+    assert.equal(status(connectLintConfigs(root), file), 'updated')
+    assert.match(read(root, file), /\.shared-rules\/configs\/lint/)
+  })
   test('нет конфига: создаётся, набор по стеку, синтаксис корректен', () => {
     const root = repo({ 'package.json': pkg({ ...BASE, '@nestjs/core': '10' }) })
     const report = connectLintConfigs(root)
@@ -40,7 +128,7 @@ describe('lint-configs: одиночный проект', () => {
     assert.match(text, /kitTypescript\(kitRoot\)/)
     assert.match(text, /kitNestjs\(kitRoot\)/)
     assert.ok(!text.includes('kitAngular'))
-    assert.ok(text.includes("'./.claude/ai-dev-kit/configs/lint/typescript.mjs'"))
+    assert.ok(text.includes("'./.shared-rules/configs/lint/typescript.mjs'"))
     assert.match(text, /import [^\n]+;\n\nconst kitRoot/)
     syntaxOk(root, 'eslint.config.mjs')
   })
@@ -121,7 +209,7 @@ describe('lint-configs: монорепозиторий', () => {
     assert.ok(!web.includes('kitNestjs'))
     assert.ok(web.includes("import kitBase from '../../eslint.config.mjs';"))
     assert.ok(web.includes("new URL('../../', import.meta.url)"))
-    assert.ok(web.includes("'../../.claude/ai-dev-kit/configs/lint/angular.mjs'"))
+    assert.ok(web.includes("'../../.shared-rules/configs/lint/angular.mjs'"))
     for (const app of ['api', 'api2']) {
       const text = read(root, `apps/${app}/eslint.config.mjs`)
       assert.match(text, /kitNestjs\(kitRoot\)/)
@@ -232,7 +320,9 @@ describe('lint-configs: замечания ревью', () => {
     const root = repo({ ...monorepo })
     chmodSync(join(root, 'apps/x'), 0o555)
     try {
-      assert.throws(() => connectLintConfigs(root), /не удалось записать apps\/x\/eslint\.config\.mjs/)
+      assert.throws(() => connectLintConfigs(root), /apps\/x\/eslint\.config\.mjs/)
+      assert.equal(existsSync(join(root, '.shared-rules')), false)
+      assert.equal(existsSync(join(root, 'eslint.config.mjs')), false)
     } finally {
       chmodSync(join(root, 'apps/x'), 0o755)
     }

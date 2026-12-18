@@ -101,13 +101,13 @@ export function writeConventions(options: ConventionOptions): { manual: Manual[]
   create('.prettierrc', render('eslint/prettierrc'))
   create('.prettierignore', render('eslint/prettierignore'))
 
-  const kitLint = join(root, '.claude/ai-dev-kit/configs/lint')
+  const kitLint = join(root, '.shared-rules/configs/lint')
   const hasKitLint = ['typescript.mjs', 'nestjs.mjs'].every(file => existsSync(join(kitLint, file)))
   const eslintConfig = (variant: 'nx' | 'standalone') => {
     const config = render('eslint/base.config.mjs', {}, [variant])
     if (!hasKitLint) return config
     const relativeKit = relative(home, kitLint).replaceAll('\\', '/')
-    const path = relativeKit.startsWith('.') ? relativeKit : `./${relativeKit}`
+    const path = relativeKit.startsWith('./') || relativeKit.startsWith('../') ? relativeKit : `./${relativeKit}`
     const imports = `import { typescript } from '${path}/typescript.mjs';\nimport { nestjs } from '${path}/nestjs.mjs';\n`
     return `${imports}${config.replace('export default [', 'export default [\n  ...typescript(import.meta.dirname),\n  ...nestjs(import.meta.dirname),')}`
   }
