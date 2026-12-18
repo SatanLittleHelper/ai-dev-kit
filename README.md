@@ -203,6 +203,46 @@ bash .claude/ai-dev-kit/rules/build-agents-md.sh
 
 ## Подключение к проекту
 
+### Общие настройки ESLint и Prettier
+
+Настройки лежат в submodule. `kit install` и `kit update` сами подключают их: создают `eslint.config.mjs` и `prettier.config.mjs`, если их нет, а в существующий конфиг вставляют блоки между `// ai-dev-kit:imports:start|end` и `// ai-dev-kit:rules:start|end` — правила проекта остаются ниже и имеют приоритет. В монорепозитории корневой конфиг получает только базу, а каждое приложение — набор своего стека (Angular или NestJS) по его зависимостям. Конфиги в другой форме (`.js`, `.cjs`, `defineConfig`) и настройки Prettier в `.prettierrc` шаг не меняет, а перечисляет в отчёте со строкой для ручного добавления. Зависимости он не ставит: недостающее выводится командой `npm install -D …`. Шаблоны `workspaces`, которые он не разбирает (например, `packages/*/apps/*`), попадают в отчёт отдельной строкой. Файлы линта не входят в журнал отката `kit update --rollback`, их изменения видны в `git diff`. Ручное подключение ниже нужно только для таких случаев.
+
+```bash
+npm install -D eslint@9 typescript typescript-eslint prettier
+```
+
+В корневом `eslint.config.mjs` подключите базу и нужный набор для стека. Правила проекта добавляйте последними — они имеют приоритет:
+
+```js
+import { fileURLToPath } from 'node:url';
+import { typescript } from './.claude/ai-dev-kit/configs/lint/typescript.mjs';
+import { nestjs } from './.claude/ai-dev-kit/configs/lint/nestjs.mjs';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
+
+export default [
+  ...typescript(root),
+  ...nestjs(root),
+  // Дополнительные правила проекта.
+];
+```
+
+Для Angular вместо `nestjs` подключите `angular` из `configs/lint/angular.mjs` и установите `angular-eslint`; для Nx доступен `nx` из `configs/lint/nx.mjs` с зависимостью `@nx/eslint-plugin`. Настройки границ Nx остаются в конфиге проекта. В монорепозитории передавайте в фабрики корень, где установлены зависимости, даже если ESLint запускается из каталога приложения.
+
+Базовый набор требует `interface` для прямых объектных типов и допускает композиции, например `type WithId<T> = T & { id: number }`, объединения и кортежи. Правило синтаксическое: `type Box<T> = { value: T }` тоже нужно записать через `interface`. Набор также запрещает non-null assertion, суффикс `Interface` у типов, отдельные подавления TypeScript и три или более позиционных параметра у функций и методов; конструкторы и сигнатуры исключены. В `*.constants.ts` разрешены импорты, константы и простые выражения; функции, вызовы, классы и исполняемые выражения запрещены, включая вложенные. Эта проверка не гарантирует чистоту импортов или обращений к свойствам. Тесты и stories исключены из новых правил. Любое правило можно переопределить в конфиге проекта.
+
+Prettier можно подключить из `prettier.config.mjs`:
+
+```js
+import config from './.claude/ai-dev-kit/configs/prettier.mjs';
+
+export default { ...config };
+```
+
+Обновляйте ревизию submodule обычной командой `git submodule update --remote .claude/ai-dev-kit` и проверяйте конфигурацию проекта в CI: обновление кита может добавить или изменить правила.
+
+Для разработки самих настроек один раз установите небольшие тестовые зависимости командой `npm install --prefix tests/fixtures/lint-consumer --no-package-lock`. Проверки находятся в `tests/lint-*.test.mjs`. В NestJS scaffold общие правила добавляются к создаваемому конфигу, когда файлы кита доступны в проекте; существующие конфиги он не заменяет.
+
 ### Быстрый способ — одна команда
 
 ```bash

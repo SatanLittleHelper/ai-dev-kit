@@ -11,11 +11,12 @@ import {
 import { QUESTION, type Runner } from '../update.mts'
 import { applyArtifacts, type ApplyResult } from './apply.mts'
 import { KIT_CLI, confirmInstall, type InstallComponent } from './confirm.mts'
+import { connectLintConfigs, lintNotes } from '../lint-configs/connect.mts'
 import { renderInstallText } from './render.mts'
 
 export type InstallOptions = { cwd: string; text: boolean; agents?: string }
 export type InstallContext = { tty: boolean; prompt: (agents: Agent[]) => Agent[] }
-export type InstallStep = { id: string; status: 'ok' | 'failed' | 'skipped'; reason?: string }
+export type InstallStep = { id: string; status: 'ok' | 'failed' | 'skipped'; reason?: string; notes?: string[] }
 export type InstallReport = {
   result: 'ok' | 'failed' | 'blocked' | 'needs-input'
   reason?: string
@@ -111,6 +112,18 @@ function runEffect(effect: Effect, runner: Runner, root: string): InstallStep {
   }
 }
 
+// Подключение конфигов линтера: в процессе, без shell; сбой не фатален для установки агентов.
+function lintConfigsStep(root: string, kit: string): InstallStep {
+  const id = 'lint-configs'
+  try {
+    const report = connectLintConfigs(root, kit)
+    if (report.status === 'skipped') return { id, status: 'skipped', reason: report.reason }
+    return { id, status: 'ok', notes: lintNotes(report) }
+  } catch (error) {
+    return { id, status: 'failed', reason: (error as Error).message }
+  }
+}
+
 export function install(
   options: InstallOptions, runner: Runner, ctx: InstallContext,
 ): { code: 0 | 1 | 2; stdout: string; stderr: string } {
@@ -159,6 +172,10 @@ export function install(
       steps.push(step)
       if (step.status === 'failed' && effect.fatal) aborted = true
     }
+
+    steps.push(aborted
+      ? { id: 'lint-configs', status: 'skipped', reason: 'установка прервана фатальным шагом' }
+      : lintConfigsStep(root, kit))
 
     let files = emptyFiles
     if (aborted) {

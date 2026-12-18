@@ -10,6 +10,20 @@ const has = (root: string, ...paths: string[]) => paths.forEach(path => assert.o
 const lacks = (root: string, ...paths: string[]) => paths.forEach(path => assert.ok(!existsSync(join(root, path)), path))
 const flags = (report: { questions: { flag: string }[] }) => report.questions.map(q => q.flag)
 
+test('каркас подключает общие настройки, когда кит доступен', () => {
+  const root = repo({
+    ...NX_ROOT,
+    '.claude/ai-dev-kit/configs/lint/typescript.mjs': 'export const typescript = () => []',
+    '.claude/ai-dev-kit/configs/lint/nestjs.mjs': 'export const nestjs = () => []',
+  })
+  const outcome = call(root, NX)
+  assert.equal(outcome.code, 0, outcome.stdout)
+  const config = text(root, 'eslint.base.config.mjs')
+  assert.match(config, /ai-dev-kit\/configs\/lint\/typescript\.mjs/)
+  assert.match(config, /enforce-module-boundaries/)
+  assert.match(config, /\.\.\.typescript\(/)
+})
+
 test('C1: standalone получает полный каркас', () => {
   const root = repo()
   const outcome = call(root, STANDALONE)
