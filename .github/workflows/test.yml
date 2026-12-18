@@ -33,6 +33,9 @@ jobs:
       - name: Зависимости тестов Jira
         run: npm ci --prefix plugins/kit/tools/jira
 
+      - name: Зависимости тестов конфигов линтера
+        run: npm install --prefix tests/fixtures/lint-consumer --no-package-lock
+
       - name: Тесты
         run: >-
           node --test
