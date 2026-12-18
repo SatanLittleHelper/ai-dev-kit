@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process'
+import { parallelCommand } from '../src/parallel/command.mts'
+import { defaultGit } from '../src/parallel/git.mts'
 import { statusLine, statuslineArgs } from '../src/statusline.mts'
 import { loadTask } from '../src/task-access.mts'
 import { guard, GUARD_EVENTS } from '../src/guard.mts'
@@ -38,12 +41,17 @@ export interface Io {
   jiraTransition?: JiraTransition
   jiraComment?: JiraComment
   sleep?(ms: number): void
+  exec?(command: string, cwd: string): { code: number }
+  git?(args: string[]): string
 }
 
-const COMMANDS = ['usage', 'start', 'status', 'time', 'forget', 'skip', 'sync', 'restart', 'reset-missing', 'recover-plan', 'upgrade', 'next', 'validate', 'submit', 'wait', 'done', 'guard', 'statusline']
+const COMMANDS = ['usage', 'start', 'status', 'time', 'forget', 'skip', 'sync', 'restart', 'reset-missing', 'recover-plan', 'upgrade', 'next', 'validate', 'submit', 'wait', 'done', 'guard', 'statusline', 'parallel']
 
 // Команды, принимающие один позиционный аргумент: ключ, стадия или событие.
-const POSITIONAL_COMMANDS = ['start', 'skip', 'restart', 'reset-missing', 'done', 'guard']
+const POSITIONAL_COMMANDS = ['start', 'skip', 'restart', 'reset-missing', 'done', 'guard', 'parallel']
+
+// Вывод проверяемой команды уходит в stderr: stdout занят JSON-ответом flow.
+const defaultExec = (command: string, cwd: string): { code: number } => ({ code: spawnSync('sh', ['-c', command], { cwd, stdio: ['ignore', 2, 2] }).status ?? 1 })
 
 function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
   const { cwd } = io
@@ -52,12 +60,13 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
   if (args.gap !== undefined && args.command !== 'time') return blocked('Флаг --gap поддерживается только командой time.')
   if (args.confirmJira && args.command !== 'next') return blocked('Флаг --confirm-jira поддерживается только командой next.')
   if (args.noDryRun && args.command !== 'next' && args.command !== 'done') return blocked('Флаг --no-dry-run поддерживается только командами next и done.')
+  if (args.stage !== undefined && args.command !== 'next') return blocked('Флаг --stage поддерживается только командой next.')
   if (args.type !== undefined && args.command !== 'start') return blocked('Флаг --type поддерживается только командой start.')
   if (args.commentState && args.command !== 'next') return blocked('Флаги --comment-posted и --comment-missing поддерживаются только командой next.')
   if (args.noSubagents && args.command !== 'next') return blocked('Флаг --no-subagents поддерживается только командой next.')
   if (args.confirmJira && !args.task) return blocked('Для --confirm-jira укажите явный ключ через --task.')
 
-  const maxPositional = POSITIONAL_COMMANDS.includes(args.command ?? '') ? 1 : 0
+  const maxPositional = args.command === 'parallel' ? 3 : POSITIONAL_COMMANDS.includes(args.command ?? '') ? 1 : 0
   if (args.positional.length > maxPositional) return blocked(`Лишний аргумент «${args.positional[maxPositional]}».`)
 
   if (!args.command || !COMMANDS.includes(args.command)) return blocked(`Неизвестная команда «${args.command ?? ''}». Доступны: ${COMMANDS.join(', ')}.`)
@@ -108,13 +117,14 @@ function execute(args: ParsedArgs, io: Io, now: Date): FlowResponse {
     case 'reset-missing': return resetMissing({ root, id: args.task, stage: first ?? '', evidence: args.evidence, reason: args.reason, now })
     case 'upgrade': return upgradeTask({ root, id: args.task, reason: args.reason })
     case 'next': return nextPackage({
-      root, id: args.task, now, jiraTransition: io.jiraTransition, jiraComment: io.jiraComment, commentState: args.commentState, confirmJira: args.confirmJira, noDryRun: args.noDryRun, method: args.method, agent: args.agent, noSubagents: args.noSubagents,
+      stage: args.stage, root, id: args.task, now, jiraTransition: io.jiraTransition, jiraComment: io.jiraComment, commentState: args.commentState, confirmJira: args.confirmJira, noDryRun: args.noDryRun, method: args.method, agent: args.agent, noSubagents: args.noSubagents,
     })
     case 'validate': return validateDraft({ root, id: args.task, draft: args.draft, cwd })
-    case 'done': return doneStage({ root, cwd, id: args.task, stage: first ?? '', evidence: args.evidence, prLookup: io.prLookup, jiraTransition: io.jiraTransition, noDryRun: args.noDryRun })
+    case 'done': return doneStage({ root, cwd, id: args.task, stage: first ?? '', evidence: args.evidence, prLookup: io.prLookup, jiraTransition: io.jiraTransition, noDryRun: args.noDryRun, git: io.git })
     case 'guard':
       if (!first || !(GUARD_EVENTS as readonly string[]).includes(first)) return blocked(`Укажите событие: ${GUARD_EVENTS.join(', ')}.`)
       return guard({ root, event: first as GuardEvent, branch: args.branch, stopActive: args.stopActive })
+    case 'parallel': return parallelCommand({ root, id: args.task, positional: args.positional, args, exec: io.exec ?? defaultExec, git: io.git ?? defaultGit(root), now })
     case 'submit': return submitDraft({ root, cwd, id: args.task, draft: args.draft, runners: io.runners ?? defaultRunners, now, agent: args.agent })
     case 'wait': return waitForDecision({ root, id: args.task, timeoutMs, sleep: io.sleep, runners: io.runners ?? defaultRunners, now })
     default: return getStatus({ root, id: args.task })

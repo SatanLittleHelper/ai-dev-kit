@@ -8,6 +8,7 @@ This file defines when and in what order tests are written and run. `rules/base/
 - Bug fixes start with a failing regression test.
 - Scoped red/green runs happen throughout the task: after each step, run the single test file you are working on. A project rule that forbids running tests automatically applies to the full suite and e2e, not to this loop.
 - The agent does not run the full build/type-check/lint/whole-suite pass at all — neither per task nor once at the end of the plan. The full set is verified by the project's pre-push hook and the PR-stage CI: failures surface when the branch is pushed and the PR is created. The TDD scoped red/green runs stay required throughout — these are different checks.
+- A new module may get a stub before the red run: same exports and signatures, bodies that throw «not implemented». Red counts only when the test fails on behavior, never on a missing module, broken import, config or dependency; creating the stub is preparation, not implementation. Do not write real implementation before the red is observed.
 - A change that touches only Markdown files skips the TDD loop entirely (`rules/base/testing.md` → Scope).
 - If the layer a change needs has no test infrastructure, follow `rules/base/testing.md` → "Missing Test Infrastructure": stop and insist on adding it. The test is never dropped.
 - A review may add a test directly for a pre-existing gap or a merge regression; this is the only exception to test-first.

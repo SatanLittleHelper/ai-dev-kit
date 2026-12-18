@@ -21,13 +21,21 @@ export interface ParsedArgs {
   sessionLog?: string
   since?: string
   until?: string
+  stage?: string
+  id?: string
+  kind?: string
+  runCommand?: string
+  skip?: string
+  unavailable?: string
+  what?: string
+  commands?: string
   gap?: string
   check?: boolean
   byStage?: boolean
   error?: string
 }
 
-const VALUE_FLAGS = { '--type': 'type', '--branch': 'branch', '--method': 'method', '--agent': 'agent', '--evidence': 'evidence', '--task': 'task', '--reason': 'reason', '--step-dir': 'stepDir', '--draft': 'draft', '--timeout': 'timeout', '--gap': 'gap', '--session-log': 'sessionLog', '--since': 'since', '--until': 'until' } as const
+const VALUE_FLAGS = { '--type': 'type', '--branch': 'branch', '--method': 'method', '--agent': 'agent', '--evidence': 'evidence', '--task': 'task', '--reason': 'reason', '--step-dir': 'stepDir', '--draft': 'draft', '--timeout': 'timeout', '--gap': 'gap', '--session-log': 'sessionLog', '--since': 'since', '--until': 'until', '--stage': 'stage', '--id': 'id', '--kind': 'kind', '--command': 'runCommand', '--skip': 'skip', '--unavailable': 'unavailable', '--what': 'what', '--commands': 'commands' } as const
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const parsed: ParsedArgs = { positional: [], noTracker: false, text: false }

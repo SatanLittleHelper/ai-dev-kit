@@ -12,6 +12,10 @@ This file is Stage B of two-stage planning; Stage A is `rules/skills/writing-tes
 
 **Exception — small task (a plan of a single task):** there is no separate test plan and no Stage B draft: the test cases are the first part of this plan (`## Тест-кейсы`), approved together with it. See `rules/skills/writing-test-plans.md` → "Small task: one combined document". The self-check and review `<inputs>` below then treat that section as the approved test plan for ID traceability (every ID in exactly one task — here, Task 1).
 
+## Маршрут parallel (новые полные задачи)
+
+План реализации пишется до тест-плана, не ссылается на его ID и не сопоставляет их задачам (`flow` на этом маршруте возвращает режим тест-плана `none`). Каждая задача плана связывается со спекой строкой `**Требования:** R<N>` (или `**Не относится:** R<N>`), чтобы `flow` проверил, что каждое требование спеки охвачено планом реализации; общие контракты, которые должны совпадать с тест-планом, помечаются строкой `Контракт: <имя> = <значение>`. Интеграционные и e2e-тесты пишет отдельная ветка по тест-плану; в плане реализации только unit и скриншотные тесты.
+
 ## Required plan
 
 Include: goal, architecture, file map, implementation tasks, constraints, and a `## Проверка` section listing the project's build/lint/test commands — they are run by the project's pre-push hook and the PR-stage CI, not by the agent. Every task must show concrete before/after code (or the full new file), not only prose. Test cases are not redesigned here: each test-worthy task references test IDs from the approved test plan, shows their test code before the implementation, and follows TDD. Excluded layers from `rules/base/testing.md` need no test block.

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { closeStage, skipStage, startTask } from '../src/flow.mts'
-import { begin, expectOk, tempRoot } from './support.mts'
+import { begin, expectOk, tempRoot, toLegacy } from './support.mts'
 
 const STEP_DIR = 'docs/feat/steps/step-a'
 const ROADMAP = 'docs/feat/roadmap-state.json'
@@ -20,6 +20,7 @@ function project(steps: object[] = [step('A2'), step('B1')], id = 'A2') {
   const root = tempRoot()
   write(root, ROADMAP, `${JSON.stringify({ feature: 'feat', updatedAt: '2026-01-01T00:00:00.000Z', steps }, null, 2)}\n`)
   expectOk(startTask({ root, id, noTracker: true, stepDir: STEP_DIR }))
+  toLegacy(root, id)
   return root
 }
 

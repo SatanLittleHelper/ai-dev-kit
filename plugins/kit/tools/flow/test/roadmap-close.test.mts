@@ -8,7 +8,7 @@ import { startTask } from '../src/flow.mts'
 import type { JiraTransition } from '../src/jira-transition.mts'
 import { nextPackage } from '../src/next.mts'
 import type { PrInfo, PrLookup } from '../src/pr.mts'
-import { closeThrough, expectAgentPackage, expectBlocked, expectOk, initTestRepository, reach, readStateFile, seed, stageOf, tempRoot } from './support.mts'
+import { closeThrough, expectAgentPackage, expectBlocked, expectOk, initTestRepository, reach, readStateFile, seed, stageOf, tempRoot, toLegacy } from './support.mts'
 
 const STEP_DIR = 'docs/feat/steps/step-a'
 const FOLDER = `${STEP_DIR}/`
@@ -34,6 +34,7 @@ function atPr({ id = 'A0', stepDir = STEP_DIR, jira = false, steps }: { id?: str
     writeFileSync(join(root, 'tmp', 'flow', `${id}.json`), JSON.stringify({ ...state, tracker: 'jira', ...(stepDir ? { stepDir } : {}) }))
   } else {
     expectOk(startTask({ root, id, noTracker: true, ...(stepDir ? { stepDir } : {}) }))
+  toLegacy(root, id)
   }
   closeThrough(root, id, 'review')
   if (steps) writeRoadmap(root, steps)
@@ -176,6 +177,7 @@ test('A0 U10: сбой при start даёт предупреждение, ра�
 test('A0 U11: предупреждение доходит и в ответах, обходящих ok()', () => {
   const root = gitRepo()
   flow(root, 'start', 'A0', '--no-tracker', '--step-dir', STEP_DIR)
+  toLegacy(root, 'A0')
   reach(root, 'A0', 'implement')
   writeRaw(root, '{ broken')
 

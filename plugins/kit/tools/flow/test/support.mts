@@ -37,8 +37,18 @@ export function seed(root: string, id: string, overrides: Stage[] = []): TaskSta
   return state
 }
 
+// Задача прежней модели (линейные стадии): новые задачи идут по маршруту parallel, а эти тесты проверяют прежнее поведение.
+export function toLegacy(root: string, id: string): void {
+  const state = readStateFile(root, id)
+  delete state.route
+  delete state.parallel
+  state.stages = STAGE_NAMES.map((name): Stage => state.stages.find(stage => stage.name === name) ?? { name, status: 'pending' })
+  writeFileSync(statePath(root, id), JSON.stringify(state))
+}
+
 export function begin(root: string, id = 'A1'): void {
   expectOk(startTask({ root, id, noTracker: true }))
+  toLegacy(root, id)
 }
 
 export function expectOk(response: FlowResponse): OkResponse {

@@ -15,6 +15,10 @@ Inside a task the next document starts by the flow's stage order (`task-flow`). 
 - If the user explicitly requests visual annotation, save the current design and use the annotation UI; otherwise use text.
 - **Write the design spec in Russian** — see `rules/base/workflow-and-misc.md` → "Documentation Language". Applies even inside the draft, not only the saved file; only code blocks/identifiers stay as-is.
 
+## Формат спеки для маршрута parallel
+
+Спека содержит раздел `## Требования` с нумерованным списком: `flow` сопоставляет номера с разделами `## R<N> · …` тест-плана и со строками `**Требования:** R<N>` плана реализации (`flow parallel`, `rules/skills/writing-plans.md` → «Маршрут parallel»).
+
 ## Каждое содержание живёт в одном документе
 
 Спека описывает требования, решения и критерии успеха без полного кода тестов. Код тестов и команды относятся к плану реализации, поведение тестов — к тест-плану. Внутри задачи `flow validate` блокирует копии от 8 строк и 400 символов, совпадающие с документами предыдущих стадий; обоснованное исключение — парные строки `<!-- duplicate-check:ignore причина -->` и `<!-- duplicate-check:end -->`.

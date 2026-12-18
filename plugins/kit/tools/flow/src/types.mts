@@ -2,6 +2,7 @@ import type { AgentStageName, DocumentStageName, ImplementMethod, StageName, Tas
 import type { BugDecision } from './decision.mts'
 import type { HistoryEntry } from './history.mts'
 import type { RuleText } from './rules.mts'
+import type { ParallelState } from './parallel/types.mts'
 import type { Stack } from './stack.mts'
 
 export type StageStatus = 'pending' | 'done' | 'skipped'
@@ -19,6 +20,9 @@ export interface Disagreement { stage: DocumentStageName; target: string; note: 
 export interface TaskState {
   id: string
   type?: TaskType
+  // Маршрут с параллельными ветками реализации и тестирования; у прежних задач поля нет.
+  route?: 'parallel'
+  parallel?: ParallelState
   // Тип ещё предстоит узнать из тикета; у задач, начатых раньше, поля нет и маршрут не меняется.
   detectType?: true
   decision?: BugDecision
@@ -60,6 +64,7 @@ export interface OkResponse {
   task: string
   stages: Stage[]
   current: StageName | null
+  active?: StageName[]
   completed: boolean
   type?: 'bug' | 'quick'
   instruction?: string

@@ -33,7 +33,7 @@ function bugLines(decision: BugDecision | undefined, diagnosisPath: string | und
 
 const NATIVE_SIMPLIFY_AGENTS = ['claude']
 
-export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { disagreements?: string[]; method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string; quick?: boolean; closeCommand?: string; decision?: BugDecision; diagnosisPath?: string } = {}): AgentPackage {
+export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr', options: { disagreements?: string[]; method?: ImplementMethod; agent?: string; planPath?: string; stepDir?: string; quick?: boolean; closeCommand?: string; decision?: BugDecision; diagnosisPath?: string; parallel?: boolean } = {}): AgentPackage {
   if (stage === 'review') {
     return { stage, instructions: [
       'Ревью кода запускает код: выполните flow submit, затем flow wait.',
@@ -67,6 +67,19 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
       ...bugLines(options.decision, options.diagnosisPath),
       'Ревью кода на этой стадии не делается и полные прогоны не запускаются: red/green по одному файлу идут внутри задач, полный набор тестов и сборки проверяют pre-push проекта и CI на этапе PR.',
       `Запишите в файл ${path} выполненные команды и их итог, затем: flow done implement --evidence ${path}.`,
+      ...(options.parallel ? ['Маршрут parallel: после flow done зафиксируйте результат ветки командой flow parallel result implement --id <идентификатор>.'] : []),
+    ] }
+  }
+  if (stage === 'tests') {
+    return { stage, evidencePath: path, instructions: [
+      'Напишите интеграционные и e2e-тесты по спеке и согласованному тест-плану: поведение по спеке, а не по деталям реализации. Для каждого карточного ID — один тест нужного уровня; недостающую инфраструктуру не заменяйте более слабым уровнем.',
+      `${close} Затем зафиксируйте результат ветки: flow parallel result tests --id <идентификатор>.`,
+    ] }
+  }
+  if (stage === 'merge') {
+    return { stage, evidencePath: path, instructions: [
+      'Выполните общий прогон всех новых тестов: flow parallel run begin --id <идентификатор>, затем для каждого вида flow parallel run entry --kind <unit|screenshot|integration|e2e> --command "<команда>", затем flow parallel run finish. Неуспех — причину исправляет соответствующая ветка, затем прогон повторяется целиком.',
+      `${close} Закрытие возможно только после успешного общего прогона.`,
     ] }
   }
   if (stage === 'simplify') {

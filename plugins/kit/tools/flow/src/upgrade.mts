@@ -1,6 +1,6 @@
 import { mark } from './history.mts'
 import { blocked, ok } from './responses.mts'
-import { STAGE_NAMES } from './stages.mts'
+import { adoptParallelRoute } from './parallel/route.mts'
 import { writeState } from './store.mts'
 import { loadTask, selectTask, withTaskLock } from './task-access.mts'
 import type { FlowResponse } from './types.mts'
@@ -30,7 +30,7 @@ function upgrade(root: string, id: string, reason: string | undefined): FlowResp
   }
 
   state.type = 'task'
-  state.stages = STAGE_NAMES.map(name => state.stages.find(stage => stage.name === name) ?? { name, status: 'pending' as const })
+  adoptParallelRoute(state)
   delete state.method
   mark(state, 'upgrade', undefined, undefined, why)
   writeState(root, state)

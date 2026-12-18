@@ -7,6 +7,8 @@ import { mark } from './history.mts'
 import { releaseSessionView } from './plan-review.mts'
 import { blocked, currentStage, ok } from './responses.mts'
 import { DOCUMENT_STAGES, TASK_TYPES, stageNamesFor } from './stages.mts'
+import { activeStages, adoptParallelRoute, prerequisites } from './parallel/route.mts'
+import { recoveryNote } from './parallel/recovery.mts'
 import type { StageName, TaskType } from './stages.mts'
 import { CorruptedState, isValidId, readState, writeState } from './store.mts'
 import { loadTask, selectTask, withTaskLock } from './task-access.mts'
@@ -52,6 +54,7 @@ export function startTask({ root, id, noTracker = false, stepDir, type, reason }
     ...(dir ? { stepDir: dir } : {}),
     stages: stageNamesFor(type as TaskType | undefined).map(initial),
   }
+  if (!state.detectType && state.type !== 'bug' && state.type !== 'quick') adoptParallelRoute(state)
   mark(state, 'start', undefined, undefined, type === 'quick' ? why : undefined)
   writeState(root, state)
 
@@ -64,7 +67,9 @@ export function getStatus({ root, id }: { root: string; id?: string }): FlowResp
   return withTaskLock(root, loaded.state.id, () => {
     const fresh = loadTask({ root, id: loaded.state.id })
     if (!('state' in fresh)) return fresh.response
-    return ok(fresh.state, fresh.reset)
+    const response = ok(fresh.state, fresh.reset)
+    const note = fresh.state.route === 'parallel' ? recoveryNote(root, fresh.state) : undefined
+    return note ? { ...response, instruction: note } : response
   })
 }
 
@@ -74,6 +79,12 @@ export function selectStage(state: TaskState, stage: string): Stage | BlockedRes
   if (!target) return blocked(`Неизвестная стадия «${stage}». Допустимые: ${state.stages.map(candidate => candidate.name).join(', ')}.`)
 
   if (target.status !== 'pending') return blocked(`Стадия ${target.name} уже ${target.status === 'done' ? 'закрыта' : 'пропущена'}.`)
+
+  if (state.route === 'parallel') {
+    if (activeStages(state).includes(target.name)) return target
+    const waiting = prerequisites(target.name).filter(name => state.stages.find(stage => stage.name === name)?.status === 'pending')
+    return blocked(`Сначала завершите стадии ${waiting.join(', ')}: стадия ${target.name} ждёт их.`)
+  }
 
   const current = currentStage(state)
   if (current !== target.name) return blocked(`Сначала завершите стадию ${current}: стадия ${target.name} идёт позже.`)
@@ -137,6 +148,7 @@ function skip(root: string, id: string, stage: string, reason?: string, priorRes
 
   const why = reason?.trim()
   if (!why) return blocked(`Для пропуска стадии ${target.name} нужна причина.`)
+  if (state.route === 'parallel' && target.name === 'test-plan' && /^combined/.test(why)) return blocked('На маршруте parallel тестовая ветка отдельная: объединённый план не применяется. Если интеграционные и e2e-проверки неприменимы, документируйте причины в тест-плане и согласуйте его.')
 
   // Ранее согласованный документ остаётся защищённым от последующих изменений.
   const approved = DOCUMENT_STAGES.has(target.name) ? /^approved:\s*(\S+)/.exec(why)?.[1] : undefined
