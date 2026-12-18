@@ -124,8 +124,8 @@ function summaryOf(thread: Thread, me: string): ThreadSummary {
 function seedOf(thread: Thread, me: string): Seed | null {
   if (thread.resolved || thread.path === undefined || thread.line === undefined) return null
   const last = thread.comments.at(-1) as Comment
-  const reply = same(last.author, me) ? '' : `\nОтвет автора: ${last.body}`
-  return { filePath: thread.path, lineStart: thread.line, lineEnd: thread.line, side: 'new', source: 'claude-context', text: `${CONTEXT_NOTE_PREFIX} ${thread.comments[0].body}${reply}` }
+  const reply = same(last.author, me) ? '' : `\n\n---\n\n**Ответ @${last.author}:**\n\n${last.body}`
+  return { filePath: thread.path, lineStart: thread.line, lineEnd: thread.line, side: 'new', source: 'claude-context', text: `${CONTEXT_NOTE_PREFIX}\n\n${thread.comments[0].body}${reply}` }
 }
 
 // --checkout: переключить чистое рабочее дерево на head PR, чтобы объяснения вне диффа шли по нужной ветке.
