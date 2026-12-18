@@ -147,6 +147,13 @@ test('U39: пояснение публикуется в сессию с теми
   assert.deepEqual(server.state.posted, [{ source: 'claude', type: 'comment', scope: 'line', filePath: 'src/a.ts', lineStart: 2, lineEnd: 3, side: 'new', text: 'Пояснение' }])
 })
 
+test('прошлое замечание передаётся Plannotator как контекст', async () => {
+  const server = sessionServer()
+  const h = harness({ files: answer([{ filePath: 'src/a.ts', lineStart: 2, lineEnd: 2, side: 'new', source: 'claude-context', text: 'Прошлое замечание' }]), session: server.handler })
+  assert.equal(await h.exec('pr', 'session', 'answer', '--url', URL_ARG, '--file', ANSWER_FILE), 0)
+  assert.equal(server.state.posted[0].role, 'context')
+})
+
 test('U40: некорректный файл ответа отклоняется кодом 2', async () => {
   const server = sessionServer()
   for (const bad of [[{ filePath: 'src/a.ts', lineStart: 2, lineEnd: 2, side: 'new', text: '' }], [{ filePath: 'src/a.ts', lineStart: 'x', lineEnd: 2, side: 'new', text: 'ок' }]]) {

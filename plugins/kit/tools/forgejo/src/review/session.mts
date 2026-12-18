@@ -123,7 +123,7 @@ export async function readDraft(io: SessionIo, base: string): Promise<Draft> {
 }
 
 export async function postAnnotation(io: SessionIo, base: string, out: Out): Promise<void> {
-  await request(io, 'POST', `${base}/api/external-annotations`, JSON.stringify({ source: out.source, type: 'comment', scope: 'line', filePath: out.filePath, lineStart: out.lineStart, lineEnd: out.lineEnd, side: out.side, text: out.text }))
+  await request(io, 'POST', `${base}/api/external-annotations`, JSON.stringify({ source: out.source, ...(out.source === 'claude-context' ? { role: 'context' } : {}), type: 'comment', scope: 'line', filePath: out.filePath, lineStart: out.lineStart, lineEnd: out.lineEnd, side: out.side, text: out.text }))
 }
 
 // Вопрос ревьюера к агенту: своя аннотация (без source), с номерами строк и без предложения кода.
