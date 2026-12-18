@@ -40,6 +40,17 @@ test('I5 AGENTS.md без блока: блок дописывается в ко�
   assert.ok(files['AGENTS.md'].startsWith(`мои правила\n\n${START}\n`))
 })
 
+test('правило Raw SQL переносится буквально при создании и замене блока', () => {
+  const source = kitFiles()['.claude/ai-dev-kit/rules/base/workflow-and-misc.md']
+  const line = source.split('\n').find(value => value.includes('**Raw SQL'))
+  assert.ok(line)
+  assert.ok(line.includes('`*.constants.ts`'))
+  assert.ok(line.includes(' ('))
+  for (const seed of [{}, { 'AGENTS.md': `${START}\nстарое\n${END}\n` }]) {
+    assert.ok(assertParity(seed)['AGENTS.md'].split('\n').includes(line))
+  }
+})
+
 test('U2 артефакт возвращается только для устаревшего файла', () => {
   const ready = expected(kitFiles(), projectArtifacts(adapter, entries(), kitFiles()))
   assert.ok(ready['.codex/hooks.json'], 'адаптер создаёт файл хуков Codex')

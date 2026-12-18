@@ -9,7 +9,7 @@ export function typescript(root, options) {
   const tseslint = load(root, 'typescript-eslint');
   return withIgnores([{
     files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],
-    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts', '**/*.e2e-spec.ts'],
     languageOptions: { parser: tseslint.parser },
     plugins: { '@typescript-eslint': tseslint.plugin, kit: plugin },
     rules: {
@@ -26,7 +26,7 @@ export function typescript(root, options) {
     },
   }, {
     files: ['**/*.constants.ts'],
-    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.stories.ts', '**/*.e2e-spec.ts'],
     rules: { 'kit/constants-only': 'error' },
   }], options?.ignores);
 }
