@@ -82,6 +82,58 @@ describe('lint-configs: поиск проектов', () => {
     assert.deepEqual(rels(root), [['apps/a', [], true]])
   })
 
+  test('Nx без package.json: стек из project.json, когда в корне оба стека', () => {
+    const root = repo({
+      'package.json': pkg({ typescript: '5', '@nestjs/core': '10', '@angular/core': '19' }),
+      'nx.json': '{}',
+      'apps/web/project.json': JSON.stringify({ targets: { build: { executor: '@angular/build:application' } } }),
+      'apps/admin/project.json': JSON.stringify({ targets: { build: { builder: '@angular-devkit/build-angular:application' } } }),
+    })
+    assert.deepEqual(rels(root), [['apps/admin', ['angular'], false], ['apps/web', ['angular'], false]])
+  })
+
+  test('Nx без package.json: Nest по nest-cli.json, когда executor\'ы нестековые', () => {
+    const root = repo({
+      'package.json': pkg({ typescript: '5', '@nestjs/core': '10', '@angular/core': '19' }),
+      'nx.json': '{}',
+      'apps/api/project.json': JSON.stringify({ targets: { build: { executor: '@nx/webpack:webpack' } } }),
+      'apps/api/nest-cli.json': '{}',
+    })
+    assert.deepEqual(rels(root), [['apps/api', ['nestjs'], false]])
+  })
+
+  test('Nx без package.json: смешанные executor\'ы одного project.json — неоднозначность', () => {
+    const root = repo({
+      'package.json': pkg({ typescript: '5', '@nestjs/core': '10', '@angular/core': '19' }),
+      'nx.json': '{}',
+      'apps/a/project.json': JSON.stringify({
+        targets: {
+          build: { executor: '@nx/nest:build' },
+          test: { executor: '@angular-devkit/build-angular:karma' },
+        },
+      }),
+    })
+    assert.deepEqual(rels(root), [['apps/a', [], true]])
+  })
+
+  test('project.json в формате JSONC (комментарии Nx) разбирается', () => {
+    const root = repo({
+      'package.json': pkg({ typescript: '5', '@nestjs/core': '10', '@angular/core': '19' }),
+      'nx.json': '{}',
+      'apps/a/project.json': '{\n  // "test" отключён\n  "targets": { "build": { "executor": "@angular/build:application", }, },\n}\n',
+    })
+    assert.deepEqual(rels(root), [['apps/a', ['angular'], false]])
+  })
+
+  test('свой package.json сильнее project.json: стек только из зависимостей', () => {
+    const root = repo({
+      'package.json': pkg({ typescript: '5', '@angular/core': '19' }, { workspaces: ['apps/*'] }),
+      'apps/a/package.json': pkg({ '@nestjs/core': '10' }),
+      'apps/a/project.json': JSON.stringify({ targets: { build: { executor: '@angular/build:application' } } }),
+    })
+    assert.deepEqual(rels(root), [['apps/a', ['nestjs'], false]])
+  })
+
   test('каталог без package.json и project.json не считается проектом', () => {
     const root = repo({ 'package.json': pkg({}, { workspaces: ['apps/*'] }), 'apps/readme/x.md': 'x' })
     assert.deepEqual(scan(root).children, [])

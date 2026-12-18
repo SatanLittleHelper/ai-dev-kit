@@ -115,7 +115,7 @@ export function connectLintConfigs(root: string, kit: string = join(root, SUBMOD
     for (const child of ws.children) {
       if (child.ambiguous) {
         planned.push(manual(ws, join(child.rel, 'eslint.config.mjs'),
-          'в корне оба стека (Angular и NestJS), а у проекта нет своего package.json: подключите нужный набор вручную по README'))
+          'стек не распознан по своему package.json и project.json (в корне оба стека): подключите нужный набор вручную по README'))
       } else if (child.stacks.length) {
         child.stacks.forEach(stack => used.add(stack))
         planned.push(planEslint(ws, kit, child.dir, child.stacks, rootReady))
