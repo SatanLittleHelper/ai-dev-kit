@@ -3,7 +3,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { renderEstimate } from './estimate.mts'
 import { isInside } from './archive.mts'
 import { locateStep } from './locate.mts'
-import { serializeState, writeIfUnchanged } from './state.mts'
+import { updateStateText, writeIfUnchanged } from './state.mts'
 import { blocked, errorMessage, ok, STATUSES } from './types.mts'
 import type { CommandResponse, Range } from './types.mts'
 
@@ -118,7 +118,7 @@ export function markStep(root: string, id: string, options: MarkOptions, hooks?:
     }
     try {
       hooks?.beforeWrite?.(ref.stateFile)
-      writeIfUnchanged(ref.stateFile, stateText, serializeState(state))
+      writeIfUnchanged(ref.stateFile, stateText, updateStateText(stateText, state))
     } catch (error) {
       if (changedMarkdown) {
         try {

@@ -10,9 +10,11 @@ import { setStepTicket } from '../src/ticket.mts'
 test('U5: ключ назначается одному шагу и сохраняет его идентичность', () => {
   const root = tempDir()
   write(root, 'docs/rm/2026-01-01-rm-roadmap.md', roadmapMd(stepLine('A1', { jira: 'TBD' }), stepLine('A2', { jira: 'TBD' })))
-  write(root, 'docs/rm/roadmap-state.json', stateJson([stepState('A1'), stepState('A2', { title: 'Второй' })], 'rm'))
+  const original = stateJson([stepState('A1'), stepState('A2', { title: 'Второй' })], 'rm').replaceAll('\"dependsOn\": []', '\"dependsOn\": [ ]').replaceAll('\n', '\r\n')
+  write(root, 'docs/rm/roadmap-state.json', original)
   assert.equal(setStepTicket(root, 'A1', { roadmap: 'rm', key: 'ACD-101' }).result, 'ok')
   assert.match(read(root, 'docs/rm/2026-01-01-rm-roadmap.md'), /A1[^\n]*ACD-101/)
+  assert.equal(read(root, 'docs/rm/roadmap-state.json'), original.replace('\"ticket\": \"TBD\"', '\"ticket\": \"ACD-101\"'))
   const state = JSON.parse(read(root, 'docs/rm/roadmap-state.json'))
   assert.deepEqual(state.steps, [stepState('A1', { ticket: 'ACD-101' }), stepState('A2', { title: 'Второй' })])
   assert.deepEqual(parseRoadmap(read(root, 'docs/rm/2026-01-01-rm-roadmap.md')).steps.map(step => step.ticket), ['ACD-101', 'TBD'])
