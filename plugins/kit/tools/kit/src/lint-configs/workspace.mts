@@ -14,6 +14,11 @@ const STACK_EXECUTORS: Record<Stack, string[]> = {
   nestjs: ['@nestjs/', '@nx/nest'],
 }
 const STACK_FILES: Record<Stack, string> = { angular: 'angular.json', nestjs: 'nest-cli.json' }
+// Теги Nx как запасной признак стека, если executor'ы его не выдали (например, цели на tsc/tsx).
+const STACK_TAGS: Record<Stack, string[]> = { angular: ['platform:web', 'platform:browser'], nestjs: ['platform:node'] }
+// E2E-приложения (Playwright, Cypress) стека не имеют: их подключать не к чему.
+const E2E_EXECUTORS = ['@nx/playwright', '@nx/cypress']
+const E2E_FILES = ['playwright.config.ts', 'playwright.config.js', 'playwright.config.mjs', 'cypress.config.ts', 'cypress.config.js', 'cypress.config.mjs']
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git', '.claude', 'tmp'])
 const NX_GLOBS = ['apps/*', 'libs/*', 'packages/*']
 
@@ -87,6 +92,22 @@ function stacksFromProject(dir: string): Stack[] {
   )
 }
 
+function projectTags(dir: string): string[] {
+  const tags = readJsonc(join(dir, 'project.json'))?.tags
+  return Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === 'string') : []
+}
+
+// Теги работают только среди стеков, реально лежащих в корне: иначе они ничего не подключат.
+function stacksFromTags(dir: string, rootStacks: Stack[]): Stack[] {
+  const tags = projectTags(dir)
+  return rootStacks.filter(stack => STACK_TAGS[stack].some(tag => tags.includes(tag)))
+}
+
+function isE2e(dir: string): boolean {
+  return projectExecutors(dir).some(executor => E2E_EXECUTORS.some(prefix => executor.startsWith(prefix)))
+    || E2E_FILES.some(file => existsSync(join(dir, file)))
+}
+
 function depNames(pkg: Pkg | undefined): string[] {
   if (!pkg) return []
   return ['dependencies', 'devDependencies', 'peerDependencies']
@@ -153,6 +174,11 @@ export function scan(root: string): Workspace {
     // если не распознан — берётся из корня; неопознанные два стека — неоднозначность
     const detected = stacksFromProject(dir)
     if (detected.length === 1) return { dir, rel, stacks: detected, ambiguous: false }
+    if (!detected.length) {
+      if (isE2e(dir)) return { dir, rel, stacks: [], ambiguous: false }
+      const tagged = stacksFromTags(dir, rootStacks)
+      if (tagged.length === 1) return { dir, rel, stacks: tagged, ambiguous: false }
+    }
     return rootStacks.length > 1 || detected.length > 1
       ? { dir, rel, stacks: [], ambiguous: true }
       : { dir, rel, stacks: rootStacks, ambiguous: false }

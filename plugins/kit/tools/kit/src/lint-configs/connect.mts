@@ -69,7 +69,7 @@ function planPrettier(ws: Workspace, kit: string): Planned | undefined {
   const foreign = readdirSync(ws.root).find(name => /^\.prettierrc(\.|$)/.test(name))
     ?? (readPackage(ws.root)?.prettier !== undefined ? 'package.json' : undefined)
   if (foreign) {
-    return manual(ws, 'prettier.config.mjs', `настройки Prettier лежат в ${foreign}: подключите configs/prettier.mjs вручную по README`)
+    return manual(ws, 'prettier.config.mjs', `настройки Prettier лежат в ${foreign}: перенесите их в prettier.config.mjs после ...kitPrettier и удалите ${foreign}: после этого шаг сам подключит конфиг кита`)
   }
   const blocks = (): Blocks => ({
     imports: [`import kitPrettier from '${importPath(ws.root, join(kit, 'configs/prettier.mjs'))}';`],
@@ -115,7 +115,7 @@ export function connectLintConfigs(root: string, kit: string = join(root, SUBMOD
     for (const child of ws.children) {
       if (child.ambiguous) {
         planned.push(manual(ws, join(child.rel, 'eslint.config.mjs'),
-          'стек не распознан по своему package.json и project.json (в корне оба стека): подключите нужный набор вручную по README'))
+          'стек не распознан по своему package.json и project.json (в корне оба стека): подключите нужный набор вручную по README (маркеры ai-dev-kit, вставленные один раз, возвращают автоподключение)'))
       } else if (child.stacks.length) {
         child.stacks.forEach(stack => used.add(stack))
         planned.push(planEslint(ws, kit, child.dir, child.stacks, rootReady))

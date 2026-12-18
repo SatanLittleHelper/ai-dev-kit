@@ -1,11 +1,16 @@
 export type Blocks = { imports: string[]; rules: string[] }
 export type Edited = { text: string } | { manual: string }
 
-export const ESLINT_OPENER = /^export default \[[ \t]*\r?\n/m
+// `export default [`, а также вызов с конфигами первым аргументом: `export default tseslint.config(`, `defineConfig([`.
+export const ESLINT_OPENER = /^export default (?:\[|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\(\[?)[ \t]*\r?\n/m
 export const PRETTIER_OPENER = /^export default \{[ \t]*\r?\n/m
 
 const IMPORTS = ['// ai-dev-kit:imports:start', '// ai-dev-kit:imports:end'] as const
 const RULES = ['// ai-dev-kit:rules:start', '// ai-dev-kit:rules:end'] as const
+
+// Один раз вставленные маркеры возвращают автоподключение: дальше шаг сам заменяет их содержимое.
+const MANUAL_HINT = 'Вставьте пустые маркеры, дальше шаг наполнит их сам: '
+  + `\`${IMPORTS[0]}\` и \`${IMPORTS[1]}\` — в начало файла, \`${RULES[0]}\` и \`${RULES[1]}\` — первыми элементами конфига`
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -32,7 +37,7 @@ export function applyBlocks(text: string, blocks: Blocks, opener: RegExp): Edite
     return { text: text.replace(foundImports[0], () => imports).replace(foundRules[0], () => rules) }
   }
   const match = opener.exec(text)
-  if (!match) return { manual: 'не найдено начало `export default` в стандартной форме (скобка в конце строки)' }
+  if (!match) return { manual: `не найдено начало \`export default\` в стандартной форме (скобка в конце строки). ${MANUAL_HINT}` }
   const at = match.index + match[0].length
   return { text: `${imports}\n\n${text.slice(0, at)}  ${rules}\n${text.slice(at)}` }
 }

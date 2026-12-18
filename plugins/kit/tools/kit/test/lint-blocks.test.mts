@@ -45,6 +45,15 @@ describe('lint-configs: маркер-блоки', () => {
     assert.ok('manual' in applyBlocks(half, blocks('ts'), ESLINT_OPENER))
   })
 
+  test('вызов-форма Nx: `export default tseslint.config(` — правила первым аргументом', () => {
+    const source = "import tseslint from 'typescript-eslint';\n\nexport default tseslint.config(\n  { ignores: ['dist'] },\n);\n"
+    const once = text(applyBlocks(source, blocks('ts'), ESLINT_OPENER))
+    assert.ok(once.indexOf('tseslint.config(') < once.indexOf('// ai-dev-kit:rules:start'))
+    assert.ok(once.indexOf('// ai-dev-kit:rules:end') < once.indexOf('{ ignores'))
+    assert.equal(text(applyBlocks(once, blocks('ts'), ESLINT_OPENER)), once)
+    assert.ok('text' in applyBlocks('export default defineConfig([\n]);\n', blocks('ts'), ESLINT_OPENER))
+  })
+
   test('нестандартный экспорт — manual', () => {
     assert.ok('manual' in applyBlocks('module.exports = [];\n', blocks('ts'), ESLINT_OPENER))
     assert.ok('manual' in applyBlocks('export default [{}];\n', blocks('ts'), ESLINT_OPENER))
