@@ -101,9 +101,20 @@ export function writeConventions(options: ConventionOptions): { manual: Manual[]
   create('.prettierrc', render('eslint/prettierrc'))
   create('.prettierignore', render('eslint/prettierignore'))
 
+  const kitLint = join(root, '.claude/ai-dev-kit/configs/lint')
+  const hasKitLint = ['typescript.mjs', 'nestjs.mjs'].every(file => existsSync(join(kitLint, file)))
+  const eslintConfig = (variant: 'nx' | 'standalone') => {
+    const config = render('eslint/base.config.mjs', {}, [variant])
+    if (!hasKitLint) return config
+    const relativeKit = relative(home, kitLint).replaceAll('\\', '/')
+    const path = relativeKit.startsWith('.') ? relativeKit : `./${relativeKit}`
+    const imports = `import { typescript } from '${path}/typescript.mjs';\nimport { nestjs } from '${path}/nestjs.mjs';\n`
+    return `${imports}${config.replace('export default [', 'export default [\n  ...typescript(import.meta.dirname),\n  ...nestjs(import.meta.dirname),')}`
+  }
+
   let project = name
   if (nx) {
-    create('eslint.base.config.mjs', render('eslint/base.config.mjs', {}, ['nx']))
+    create('eslint.base.config.mjs', eslintConfig('nx'))
     inApp('eslint.config.mjs', render('eslint/app.config.mjs'))
 
     // Цели приложения лежат в project.json или, если его нет, в package.json.
@@ -120,7 +131,7 @@ export function writeConventions(options: ConventionOptions): { manual: Manual[]
     writeJson(join(target, file), manifest)
     addScripts({ [`start:${name}`]: `nx run ${project}:serve`, prepare: 'husky' })
   } else {
-    create('eslint.config.mjs', render('eslint/base.config.mjs', {}, ['standalone']))
+    create('eslint.config.mjs', eslintConfig('standalone'))
     addScripts({ lint: 'eslint src', ...TEST_COMMANDS, ...(hooks && { prepare: 'husky' }) })
   }
 

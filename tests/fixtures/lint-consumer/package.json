@@ -1,0 +1,11 @@
+{
+  "name": "kit-lint-test-consumer",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "eslint": "9.39.4",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0"
+  }
+}

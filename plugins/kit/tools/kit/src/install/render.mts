@@ -10,6 +10,7 @@ export function renderInstallText(report: InstallReport): string {
   }
   for (const step of report.steps) {
     lines.push(`${step.id}: ${step.status}${step.reason ? ` (${step.reason})` : ''}`)
+    for (const note of step.notes ?? []) lines.push(`  ! ${note}`)
   }
   if (report.files) {
     const { created, changed, unchanged } = report.files

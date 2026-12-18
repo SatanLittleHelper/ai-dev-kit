@@ -10,6 +10,7 @@ import { KIT_CLI } from './install/confirm.mts'
 import { componentRows, remainingActions, type ComponentRow, type Ran } from './update-components.mts'
 import { previewUpdate, renderPreviewText, workflowOf, type PreviewReport } from './update-preview.mts'
 import { migratePrFlow } from './migrate-pr-flow.mts'
+import { connectLintConfigs, lintNotes, renderLint } from './lint-configs/connect.mts'
 import { appendAfter, rollback, writeBefore, type RollbackReport } from './update-rollback.mts'
 
 export type RunResult = { code: number; stdout: string; stderr: string }
@@ -216,6 +217,18 @@ function formatPlan(root: string, agentsMdBefore: string): Plan {
   }
 }
 
+// Подключение конфигов линтера идёт в процессе, без shell: код шага детерминирован и покрыт тестами.
+function lintConfigsStep(root: string): Step {
+  const id = 'lint-configs'
+  try {
+    const report = connectLintConfigs(root)
+    if (report.status === 'skipped') return { id, status: 'skipped', reason: report.reason }
+    return { id, status: 'ok', output: renderLint(report), warnings: lintNotes(report) }
+  } catch (error) {
+    return { id, status: 'failed', reason: (error as Error).message }
+  }
+}
+
 // old-объект может быть недоступен (shallow-клон): тогда остаётся пометка, остальной отчёт живой
 function appliedWorkflow(root: string, before: string, after: string, runner: Runner): NonNullable<UpdateReport['workflow']> {
   const git = (...args: string[]) => runner.run('git', ['-C', join(root, SUBMODULE), ...args], root)
@@ -230,6 +243,7 @@ function apply(root: string, agents: Agent[], before: string, after: string, run
   const steps: Step[] = [{ id: 'submodule', status: 'ok' }]
   const ran: Ran[] = []
   for (const plan of stepPlans(root, agents, runner)) steps.push(execute(plan, runner, root, ran))
+  steps.push(lintConfigsStep(root))
   steps.push(migratePrFlow(root, agents, runner, statesBefore))
   steps.push(execute(formatPlan(root, agentsMd), runner, root))
   try { appendAfter(root, before, after) } catch { /* журнал best-effort: его сбой не роняет обновление */ }

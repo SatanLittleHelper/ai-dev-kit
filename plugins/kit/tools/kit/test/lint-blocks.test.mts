@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+import { applyBlocks, ESLINT_OPENER, type Blocks } from '../src/lint-configs/blocks.mts'
+
+const blocks = (rule: string): Blocks => ({ imports: ["import a from './a.mjs';"], rules: [`...${rule}(kitRoot),`] })
+const text = (edited: ReturnType<typeof applyBlocks>): string => {
+  assert.ok('text' in edited, JSON.stringify(edited))
+  return edited.text
+}
+
+describe('lint-configs: маркер-блоки', () => {
+  test('вставка: импорты сверху, набор в начале массива, правила проекта ниже', () => {
+    const source = "import x from 'x';\n\nexport default [\n  { rules: { 'no-console': 'error' } },\n];\n"
+    const result = text(applyBlocks(source, blocks('ts'), ESLINT_OPENER))
+    assert.ok(result.startsWith('// ai-dev-kit:imports:start\n'))
+    assert.ok(result.indexOf('// ai-dev-kit:rules:end') < result.indexOf('no-console'))
+    assert.ok(result.indexOf('export default [') < result.indexOf('// ai-dev-kit:rules:start'))
+    assert.ok(result.includes("import x from 'x';"))
+  })
+
+  test('повторный вызов с теми же блоками ничего не меняет', () => {
+    const once = text(applyBlocks('export default [\n];\n', blocks('ts'), ESLINT_OPENER))
+    assert.equal(text(applyBlocks(once, blocks('ts'), ESLINT_OPENER)), once)
+  })
+
+  test('другой набор заменяет содержимое блока и сохраняет остальное', () => {
+    const once = text(applyBlocks('export default [\n  { files: [] },\n];\n', blocks('ts'), ESLINT_OPENER))
+    const twice = text(applyBlocks(once, blocks('nest'), ESLINT_OPENER))
+    assert.ok(twice.includes('...nest(kitRoot),'))
+    assert.ok(!twice.includes('...ts(kitRoot),'))
+    assert.ok(twice.includes('{ files: [] }'))
+    assert.equal(twice.split('ai-dev-kit:rules:start').length, 2)
+  })
+
+  test('символы $ в блоках не интерпретируются при замене', () => {
+    const once = text(applyBlocks('export default [\n];\n', blocks('ts'), ESLINT_OPENER))
+    const twice = text(applyBlocks(once, { imports: ["import a from './$&.mjs';"], rules: ['...$1(kitRoot),'] }, ESLINT_OPENER))
+    assert.ok(twice.includes("'./$&.mjs'") && twice.includes('...$1(kitRoot),'))
+  })
+
+  test('повреждённые или неполные маркеры — manual, текст не возвращается', () => {
+    const broken = '// ai-dev-kit:imports:start\nexport default [\n];\n'
+    assert.ok('manual' in applyBlocks(broken, blocks('ts'), ESLINT_OPENER))
+    const half = text(applyBlocks('export default [\n];\n', blocks('ts'), ESLINT_OPENER)).replace(/\/\/ ai-dev-kit:rules:start\n.*\n.*end/s, '')
+    assert.ok('manual' in applyBlocks(half, blocks('ts'), ESLINT_OPENER))
+  })
+
+  test('нестандартный экспорт — manual', () => {
+    assert.ok('manual' in applyBlocks('module.exports = [];\n', blocks('ts'), ESLINT_OPENER))
+    assert.ok('manual' in applyBlocks('export default [{}];\n', blocks('ts'), ESLINT_OPENER))
+  })
+})

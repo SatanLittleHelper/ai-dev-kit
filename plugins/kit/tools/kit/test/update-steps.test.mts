@@ -18,7 +18,7 @@ describe('kit update: состав шагов', () => {
     // обработчик с побочным эффектом возвращает undefined, команда считается успешной
     assert.deepEqual(ids(r), [
       'submodule', 'agents-md', 'claude-plugins', 'codex-plugins', 'opencode',
-      'hooks', 'dependencies', 'dev-conventions', 'pr-flow-keys', 'format',
+      'hooks', 'dependencies', 'dev-conventions', 'lint-configs', 'pr-flow-keys', 'format',
     ])
     assert.deepEqual(r.scripts(), [
       'bash rules/build-agents-md.sh',

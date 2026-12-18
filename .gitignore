@@ -6,6 +6,7 @@
 /tmp/
 skills-lock.json
 plugins/kit/tools/jira/node_modules/
+tests/fixtures/lint-consumer/node_modules/
 .claude/dev-conventions.local.json
 .sidecar-implement/
 .sidecar/
