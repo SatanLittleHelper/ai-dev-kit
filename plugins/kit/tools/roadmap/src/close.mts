@@ -6,7 +6,7 @@ import { FLOW_CLI } from './flow-cli.mts'
 import { forget, knownArtifact, workingFiles } from './finish.mts'
 import { locateStep } from './locate.mts'
 import { parseRoadmap } from './parse.mts'
-import { serializeState, writeIfUnchanged } from './state.mts'
+import { updateStateText, writeIfUnchanged } from './state.mts'
 import { blocked, errorMessage, needsInput, ok } from './types.mts'
 import type { CommandResponse, Estimate, Io, Runner } from './types.mts'
 
@@ -304,7 +304,7 @@ export function closeStep(root: string, id: string, options: CloseOptions): Comm
         for (const path of sweep.dirs) removeEmpty(join(root, path))
       } else {
         hooks?.beforeWrite?.(ref.stateFile)
-        writeIfUnchanged(ref.stateFile, stateText, serializeState(state), io)
+        writeIfUnchanged(ref.stateFile, stateText, updateStateText(stateText, state), io)
       }
     }
 

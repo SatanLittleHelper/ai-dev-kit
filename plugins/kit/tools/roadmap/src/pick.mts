@@ -1,3 +1,4 @@
+import { updateStepText } from './json-edit.mts'
 import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { requireGit, revision } from './git.mts'
@@ -5,7 +6,7 @@ import { writeMarker } from './isolation.mts'
 import { parseRoadmap } from './parse.mts'
 import { listRoadmaps } from './roadmaps.mts'
 import { gitRef } from './source.mts'
-import { parseStateText, readState, serializeState, writeFileAtomic } from './state.mts'
+import { parseStateText, readState, writeFileAtomic } from './state.mts'
 import { statusOf } from './status.mts'
 import { blocked, errorMessage, needsInput, ok } from './types.mts'
 import type { CommandResponse, Io, RunResult, Runner } from './types.mts'
@@ -156,7 +157,8 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
         changed = true
       }
       if (changed) {
-        writeFileAtomic(join(root, statePath), serializeState(file.state), options.io)
+        const stateText = readFileSync(join(root, statePath), 'utf8')
+        writeFileAtomic(join(root, statePath), updateStepText(stateText, id, selected.ticket, selected.stepFolder, !!options.ticket), options.io)
         writtenPaths.push(statePath)
       }
 
@@ -189,3 +191,4 @@ export function pickStep(root: string, id: string, options: PickOptions): PickRe
     return blocked(errorMessage(error))
   }
 }
+

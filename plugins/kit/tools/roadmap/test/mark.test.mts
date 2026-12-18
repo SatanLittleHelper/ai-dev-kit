@@ -44,7 +44,7 @@ test('U17: повышение статуса с путями, черновой �
   const root = stepRepo({})
   assert.equal(markStep(root, 'B1', { roadmap: 'rm', status: 'spec-validated', spec }).result, 'ok')
   const step = stepOf(root, 'B1')
-  assert.equal('updatedAt' in JSON.parse(read(root, statePath)), false)
+  assert.equal(JSON.parse(read(root, statePath)).updatedAt, '2026-01-01T00:00:00.000Z')
   assert.deepEqual([step.status, step.specPath, step.stepFolder], ['spec-validated', spec, 'docs/rm/steps/b1/'])
   assert.equal(markStep(stepRepo({}), 'B1', { roadmap: 'rm', status: 'spec-drafted' }).result, 'ok')
   assert.equal(markStep(root, 'B1', { roadmap: 'rm', status: 'plan-drafted', spec }).result, 'ok')

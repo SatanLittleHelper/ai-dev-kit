@@ -1,3 +1,4 @@
+import { updateStepFields } from '../../roadmap/src/json-edit.mts'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -98,9 +99,13 @@ function sync(root: string, state: TaskState): void {
   const original = JSON.parse(text) as typeof roadmap
   if (JSON.stringify({ ...original, updatedAt: undefined }) === JSON.stringify({ ...roadmap, updatedAt: undefined })) return
 
-  delete roadmap.updatedAt
+  const previous = original.steps?.[roadmap.steps?.indexOf(step) ?? -1]
+  const changes: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(step)) {
+    if (JSON.stringify(value) !== JSON.stringify((previous as Record<string, unknown> | undefined)?.[key])) changes[key] = value
+  }
   const temporary = `${file}.${process.pid}.tmp`
-  writeFileSync(temporary, `${JSON.stringify(roadmap, null, 2)}\n`)
+  writeFileSync(temporary, updateStepFields(text, roadmap.steps?.indexOf(step) ?? -1, changes))
   renameSync(temporary, file)
 }
 

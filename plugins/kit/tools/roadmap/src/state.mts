@@ -1,3 +1,4 @@
+import { updateStepFields } from './json-edit.mts'
 import { closeSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { errorMessage, STATUSES } from './types.mts'
 import type { Io, RoadmapState, StateStep } from './types.mts'
@@ -66,6 +67,22 @@ export function parseStateText(text: string): ParsedState {
 }
 
 export const serializeState = (state: RoadmapState): string => `${JSON.stringify(state, null, 2)}\n`
+
+// Сравниваем нормализованные снимки, чтобы не записывать отсутствующие необязательные поля.
+export function updateStateText(text: string, state: RoadmapState): string {
+  const baseline = parseStateText(text)
+  if (baseline.kind !== 'ok') throw new Error('Не удалось разобрать исходное состояние.')
+  for (const [index, step] of state.steps.entries()) {
+    const before = baseline.state.steps[index]
+    if (!before || before.id !== step.id) throw new Error('Список шагов изменился.')
+    const changes: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(step)) {
+      if (JSON.stringify(value) !== JSON.stringify((before as unknown as Record<string, unknown>)[key])) changes[key] = value
+    }
+    if (Object.keys(changes).length) text = updateStepFields(text, index, changes)
+  }
+  return text
+}
 
 export function readState(file: string): StateRead {
   try {

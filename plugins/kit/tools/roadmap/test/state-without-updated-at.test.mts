@@ -25,7 +25,7 @@ test('PL-U56: init не пишет updatedAt, состояние проходи�
   assert.deepEqual(validateRoadmaps(root, 'feat'), [])
 })
 
-test('PL-U56: pick записывает папку шага и не пишет updatedAt', () => {
+test('pick сохраняет существующий updatedAt', () => {
   const { work } = repoWithOrigin()
   write(work, 'docs/feat/2026-01-01-feat-roadmap.md', roadmapMd(stepLine('A1', { est: EST })))
   write(work, 'docs/feat/roadmap-state.json', stateJson([stepState('A1')]))
@@ -36,39 +36,39 @@ test('PL-U56: pick записывает папку шага и не пишет u
 
   assert.equal(res.result, 'ok')
   const state = rawState(work, 'feat')
-  assert.equal('updatedAt' in state, false)
+  assert.equal(state.updatedAt, '2026-01-01T00:00:00.000Z')
   assert.equal((state.steps as Raw)[0].stepFolder, 'docs/feat/steps/core/')
 })
 
-test('PL-U56: mark записывает оценку и не пишет updatedAt', () => {
+test('PL-U56: mark записывает оценку и сохраняет updatedAt', () => {
   const { root } = closeRepo()
 
   const res = markStep(root, 'B1', { roadmap: 'rm', manual: { min: 2, max: 3 }, agent: { min: 1, max: 2 }, basis: 'spec-validated' })
 
   assert.equal(res.result, 'ok')
   const state = rawState(root, 'rm')
-  assert.equal('updatedAt' in state, false)
+  assert.equal(state.updatedAt, '2026-01-01T00:00:00.000Z')
   assert.equal((state.steps as Raw)[0].estimate.manual.min, 2)
 })
 
-test('PL-U56: ticket записывает ключ и не пишет updatedAt', () => {
+test('PL-U56: ticket записывает ключ и сохраняет updatedAt', () => {
   const { root } = closeRepo()
 
   assert.equal(setStepTicket(root, 'B2', { roadmap: 'rm', key: 'KEY-9' }).result, 'ok')
 
   const state = rawState(root, 'rm')
-  assert.equal('updatedAt' in state, false)
+  assert.equal(state.updatedAt, '2026-01-01T00:00:00.000Z')
   assert.equal((state.steps as Raw).find(step => step.id === 'B2')?.ticket, 'KEY-9')
 })
 
-test('PL-U56: close закрывает шаг и не пишет updatedAt', () => {
+test('PL-U56: close закрывает шаг и сохраняет updatedAt', () => {
   const { root, hashes } = closeRepo()
 
   const res = closeStep(root, 'B1', { roadmap: 'rm', run: flowStub({ default: okTime(1.2, taskWith(hashes)) }) })
 
   assert.equal(res.result, 'ok')
   const state = rawState(root, 'rm')
-  assert.equal('updatedAt' in state, false)
+  assert.equal(state.updatedAt, '2026-01-01T00:00:00.000Z')
   assert.equal((state.steps as Raw)[0].status, 'closed')
 })
 
