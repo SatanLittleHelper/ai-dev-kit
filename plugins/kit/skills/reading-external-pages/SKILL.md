@@ -1,7 +1,7 @@
 ---
 name: reading-external-pages
 description: >-
-  Use when the user gives a link to a Confluence page or another public web page and asks to read it, find a fact in it, or summarize it — "прочитай страницу", "что написано по ссылке", "найди в Confluence", "read this page". Keeps the page body out of the main chat.
+  Use when the user gives a link to a Confluence page or another public web page and asks to read it, find a fact in it, or summarize it — "прочитай страницу", "что написано по ссылке", "найди в Confluence", "read this page" — or asks to find Confluence pages by keywords when there is no link ("найди страницу в Confluence", "search confluence"). Keeps the page body out of the main chat.
 ---
 
 # Reading external pages
@@ -13,17 +13,19 @@ Saves the page to a file under `tmp/pages/` and returns only a short outline. Th
 `<base>` is the skill's base directory («Base directory for this skill»). The CLI lives in the same plugin, there is no copy in the skill:
 
 ```bash
-node <base>/../../tools/pages/cli/main.mts fetch <url>
+node <base>/../../tools/pages/cli/main.mts search "<ключевые слова>"
+node <base>/../../tools/pages/cli/main.mts fetch <url или pageId>
 node <base>/../../tools/pages/cli/main.mts outline <id>
 node <base>/../../tools/pages/cli/main.mts read <id> [--section <title> [--section-index <n>]] [--lines <from-to>] [--max-bytes <n>]
 node <base>/../../tools/pages/cli/main.mts list
 node <base>/../../tools/pages/cli/main.mts clean [<id>]
 ```
 
-Every command prints JSON. `fetch` returns `id`, the path of the saved file, size, the outline, loss counters and `warnings`. Show the user the title, the size and the outline lines that matter; never paste the page.
+Every command prints JSON. `fetch` returns `id`, the path of the saved file, size, the outline, loss counters and `warnings`. Show the user the title, the size and the outline lines that matter; never paste the page. `search` answers `query`, `items` (up to 10) and a numeric `more`.
 
 ## How to read
 
+0. Если ссылки нет, а просят «найди страницу в Confluence»: выполни `search "<ключевые слова>"`, покажи пользователю `items` (заголовок и пространство), по его выбору открой страницу `fetch <pageId>` (надёжнее) или `fetch <url>`.
 1. Run `fetch <url>`. Do not use `mcp-atlassian`, WebFetch or `curl` for the same link: they return the whole page into the chat.
 2. Pick sections from the outline and run `read <id> --section "<title>"`. Read only what the question needs; do not read the page from top to bottom.
 3. If `read` answers `truncated: true`, continue from `next` with `--from <line>:<offset> --to <to>` only when the rest is needed. Every `read` answer carries `revision`; if it differs from the previous one, the page was fetched again in between, so restart the reading instead of continuing.
@@ -34,6 +36,7 @@ Every command prints JSON. `fetch` returns `id`, the path of the saved file, siz
 
 | Answer | Action |
 |---|---|
+| `ok` from `search` | `items` — показать пользователю (заголовок + пространство). `more > 0` — совпадений больше: предложи уточнить запрос. Пустой `items` — страницы не найдены. Выбранную страницу открой `fetch <pageId>`. |
 | `ok` | Use the outline. `warnings: ["short"]` — the page is small, read it; `looksDynamic` — check the text through `read` before trusting it. Non-zero `losses` (unknown macros, attachments, `containerFallback`) are reported to the user in one line. |
 | `needs-input` | Ask the user exactly what the `question` says (set `pages.confluence.baseUrl` and `CONFLUENCE_TOKEN`, or choose among the listed pages). Never ask for the token in chat, never print it. |
 | `error`, `kind: access` | Tell the user the page is not accessible with the current token. |
