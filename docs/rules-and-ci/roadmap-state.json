@@ -1,0 +1,201 @@
+{
+  "feature": "rules-and-ci",
+  "roadmapPath": "docs/rules-and-ci/2026-12-21-rules-and-ci-roadmap.md",
+  "steps": [
+    {
+      "id": "A1",
+      "title": "Составить матрицу always-on правил: текст, статическая проверка, область и исключения, доставка и условия запуска; отметить неподтверждённое и выбрать кандидатов на сокращение",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 3
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "A2",
+      "title": "Согласовать и устранить выявленное расхождение правила о параметрах и конструкторов, включая проверку исключений и совместимости существующих проектов",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "A3",
+      "title": "Сократить только подтверждённые дубли always-on правил, сохранив применимые исключения и ссылки на подробные правила; проверить доставку агентам и поведение без линтера",
+      "ticket": "TBD",
+      "dependsOn": [
+        "A1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 3
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "B1",
+      "title": "Уточнить требования к проверкам перед PR: что обязательно, что локально и в CI, как представлять отсутствие pre-push и ограниченные по области проверки; обновить противоречивые формулировки",
+      "ticket": "TBD",
+      "dependsOn": [],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 2
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "B2",
+      "title": "Проверить собственный CI кита и сопоставить команды с тестами и документацией, включая `claude plugin validate`; подтвердить либо отметить недоступными настройки защиты ветки и подготовить конкретные предложения",
+      "ticket": "TBD",
+      "dependsOn": [
+        "B1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 3
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "C1",
+      "title": "Спроектировать состав отчёта аудитора и границы поддержки: виды CI, достоверность и недоступность данных, отличия локальной конфигурации от удалённых настроек, выбор между отдельным навыком и расширением doctor",
+      "ticket": "TBD",
+      "dependsOn": [
+        "B1",
+        "B2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 1,
+          "max": 3
+        },
+        "agent": {
+          "min": 0.5,
+          "max": 1.5
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "C2",
+      "title": "Реализовать первую согласованную группу локальных проверок CI и pre-push с отчётом и проверкой на репрезентативных проектах; неподдерживаемые случаи явно отмечать",
+      "ticket": "TBD",
+      "dependsOn": [
+        "C1"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 2,
+          "max": 5
+        },
+        "agent": {
+          "min": 1,
+          "max": 3
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    },
+    {
+      "id": "C3",
+      "title": "Добавить согласованную поддержку проверки удалённых требований к PR только при доступном read-only интерфейсе; отсутствие доступа показывать как непроверенное",
+      "ticket": "TBD",
+      "dependsOn": [
+        "C2"
+      ],
+      "estimate": {
+        "manual": {
+          "min": 2,
+          "max": 5
+        },
+        "agent": {
+          "min": 1,
+          "max": 3
+        },
+        "basis": "initial",
+        "actualDays": null
+      },
+      "stepFolder": null,
+      "status": "not-started",
+      "specPath": null,
+      "testPlanPath": null,
+      "planPath": null
+    }
+  ]
+}
