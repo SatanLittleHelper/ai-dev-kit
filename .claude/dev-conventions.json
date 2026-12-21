@@ -1,12 +1,26 @@
 {
   "documents": {
-    "skipPlannotator": { "testPlan": true, "plan": true }
+    "skipPlannotator": {
+      "testPlan": true,
+      "plan": true
+    }
   },
   "sidecar": {
     "profile": "codex",
     "profiles": {
-      "opencode": { "agent": "opencode", "model": "local-chat/qwen3.8-flash-next-chat" },
-      "codex": { "agent": "codex", "model": "gpt-6.1-terra", "effort": "medium" }
+      "opencode": {
+        "agent": "opencode",
+        "model": "local-chat/qwen3.8-flash-next-chat",
+        "effort": "low"
+      },
+      "codex": {
+        "agent": "codex",
+        "model": "gpt-6.1-terra",
+        "effort": "medium"
+      }
     }
+  },
+  "testing": {
+    "infraCheck": "true"
   }
 }
