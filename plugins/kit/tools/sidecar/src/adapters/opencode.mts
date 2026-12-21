@@ -24,10 +24,13 @@ export const opencode: Backend = {
   streamsOutput: true,
 
   runSpec(o: AdapterRun): string[] {
+    // У `opencode run` нет флага effort: уровень рассуждений задаётся вариантом модели (`provider/model#variant`).
+    // Явный `#вариант` в model главнее; пустой effort (по умолчанию для opencode) вариант не добавляет.
+    const model = o.model && o.effort && !o.model.includes('#') ? `${o.model}#${o.effort}` : o.model
     return [
       'run', '--format', 'json',
       ...(o.session ? ['--session', o.session] : []),
-      ...(o.model ? ['--model', o.model] : []),
+      ...(model ? ['--model', model] : []),
       ...(o.mode === 'write' ? ['--auto'] : ['--standalone']),
       o.prompt,
     ]

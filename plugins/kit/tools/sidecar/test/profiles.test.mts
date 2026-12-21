@@ -87,7 +87,7 @@ test('placeholder YOUR- не предлагается; envKey не выстав�
 
 test('role.agent без profile даёт встроенный агент с его дефолтами', () => {
   const r = resolved(resolveProfile({ cwd: setup('{"sidecar":{"review":{"agent":"opencode"}}}'), role: 'review', flags: {} }))
-  assert.equal(r.agent, 'opencode'); assert.equal(r.model, null); assert.equal(r.effort, 'medium')
+  assert.equal(r.agent, 'opencode'); assert.equal(r.model, null); assert.equal(r.effort, '')
 })
 
 test('role-тuning не протекает в чужой профиль (--profile другой, чем role.profile)', () => {
