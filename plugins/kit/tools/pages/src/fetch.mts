@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { loadConfig } from './config.mts'
+import { TOKEN_QUESTION, json, needsInput, type NeedsInput } from './envelope.mts'
 import { CliError, cut } from './errors.mts'
 import { convert, type Losses } from './markdown.mts'
 import { get, isSecure, type Auth, type Http } from './net.mts'
@@ -18,22 +19,6 @@ export interface Deps {
   git?: Git
   io?: Io
   now: () => Date
-}
-
-export interface NeedsInput {
-  result: 'needs-input'
-  question: string
-  options?: unknown[]
-}
-
-const needsInput = (question: string, options?: unknown[]): NeedsInput => ({ result: 'needs-input', question, ...(options ? { options } : {}) })
-
-function json(text: string): Record<string, any> {
-  try {
-    return JSON.parse(text) as Record<string, any>
-  } catch {
-    throw new CliError('Confluence вернул не JSON: проверьте pages.confluence.baseUrl', 'network')
-  }
 }
 
 export async function fetchPage(rawUrl: string, deps: Deps): Promise<Record<string, unknown> | NeedsInput> {
@@ -58,7 +43,7 @@ export async function fetchPage(rawUrl: string, deps: Deps): Promise<Record<stri
   if (target.kind === 'confluence') {
     if (!target.ref) throw new CliError('В ссылке Confluence не найден идентификатор страницы (pageId или /display/<space>/<title>)', 'usage', 2)
     const token = deps.env.CONFLUENCE_TOKEN?.trim()
-    if (!token) return needsInput('Задайте CONFLUENCE_TOKEN в окружении терминала (для Confluence Cloud ещё CONFLUENCE_EMAIL); токен не передаётся аргументом.')
+    if (!token) return needsInput(TOKEN_QUESTION)
     if (!isSecure(new URL(config.baseUrl!))) throw new CliError('Токен отправляется только по https (http допустим для localhost)', 'insecure', 2)
     auth = { token, email: deps.env.CONFLUENCE_EMAIL?.trim() || undefined }
   }
