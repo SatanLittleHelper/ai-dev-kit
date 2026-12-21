@@ -30,7 +30,7 @@ test('E1 хуки E1: настоящий git push блокируется и за
   chmodSync(join(dir, '.git', 'hooks', 'pre-push'), 0o755);
   assert.equal(spawnSync('bash', [INSTALL], { cwd: dir, encoding: 'utf8' }).status, 0);
   git(dir, 'branch', 'task-flow-f1');
-  assert.equal(flow(dir, 'start', 'F1', '--no-tracker').status, 0);
+  assert.equal(flow(dir, 'start', 'F1', '--type', 'quick', '--reason', 'проверка хука', '--no-tracker').status, 0);
 
   // Текущая ветка main без задачи: проверяется отправляемая ветка, а не текущая.
   const blocked = git(dir, 'push', 'origin', 'task-flow-f1');
@@ -42,7 +42,7 @@ test('E1 хуки E1: настоящий git push блокируется и за
   assert.notEqual(viaHead.status, 0);
   assert.match(viaHead.stderr, /simplify/);
 
-  for (const stage of ['spec', 'plan', 'implement', 'test-plan', 'tests', 'merge', 'simplify', 'check', 'local-test', 'review']) {
+  for (const stage of ['implement', 'simplify', 'check', 'local-test', 'review']) {
     assert.equal(flow(dir, 'skip', stage, '--reason', 'проверка хука').status, 0, stage);
   }
   const allowed = git(dir, 'push', 'origin', 'task-flow-f1');
