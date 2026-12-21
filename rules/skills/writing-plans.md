@@ -75,6 +75,10 @@ A plan for Markdown-only changes has no test steps: it lists each edit as before
 
 Если автоматическое ревью исчерпало три итерации и остались разногласия, вставь раздел `## Не сошлись` сразу после первой строки `<!-- plan-review:implementation -->`. Закончи раздел строкой `<!-- plan-review-disagreement:end -->` с переводом строки. Остальной текст сохрани побайтно. Правки к проверенному плану требуют нового автоматического ревью. Для плана без разметки используй общий вид блока из `rules/skills/document-approval.md` → «Автоматическое ревью перед показом».
 
+## Legacy and compatibility
+
+Do not plan compatibility, migration or a transition period that the user has not decided on. When a task touches something uncontrolled consumers may read, read `rules/base/no-legacy.md`, ask the user as it says, write each decision at once to `tmp/flow/<task id>/compat.md` (`tmp/compat.md` outside a flow), then copy the decisions into a «Совместимость» section of the plan. Inside a task `flow next` repeats this requirement.
+
 ## Common Mistakes
 
 | Mistake | Fix |

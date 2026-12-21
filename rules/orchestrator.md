@@ -10,6 +10,7 @@ This file is always in context through `rules/RULES.md`. It routes work to detai
 | Idea, new behavior, or architecture | Outside a task: Read `rules/skills/brainstorming.md`, then invoke `superpowers:brainstorming`; mandatory design review (`--type=design`) and approval per `rules/skills/document-approval.md` → «Автоматическое ревью перед показом» |
 | Test plan before the implementation plan (test-worthy layers) | Outside a task: Read `rules/skills/writing-test-plans.md`; the review loop (`--type=test-plan`) and approval run per the one rule `rules/skills/document-approval.md` → «Автоматическое ревью перед показом»; a small task (single-task plan) gets one combined document instead (key `plan`) |
 | Multi-step plan before implementation | Outside a task: Read `rules/skills/writing-plans.md`, then invoke `superpowers:writing-plans`; validate the draft through the one rule `rules/skills/document-approval.md` → «Автоматическое ревью перед показом» (`--type=plan`), then approve per the same rule |
+| A change replaces, renames or removes existing behavior, a format, an API, a CLI command, a config or a data schema | Read `rules/base/no-legacy.md` before the change; ask the user about uncontrolled consumers as it says |
 | Test scope, assertions, or coverage | Read `rules/base/testing.md` |
 | Test-worthy implementation or bug fix | Read `rules/base/testing.md` and `rules/base/test-execution-policy.md`, then invoke `superpowers:test-driven-development` |
 | Commit or branch | Read `rules/base/git-and-commits.md` |

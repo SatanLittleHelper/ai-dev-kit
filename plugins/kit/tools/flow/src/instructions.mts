@@ -1,6 +1,7 @@
 import type { DocumentStageName } from './stages.mts'
 import type { Stack } from './stack.mts'
 import type { TestPlanMode } from './types.mts'
+import { LEGACY_DOCUMENT_LINE } from './legacy.mts'
 
 const COMMON = [
   'Документ пишется целиком на русском языке; код и идентификаторы остаются как есть.',
@@ -76,5 +77,6 @@ export function instructionsFor(stage: DocumentStageName, stacks: Stack[], { tes
   const forPlan = stage !== 'plan' ? [] : [...stackLines(stacks), ...(bug ? BUG_PLAN : testPlan ? [testPlanLine(testPlan)] : [])]
   // Диагноз читает тикет своим первым шагом.
   const ticket = jira && stage === 'spec' ? [READ_TICKET] : []
-  return [...ticket, ...BY_STAGE[stage], ...forPlan, ...(stage === 'diagnosis' ? [] : [REVIEW_CYCLE]), ...COMMON, ...(BY_AGENT[agent] ?? [])]
+  const legacy = stage === 'spec' || stage === 'plan' ? [LEGACY_DOCUMENT_LINE] : []
+  return [...ticket, ...BY_STAGE[stage], ...forPlan, ...legacy, ...(stage === 'diagnosis' ? [] : [REVIEW_CYCLE]), ...COMMON, ...(BY_AGENT[agent] ?? [])]
 }
