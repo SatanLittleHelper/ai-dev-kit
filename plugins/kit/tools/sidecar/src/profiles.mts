@@ -111,7 +111,8 @@ export function resolveProfile({ cwd, role, flags }: { cwd: string; role: Role; 
   if (stallMin !== null && (!Number.isInteger(stallMin) || stallMin < 1)) fail(`stallMin must be a positive integer (minutes); got ${stallRaw}`)
   return { needsChoice: false, profile: {
     profile: effectiveName, agent, model,
-    effort: String(pick('effort') ?? ROLE_DEFAULTS[role].effort),
+    // opencode: effort — это вариант модели; без явного значения его не навязываем (у модели может не быть такого варианта).
+    effort: String(pick('effort') ?? (agent === 'opencode' ? '' : ROLE_DEFAULTS[role].effort)),
     timeoutMin: timeoutRaw === null ? null : Number(timeoutRaw),
     stallMin,
     maxCheckpoints: maxRaw === null ? null : Number(maxRaw),

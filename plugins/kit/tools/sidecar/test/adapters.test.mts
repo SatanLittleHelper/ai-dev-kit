@@ -63,6 +63,14 @@ test('opencode: run --format json; ses_* id; usage step_finish; write adds --aut
   assert.equal(b.session('{"type":"text","sessionID":"nope","part":{}}'), null)
   assert.deepEqual(b.usage('{"type":"step_finish","part":{"tokens":{"input":10,"output":2,"cache":{"read":5}}}}'), { calls: 1, input: 15, cachedInput: 5, output: 2 })
 })
+test('opencode: effort уходит вариантом модели; явный #вариант и пустой effort не трогаем', () => {
+  const b = getBackend('opencode')
+  const model = (r: object) => { const a = b.runSpec({ ...run, ...r } as any); return a[a.indexOf('--model') + 1] }
+  assert.equal(model({ model: 'p/m', effort: 'high' }), 'p/m#high')
+  assert.equal(model({ model: 'p/m#max', effort: 'high' }), 'p/m#max')
+  assert.equal(model({ model: 'p/m', effort: '' }), 'p/m')
+  assert.ok(!b.runSpec({ ...run, model: null, effort: 'high' } as any).includes('--model'))
+})
 test('opencode read: --standalone и белый список permissions в env, без --auto; write: --auto и пустой env', () => {
   const b = getBackend('opencode')
   const argv = b.runSpec({ ...run, mode: 'read' })
