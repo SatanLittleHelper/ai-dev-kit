@@ -4,9 +4,7 @@ import { checkPlan } from '../src/validators/plan.mts'
 import { nextPackage } from '../src/next.mts'
 import { closeDoc, reachBranches, startParallel } from './parallel-support.mts'
 import { seedRules } from './rules-support.mts'
-import { closeNotApplicable, coverageProblems, crossCheck } from '../src/parallel/preparation.mts'
-import { emptyParallel } from '../src/parallel/types.mts'
-import type { TaskState } from '../src/types.mts'
+import { coverageProblems, crossCheck } from '../src/parallel/preparation.mts'
 
 const SPEC = '# Спека\n\n## Требования\n\n1. Первое.\n2. Второе.\n3. Третье.\n'
 const NOW = new Date(2026, 11, 17)
@@ -43,14 +41,3 @@ test('U17: покрытие каждого плана проверяется о�
   assert.equal(problems.some(problem => /ответ ошибки/.test(problem)), true)
 })
 
-test('U18: ветка без интеграционных и e2e-проверок закрывается только по согласованному обоснованию', () => {
-  const state: TaskState = { id: 'A1', stages: [], parallel: emptyParallel() }
-
-  const approved = '## Неприменимо\n\nИнтеграционные и e2e-проверки неприменимы: нет границ.\n'
-
-  assert.equal(closeNotApplicable(state, { reason: 'нет границ', testPlanHash: undefined, testPlanText: approved }).ok, false)
-  assert.equal(closeNotApplicable(state, { reason: '', testPlanHash: 'T1', testPlanText: approved }).ok, false)
-  assert.equal(closeNotApplicable(state, { reason: 'нет границ', testPlanHash: 'T1', testPlanText: '## R1 · Требование\n' }).ok, false)
-  assert.equal(closeNotApplicable(state, { reason: 'нет границ', testPlanHash: 'T1', testPlanText: approved }).ok, true)
-  assert.deepEqual(state.parallel!.testNotApplicable, { reason: 'нет границ', testPlanHash: 'T1' })
-})

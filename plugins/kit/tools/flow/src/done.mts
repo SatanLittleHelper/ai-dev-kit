@@ -11,6 +11,7 @@ import { syncBlock } from './drift.mts'
 import { blocked, ok } from './responses.mts'
 import { closeCommand, roadmapStep } from './roadmap-sync.mts'
 import { defaultGit } from './parallel/git.mts'
+import { requiredKinds } from './parallel/kinds.mts'
 import { mergedStateId, runVerdict } from './parallel/merged-run.mts'
 import { recover } from './parallel/recovery.mts'
 import { isAgentStage } from './stages.mts'
@@ -49,7 +50,7 @@ function done({ root, cwd, id, stage, evidence, prLookup, jiraTransition, noDryR
   if (!isAgentStage(stage as never)) return blocked(`Стадия ${stage} закрывается не командой done: документы и ревью кода — через flow submit и flow wait, остальное — через flow next.`)
   if (stage === 'implement' && !state.method) return blocked('Сначала выберите метод реализации: flow next --method <метод>.')
   if (stage === 'merge' && state.route === 'parallel') {
-    const verdict = runVerdict(state, mergedStateId(root, git ?? defaultGit(root)))
+    const verdict = runVerdict(state, requiredKinds(root, state), mergedStateId(root, git ?? defaultGit(root)))
     if (!verdict.success) return blocked(`Общий прогон не успешен: ${verdict.problems.join(' ')}`)
     // Целостность артефактов и версии результатов проверяются перед закрытием: недействительный результат блокирует переход.
     const integrity = recover(root, state)

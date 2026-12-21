@@ -4,7 +4,7 @@ import { BUG_STAGE_NAMES, QUICK_STAGE_NAMES, STAGE_NAMES, stageNamesFor } from '
 import { closeStage, getStatus, skipStage, startTask } from '../src/flow.mts'
 import { nextPackage } from '../src/next.mts'
 import { activeStages } from '../src/parallel/route.mts'
-import { closeThrough, docPath, expectBlocked, expectOk, readStateFile, seed, tempRoot } from './support.mts'
+import { begin, closeThrough, docPath, expectBlocked, expectOk, readStateFile, seed, tempRoot } from './support.mts'
 import { closeAgent, closeDoc, reachBranches, startParallel, stateOf } from './parallel-support.mts'
 import { writeFileSync } from 'node:fs'
 
@@ -67,4 +67,24 @@ test('I1: стадия merge открывается только когда за
   assert.deepEqual(activeStages(stateOf(root, id)), ['tests'])
   closeAgent(root, id, 'tests')
   assert.deepEqual(activeStages(stateOf(root, id)), ['merge'])
+})
+
+test('flow skip tests на параллельном маршруте отказывает с подсказкой; combined не ссылается на «неприменимы»', () => {
+  const { root, id } = reachBranches()
+
+  const combined = expectBlocked(skipStage({ root, id, stage: 'test-plan', reason: 'combined: один пункт плана' }))
+  closeDoc(root, id, 'test-plan')
+
+  const skipTests = expectBlocked(skipStage({ root, id, stage: 'tests', reason: 'нет новых тестов' }))
+
+  assert.match(combined.reason, /карточк/)
+  assert.doesNotMatch(combined.reason, /неприменим/)
+  assert.match(skipTests.reason, /flow done tests/)
+})
+
+test('на линейном маршруте flow skip tests отвечает как раньше: стадии нет', () => {
+  const root = tempRoot()
+  begin(root)
+
+  assert.match(expectBlocked(skipStage({ root, id: 'A1', stage: 'tests', reason: 'нет' })).reason, /tests/)
 })

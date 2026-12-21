@@ -4,6 +4,8 @@ import { classifyFailure, markFixed } from '../src/parallel/failures.mts'
 import { beginRun, executeEntry, finishRun, runVerdict } from '../src/parallel/merged-run.mts'
 import { reachBranches, stateOf } from './parallel-support.mts'
 
+const KINDS = ['unit', 'screenshot', 'integration', 'e2e'] as const
+
 test('U8: причина сбоя определяет получателя исправления', () => {
   assert.deepEqual(['implementation', 'test', 'infrastructure', 'ambiguity'].map(classifyFailure), ['implement', 'tests', 'none', 'spec'])
 })
@@ -16,7 +18,7 @@ test('I7: после исправления затронутая проверк�
   finishRun(state)
 
   markFixed(state, 'unit')
-  assert.equal(runVerdict(state).success, false)
+  assert.equal(runVerdict(state, [...KINDS]).success, false)
   assert.deepEqual(state.parallel!.rerun, ['unit'])
 
   executeEntry(state, { kind: 'unit', command: 'run unit' }, () => ({ code: 0 }), '.')
@@ -27,5 +29,5 @@ test('I7: после исправления затронутая проверк�
   beginRun(state, 'run-2', 'merged-def')
   for (const kind of ['unit', 'screenshot', 'integration', 'e2e'] as const) executeEntry(state, { kind, command: `run ${kind}` }, () => ({ code: 0 }), '.')
   finishRun(state)
-  assert.equal(runVerdict(state).success, true)
+  assert.equal(runVerdict(state, [...KINDS]).success, true)
 })

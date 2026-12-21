@@ -8,8 +8,6 @@ import { currentVersions } from './versions.mts'
 
 export type Exec = (command: string, cwd: string) => { code: number }
 
-export const REQUIRED_KINDS: RunKind[] = ['unit', 'screenshot', 'integration', 'e2e']
-
 // Служебные файлы flow и сайдкара меняются при каждой команде и в идентификатор дерева не входят.
 const SERVICE = ['tmp/flow/', 'tmp/drafts/', '.doc-review/', '.sidecar-implement/', '.sidecar/']
 
@@ -44,7 +42,7 @@ export function finishRun(state: TaskState): void {
 }
 
 // current — идентификатор объединённого состояния на момент проверки: прогон действителен только для него.
-export function runVerdict(state: TaskState, current?: string): { success: boolean; problems: string[] } {
+export function runVerdict(state: TaskState, required: RunKind[] | null, current?: string): { success: boolean; problems: string[] } {
   const run = state.parallel?.run
   if (!run) return { success: false, problems: ['Общий прогон не выполнялся.'] }
   const problems: string[] = []
@@ -54,9 +52,9 @@ export function runVerdict(state: TaskState, current?: string): { success: boole
   else if (current !== undefined && run.state !== current) problems.push('Объединённое состояние изменилось после прогона: прогон нужно повторить.')
   for (const entry of run.entries) if (entry.outcome !== 'passed') problems.push(`${entry.kind}: ${entry.outcome}${entry.reason ? ` (${entry.reason})` : ''}`)
   const done = new Set(run.entries.map(entry => entry.kind))
-  const notApplicable = state.parallel?.testNotApplicable
-  const optional = notApplicable && notApplicable.testPlanHash === currentVersions(state).testPlan ? ['integration', 'e2e'] : []
-  for (const kind of REQUIRED_KINDS) if (!done.has(kind) && !optional.includes(kind)) problems.push(`Нет результата для ${kind}.`)
+  if (required === null) problems.push('Нет согласованного тест-плана: требуемые виды проверок неизвестны.')
+  else if (required.length === 0) problems.push('В согласованном тест-плане нет распознанных видов проверок: теги карточек должны быть unit, integration, e2e или «e2e, скриншот».')
+  for (const kind of required ?? []) if (!done.has(kind)) problems.push(`Нет результата для ${kind}.`)
   if (state.parallel?.rerun?.length) problems.push(`Не повторены проверки после исправления: ${state.parallel.rerun.join(', ')}.`)
   return { success: problems.length === 0, problems }
 }

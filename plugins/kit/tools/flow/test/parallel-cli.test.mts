@@ -55,7 +55,7 @@ const session = (exitCode: (command: string) => number = () => 0) => {
   }
   const fullRun = (id: string) => {
     flow('parallel', 'run', 'begin', '--id', id)
-    for (const kind of KINDS) flow('parallel', 'run', 'entry', '--kind', kind, '--command', `run ${kind}`)
+    for (const kind of flow('parallel', 'status').json.requiredKinds as string[]) flow('parallel', 'run', 'entry', '--kind', kind, '--command', `run ${kind}`)
     flow('parallel', 'run', 'finish')
   }
   const toBranches = () => {
@@ -185,4 +185,82 @@ test('E3: полный проход нового маршрута закрыва
   flow('submit')
   assert.equal(flow('wait').json.result, 'approved')
   assert.equal(flow('done', 'pr', '--evidence', URL_PR).json.completed, true)
+})
+
+test('требуемые виды: unit-only тест-план даёт requiredKinds [unit] и merge закрывается одной записью unit', () => {
+  const { flow, toMerge, write, fullRun } = session()
+  toMerge()
+
+  assert.deepEqual(flow('parallel', 'status').json.requiredKinds, ['unit'])
+  fullRun('run-1')
+  assert.equal(flow('parallel', 'run', 'verdict').json.success, true)
+  write('tmp/flow/A1/merge.md', 'прогон')
+  assert.equal(flow('done', 'merge', '--evidence', 'tmp/flow/A1/merge.md').code, 0)
+})
+
+test('старт ветки tests: unit-only не требует команд других видов, скриншотная карточка требует screenshot', () => {
+  const unitOnly = session()
+  writeFileSync(join(unitOnly.root, '.claude', 'dev-conventions.json'), configWith(['unit']))
+  unitOnly.toBranches()
+  unitOnly.doc('test-plan', card('unit'))
+  assert.equal(unitOnly.flow('parallel', 'start', 'tests').code, 0)
+
+  const screenshot = session()
+  screenshot.toBranches()
+  const screenshotCard = card('e2e').replace('[e2e]', '[e2e, скриншот]')
+  screenshot.doc('test-plan', screenshotCard)
+  writeFileSync(join(screenshot.root, '.claude', 'dev-conventions.json'), configWith(['unit', 'e2e']))
+  const blocked = screenshot.flow('parallel', 'start', 'tests')
+  assert.notEqual(blocked.code, 0)
+  assert.match(blocked.json.reason, /screenshot/)
+})
+
+test('run entry и parallel fix для невостребованного вида отклонены и не влияют на вердикт', () => {
+  const { flow, toMerge } = session()
+  toMerge()
+  flow('parallel', 'run', 'begin', '--id', 'run-1')
+
+  const entry = flow('parallel', 'run', 'entry', '--kind', 'e2e', '--command', 'run e2e')
+  const fix = flow('parallel', 'fix', 'e2e')
+
+  for (const response of [entry, fix]) {
+    assert.notEqual(response.code, 0)
+    assert.match(response.json.reason, /не требуется тест-планом/)
+  }
+  assert.equal(flow('parallel', 'run', 'entry', '--kind', 'unit', '--command', 'run unit').code, 0)
+  flow('parallel', 'run', 'finish')
+  assert.equal(flow('parallel', 'run', 'verdict').json.success, true)
+})
+
+test('fix требуемого вида: повторная запись гасит повтор и вердикт успешен', () => {
+  const state = { unitFails: true }
+  const { flow, toMerge, fullRun } = session(command => (state.unitFails && command === 'run unit' ? 1 : 0))
+  toMerge()
+  fullRun('run-1')
+  assert.equal(flow('parallel', 'run', 'verdict').json.success, false)
+
+  state.unitFails = false
+  assert.equal(flow('parallel', 'fix', 'unit').code, 0)
+  assert.equal(flow('parallel', 'result', 'implement', '--id', 'implement-2').code, 0)
+  fullRun('run-2')
+  assert.equal(flow('parallel', 'run', 'verdict').json.success, true)
+})
+
+test('parallel accept удалён: подкоманда неизвестна, а поле testNotApplicable в состоянии игнорируется', () => {
+  const { root, flow, toMerge, write, fullRun } = session()
+  toMerge()
+  const path = join(root, 'tmp', 'flow', 'A1.json')
+  const state = JSON.parse(readFileSync(path, 'utf8'))
+  state.parallel.testNotApplicable = { reason: 'нет границ', testPlanHash: 'T1' }
+  writeFileSync(path, JSON.stringify(state))
+
+  const accept = flow('parallel', 'accept', '--reason', 'нет границ')
+  fullRun('run-1')
+
+  assert.notEqual(accept.code, 0)
+  assert.match(accept.json.reason, /Подкоманды parallel/)
+  assert.doesNotMatch(accept.json.reason, /accept/)
+  assert.equal(flow('parallel', 'run', 'verdict').json.success, true)
+  write('tmp/flow/A1/merge.md', 'прогон')
+  assert.equal(flow('done', 'merge', '--evidence', 'tmp/flow/A1/merge.md').code, 0)
 })
