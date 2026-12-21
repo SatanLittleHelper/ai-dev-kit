@@ -1,12 +1,12 @@
 import { join } from 'node:path'
 import { loadConfig } from './config.mts'
-import { TOKEN_QUESTION, json, needsInput, type NeedsInput } from './envelope.mts'
+import { BASE_URL_QUESTION, TOKEN_QUESTION, json, needsInput, type NeedsInput } from './envelope.mts'
 import { CliError, cut } from './errors.mts'
 import { convert, type Losses } from './markdown.mts'
 import { get, isSecure, type Auth, type Http } from './net.mts'
 import { lineCount, withOutline } from './outline.mts'
 import { newRevision, protect, revisionPaths, save, type Git, type Io, realIo } from './store.mts'
-import { classify, confluenceId, normalize, webId } from './url.mts'
+import { classify, confluenceId, normalize, webId, type Target } from './url.mts'
 
 const SHORT = 200
 const MACRO_NAMES = 20
@@ -22,17 +22,21 @@ export interface Deps {
 }
 
 export async function fetchPage(rawUrl: string, deps: Deps): Promise<Record<string, unknown> | NeedsInput> {
-  let url: URL
-  try {
-    url = new URL(rawUrl)
-  } catch {
-    throw new CliError(`«${cut(rawUrl)}» не похоже на адрес`, 'usage', 2)
+  const numeric = /^\d+$/.test(rawUrl)
+  let url: URL | undefined
+  if (!numeric) {
+    try {
+      url = new URL(rawUrl)
+    } catch {
+      throw new CliError(`«${cut(rawUrl)}» не похоже на адрес`, 'usage', 2)
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new CliError('Поддерживаются только адреса http и https', 'usage', 2)
+    if (url.username || url.password) throw new CliError('Адреса с логином или паролем не поддерживаются: уберите их из ссылки', 'usage', 2)
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new CliError('Поддерживаются только адреса http и https', 'usage', 2)
-  if (url.username || url.password) throw new CliError('Адреса с логином или паролем не поддерживаются: уберите их из ссылки', 'usage', 2)
 
   const config = loadConfig(deps.cwd)
-  const target = classify(rawUrl, config.baseUrl)
+  if (numeric && !config.baseUrl) return needsInput(BASE_URL_QUESTION)
+  const target: Target = numeric ? { kind: 'confluence', ref: { pageId: rawUrl } } : classify(rawUrl, config.baseUrl)
   if (target.kind === 'needs-config') {
     return needsInput(target.reason === 'no-base-url'
       ? 'Это похоже на ссылку Confluence, но pages.confluence.baseUrl не задан: укажите его в .claude/dev-conventions.json (или .local) и задайте CONFLUENCE_TOKEN.'
@@ -48,7 +52,7 @@ export async function fetchPage(rawUrl: string, deps: Deps): Promise<Record<stri
     auth = { token, email: deps.env.CONFLUENCE_EMAIL?.trim() || undefined }
   }
 
-  const n = normalize(rawUrl)
+  const n = numeric ? normalize(config.baseUrl!) : normalize(rawUrl)
   let id: string
   let title: string
   let markdown: string
@@ -75,7 +79,7 @@ export async function fetchPage(rawUrl: string, deps: Deps): Promise<Record<stri
     title = String(data.title ?? pageId)
     version = typeof data.version?.number === 'number' ? data.version.number : undefined
     ;({ markdown, losses } = convert(String(data.body?.storage?.value ?? ''), 'confluence'))
-    versionParamIgnored = url.searchParams.has('version') || url.searchParams.has('pageVersion')
+    versionParamIgnored = url !== undefined && (url.searchParams.has('version') || url.searchParams.has('pageVersion'))
   } else {
     raw = (await get(deps.http, rawUrl)).text
     id = webId(n)

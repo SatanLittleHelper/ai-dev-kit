@@ -204,3 +204,37 @@ test('review: слишком большой ответ отклоняется', 
   const { http } = fakeHttp(() => ({ headers: { 'content-type': 'text/html' }, text: 'x'.repeat(5 * 1024 * 1024 + 1) }))
   assert.equal(await kindOf(fetchPage('https://example.com/big', deps(root, http))), 'too-large')
 })
+
+test('U33: числовой аргумент — pageId, идёт в content-endpoint', async () => {
+  const root = project(withBase(BASE))
+  const { http, calls } = fakeHttp(() => confluence('<p>Страница по id</p>'))
+  const body = await fetchPage('42', deps(root, http)) as { id: string }
+  assert.equal(body.id, 'confluence-https-wiki.example.com-42')
+  assert.ok(calls.some(call => call.url.includes('/rest/api/content/42?expand=body.storage')))
+})
+
+test('U34: кэш-id совпадает у ссылки и у pageId', async () => {
+  const byLink = await fetchPage(PAGE, deps(project(withBase(BASE)), fakeHttp(() => confluence('<p>Текст страницы для кэша, достаточно длинный, чтобы без предупреждений.</p>')).http)) as { id: string }
+  const byId = await fetchPage('42', deps(project(withBase(BASE)), fakeHttp(() => confluence('<p>Текст страницы для кэша, достаточно длинный, чтобы без предупреждений.</p>')).http)) as { id: string }
+  assert.equal(byLink.id, byId.id)
+})
+
+test('U35: числовой аргумент без baseUrl — needs-input без «ссылочного» текста', async () => {
+  const root = project()
+  const { http, calls } = fakeHttp(() => confluence('<p>x</p>'))
+  const answer = await fetchPage('42', deps(root, http, {})) as { result: string; question: string }
+  assert.equal(answer.result, 'needs-input')
+  assert.ok(!answer.question.includes('ссылк'))
+  assert.equal(calls.length, 0)
+})
+
+test('U36: числовой аргумент без токена — needs-input с текстом fetch', async () => {
+  const answer = await fetchPage('42', deps(project(withBase(BASE)), fakeHttp(() => confluence('<p>x</p>')).http, {})) as { result: string; question: string }
+  assert.equal(answer.result, 'needs-input')
+  assert.ok(answer.question.includes('CONFLUENCE_TOKEN в окружении терминала'))
+})
+
+test('U37: нечисловая не-URL строка по-прежнему usage', async () => {
+  const answer = await kindOf(fetchPage('не ссылка', deps(project(), fakeHttp(() => confluence('<p>x</p>')).http, {})))
+  assert.equal(answer, 'usage')
+})
