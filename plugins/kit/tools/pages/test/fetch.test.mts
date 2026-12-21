@@ -69,6 +69,12 @@ test('U15: /display/<space>/<title> разрешается через поиск
   assert.equal(many.options.length, 2)
 })
 
+test('U38: /display/ разрешение с телом null — notfound без падения', async () => {
+  const display = `${BASE}/display/DOC/Page%20One`
+  const { http } = fakeHttp(url => (url.includes('spaceKey=DOC') ? { text: 'null' } : confluence('<p>Страница найдена</p>')))
+  assert.equal(await kindOf(fetchPage(display, deps(project(withBase(BASE)), http))), 'notfound')
+})
+
 test('U21: токен не уходит на http не-localhost', async () => {
   const root = project(withBase('http://wiki.example.com'))
   const { http, calls } = fakeHttp(() => confluence('<p>x</p>'))

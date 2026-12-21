@@ -69,12 +69,12 @@ export async function fetchPage(rawUrl: string, deps: Deps): Promise<Record<stri
       pageId = ref.pageId
     } else {
       const query = `spaceKey=${encodeURIComponent(ref.space)}&title=${encodeURIComponent(ref.title)}&limit=11`
-      const found = (json((await get(deps.http, `${api}/rest/api/content?${query}`, auth)).text).results ?? []) as { id: string; title: string }[]
+      const found = ((json((await get(deps.http, `${api}/rest/api/content?${query}`, auth)).text) ?? {}).results ?? []) as { id: string; title: string }[]
       if (found.length === 0) throw new CliError(`Страница «${cut(ref.title)}» в пространстве ${ref.space} не найдена`, 'notfound')
       if (found.length > 1) return needsInput('Найдено несколько страниц с таким названием: повторите вызов со ссылкой, где есть pageId', found.slice(0, 10).map(item => ({ id: item.id, title: cut(String(item.title)) })))
       pageId = String(found[0].id)
     }
-    const data = json((await get(deps.http, `${api}/rest/api/content/${pageId}?expand=body.storage,version,space`, auth)).text)
+    const data = json((await get(deps.http, `${api}/rest/api/content/${pageId}?expand=body.storage,version,space`, auth)).text) ?? {}
     id = confluenceId(n, pageId)
     title = String(data.title ?? pageId)
     version = typeof data.version?.number === 'number' ? data.version.number : undefined

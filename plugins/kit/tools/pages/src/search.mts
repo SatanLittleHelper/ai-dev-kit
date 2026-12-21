@@ -53,7 +53,7 @@ export async function searchPages(query: string, deps: Deps): Promise<Record<str
   const auth: Auth = { token, email: deps.env.CONFLUENCE_EMAIL?.trim() || undefined }
   const api = config.baseUrl.replace(/\/+$/, '')
   const searchUrl = `${api}/rest/api/content/search?cql=${encodeURIComponent(cql)}&expand=space,version&limit=${FETCH_LIMIT}`
-  const data = json((await get(deps.http, searchUrl, auth)).text)
+  const data = json((await get(deps.http, searchUrl, auth)).text) ?? {}
   const items = Array.isArray(data.results) ? data.results.map(mapResult) : []
-  return fit({ result: 'ok', query: query.trim() }, 'items', items, SHOW_ITEMS)
+  return fit({ result: 'ok', query: cut(query.trim()) }, 'items', items, SHOW_ITEMS)
 }

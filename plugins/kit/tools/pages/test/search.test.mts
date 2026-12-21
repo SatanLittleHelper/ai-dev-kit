@@ -104,3 +104,18 @@ test('S10: огромные заголовки — ответ ≤ 8 КБ, fit у
   assert.ok(body.items.length < 10)
   assert.ok(body.more > 10)
 })
+
+test('S11: тело null валидного JSON — ok с items=[] и more=0, без падения', async () => {
+  const body = await searchPages('oauth', deps(project(withBase(BASE)), fakeHttp(() => ({ text: 'null' })).http)) as { result: string; items: unknown[]; more: number }
+  assert.equal(body.result, 'ok')
+  assert.deepEqual(body.items, [])
+  assert.equal(body.more, 0)
+})
+
+test('S12: длинный запрос — эхо в лимите, ответ ≤ 8 КБ', async () => {
+  const longQuery = Array.from({ length: 8 }, (_, index) => `${'w'.repeat(499)}${index}`).join(' ')
+  const fat = Array.from({ length: 20 }, (_, index) => ({ ...hit(index + 1), title: 'Т'.repeat(5000) }))
+  const body = await searchPages(longQuery, deps(project(withBase(BASE)), fakeHttp(() => searchBody(fat)).http)) as { query: string; items: unknown[] }
+  assert.ok(body.query.length <= 201)
+  assert.ok(Buffer.byteLength(JSON.stringify(body)) <= 8192)
+})
