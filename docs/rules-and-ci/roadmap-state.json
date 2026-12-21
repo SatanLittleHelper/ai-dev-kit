@@ -17,11 +17,11 @@
           "max": 1.5
         },
         "basis": "initial",
-        "actualDays": null
+        "actualDays": 0.1
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/rules-and-ci/steps/always-on-rules-matrix/",
+      "status": "closed",
+      "specPath": "docs/rules-and-ci/steps/always-on-rules-matrix/2026-12-21-always-on-rules-matrix-design.md",
       "testPlanPath": null,
       "planPath": null
     },
