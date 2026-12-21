@@ -1,0 +1,10 @@
+# Настройки Orca для воркстри этого репозитория.
+# node_modules игнорируются git, поэтому в новой воркстри их нет: копируем из основного чекаута.
+scripts:
+  setup: |
+    for dir in tests/fixtures/lint-consumer plugins/kit/tools/jira; do
+      if [ -d "$ORCA_ROOT_PATH/$dir/node_modules" ] && [ ! -e "$ORCA_WORKTREE_PATH/$dir/node_modules" ]; then
+        cp -a "$ORCA_ROOT_PATH/$dir/node_modules" "$ORCA_WORKTREE_PATH/$dir/node_modules"
+      fi
+    done
+setupAgentStartupPolicy: wait-for-setup
