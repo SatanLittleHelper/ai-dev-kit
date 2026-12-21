@@ -1,6 +1,3 @@
-import type { TaskState } from '../types.mts'
-import { parallelOf } from './branches.mts'
-
 // Требования — элементы нумерованного списка раздела «Требования» спеки. Не нашли — явная ошибка, а не молчаливый пропуск.
 const requirementCount = (spec: string): number => {
   const section = /^## Требования\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(spec)?.[1]
@@ -50,12 +47,3 @@ export function crossCheck(spec: string, plan: string, testPlan: string): string
   return problems
 }
 
-// Обоснование должно стоять в разделе «## Неприменимо» согласованного тест-плана; без согласованного тест-плана (хеша) отказ.
-export function closeNotApplicable(state: TaskState, input: { reason: string; testPlanHash?: string; testPlanText: string }): { ok: boolean; reason?: string } {
-  const reason = input.reason.trim()
-  if (!reason) return { ok: false, reason: 'Нужно обоснование неприменимости интеграционных и e2e-проверок.' }
-  const section = /^## Неприменимо\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(input.testPlanText)?.[1]
-  if (!input.testPlanHash || !section?.includes(reason)) return { ok: false, reason: 'Обоснование не записано в разделе «## Неприменимо» согласованного тест-плана.' }
-  parallelOf(state).testNotApplicable = { reason, testPlanHash: input.testPlanHash }
-  return { ok: true }
-}

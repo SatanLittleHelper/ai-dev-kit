@@ -35,7 +35,7 @@ test('I12: незавершённое объединение не засчиты
 
   const status = getStatus({ root, id })
   assert.match(JSON.stringify(status), /не завершён/)
-  assert.equal(runVerdict(stateOf(root, id)).success, false)
+  assert.equal(runVerdict(stateOf(root, id), ['unit']).success, false)
   assert.equal(stateOf(root, id).parallel!.branches.implement.result!.valid, true)
 
   const fresh = stateOf(root, id)

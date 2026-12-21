@@ -22,7 +22,6 @@ export interface ParallelState {
   commands?: Partial<Record<RunKind, string>>
   rerun?: RunKind[]
   restored?: { stage: string; note: string }[]
-  testNotApplicable?: { reason: string; testPlanHash: string }
 }
 
 export const emptyParallel = (): ParallelState => ({ branches: { implement: { status: 'idle' }, tests: { status: 'idle' } } })

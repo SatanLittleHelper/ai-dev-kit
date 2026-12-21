@@ -148,7 +148,8 @@ function skip(root: string, id: string, stage: string, reason?: string, priorRes
 
   const why = reason?.trim()
   if (!why) return blocked(`Для пропуска стадии ${target.name} нужна причина.`)
-  if (state.route === 'parallel' && target.name === 'test-plan' && /^combined/.test(why)) return blocked('На маршруте parallel тестовая ветка отдельная: объединённый план не применяется. Если интеграционные и e2e-проверки неприменимы, документируйте причины в тест-плане и согласуйте его.')
+  if (state.route === 'parallel' && target.name === 'tests') return blocked('На маршруте parallel стадию tests пропускать нельзя: без результата ветки общий прогон не пройти. Закройте стадию командой flow done tests с файлом-итогом, даже если новых тестов нет.')
+  if (state.route === 'parallel' && target.name === 'test-plan' && /^combined/.test(why)) return blocked('На маршруте parallel тестовая ветка отдельная: объединённый план не применяется. Виды проверок общего прогона определяются карточками согласованного тест-плана.')
 
   // Ранее согласованный документ остаётся защищённым от последующих изменений.
   const approved = DOCUMENT_STAGES.has(target.name) ? /^approved:\s*(\S+)/.exec(why)?.[1] : undefined

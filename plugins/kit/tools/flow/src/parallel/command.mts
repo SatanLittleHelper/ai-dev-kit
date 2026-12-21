@@ -12,14 +12,15 @@ import type { FlowResponse, TaskState } from '../types.mts'
 import { restoreUnaffected } from './basis.mts'
 import { parallelOf, recordBranchResult, requestContract, revalidate, startBranches } from './branches.mts'
 import { markFixed } from './failures.mts'
-import { REQUIRED_KINDS, beginRun, executeEntry, finishRun, mergedStateId, runVerdict } from './merged-run.mts'
+import { RUN_KINDS, kindsOf, requiredKinds } from './kinds.mts'
+import { beginRun, executeEntry, finishRun, mergedStateId, runVerdict } from './merged-run.mts'
 import type { Exec } from './merged-run.mts'
-import { closeNotApplicable, infrastructureProblem } from './preparation.mts'
+import { infrastructureProblem } from './preparation.mts'
 import { recordBase, recover, sealArtifact } from './recovery.mts'
 import type { Branch, ParallelState, RunKind } from './types.mts'
 import { currentVersions } from './versions.mts'
 
-const KINDS = REQUIRED_KINDS
+const KINDS = RUN_KINDS
 const isBranch = (value: unknown): value is Branch => value === 'implement' || value === 'tests'
 const isKind = (value: unknown): value is RunKind => KINDS.includes(value as RunKind)
 
@@ -36,8 +37,12 @@ const declaredCommands = (root: string, flag?: string): Partial<Record<RunKind, 
   return Object.fromEntries(Object.entries(commands ?? {}).filter(([kind, command]) => isKind(kind) && typeof command === 'string' && command.trim()).map(([kind, command]) => [kind, (command as string).trim()]))
 }
 
-// Уровни, которые требует тест-план: теги карточек [unit] [integration] [e2e].
-const layersOf = (text: string): string[] => [...new Set([...text.matchAll(/^\*\*[UIE]\d+ · .+\*\*\s+\[(unit|integration|e2e)/gm)].map(match => match[1]))]
+// Вид, не требуемый согласованным тест-планом, не принимается ни в запись результата, ни в повтор после исправления.
+const unrequired = (root: string, state: TaskState, kind: RunKind): FlowResponse | null => {
+  const required = requiredKinds(root, state)
+  if (required === null) return blocked('Нет согласованного тест-плана: требуемые виды проверок неизвестны.')
+  return required.includes(kind) ? null : blocked(`Вид ${kind} не требуется тест-планом. Требуются: ${required.join(', ') || 'нет'}.`)
+}
 
 export function parallelCommand(params: ParallelParams): FlowResponse {
   const { root, id, positional, args } = params
@@ -59,7 +64,7 @@ export function parallelCommand(params: ParallelParams): FlowResponse {
     const settled = (name: string): boolean => { const found = stage(name); return found?.status === 'done' || (found?.status === 'skipped' && Boolean(found.evidence)) }
 
     switch (sub) {
-      case 'status': return { ...ok(state), parallel: state.parallel } as FlowResponse
+      case 'status': return { ...ok(state), parallel: state.parallel, requiredKinds: requiredKinds(root, state) } as FlowResponse
       case 'start': {
         if (!isBranch(first)) return blocked('Укажите ветку: start implement|tests.')
         if (!settled('plan')) return blocked('Ветки открываются после согласования плана реализации.')
@@ -69,7 +74,7 @@ export function parallelCommand(params: ParallelParams): FlowResponse {
           parallel.commands = declaredCommands(root, args.commands)
           // Уровень доступен, если команда объявлена и её исполняемый файл находится в окружении.
           const available = Object.fromEntries(KINDS.map(kind => [kind, Boolean(parallel.commands?.[kind]) && params.exec(`command -v ${parallel.commands![kind]!.split(/\s+/)[0]}`, root).code === 0]))
-          const problem = infrastructureProblem(layersOf(readFileSync(join(root, testPlan.evidence), 'utf8')), available)
+          const problem = infrastructureProblem(kindsOf(readFileSync(join(root, testPlan.evidence), 'utf8')), available)
           if (problem) return blocked(problem)
         }
         startBranches(state, first)
@@ -98,18 +103,14 @@ export function parallelCommand(params: ParallelParams): FlowResponse {
         return save()
       }
       case 'fix': {
-        if (!isKind(first) || !parallel.run) return blocked('Нужен вид проверки и начатый общий прогон: fix unit|screenshot|integration|e2e.')
+        if (!isKind(first) || !parallel.run) return blocked('Нужен вид проверки и начатый общий прогон: fix <вид, требуемый тест-планом>.')
+        const rejectedFix = unrequired(root, state, first)
+        if (rejectedFix) return rejectedFix
         markFixed(state, first)
         return save()
       }
-      case 'accept': {
-        const testPlan = stage('test-plan')
-        if (!settled('test-plan') || !testPlan?.evidence) return blocked('Нужен согласованный тест-план.')
-        const result = closeNotApplicable(state, { reason: args.reason ?? '', testPlanHash: testPlan.hash, testPlanText: readFileSync(join(root, testPlan.evidence), 'utf8') })
-        return result.ok ? save() : blocked(result.reason!)
-      }
       case 'run': return runSub({ ...params, state, first, parallel, save })
-      default: return blocked('Подкоманды parallel: status, start, result, revalidate, contract, run, fix, reapprove, accept.')
+      default: return blocked('Подкоманды parallel: status, start, result, revalidate, contract, run, fix, reapprove.')
     }
   })
 }
@@ -128,6 +129,8 @@ function runSub({ root, args, exec, git, state, first, parallel, save }: Paralle
     case 'entry': {
       if (!parallel.run || parallel.run.finished) return blocked('Нет начатого прогона: выполните run begin.')
       if (!isKind(args.kind) || !args.runCommand?.trim()) return blocked('Нужны --kind и --command.')
+      const rejectedEntry = unrequired(root, state, args.kind)
+      if (rejectedEntry) return rejectedEntry
       const declared = parallel.commands?.[args.kind]
       if (declared !== args.runCommand.trim()) return blocked(`Команда вида ${args.kind} не совпадает с объявленной при start tests: «${declared ?? 'не объявлена'}».`)
       executeEntry(state, { kind: args.kind, command: declared, skip: args.skip, unavailable: args.unavailable }, exec, root)
@@ -139,7 +142,7 @@ function runSub({ root, args, exec, git, state, first, parallel, save }: Paralle
       finishRun(state)
       return save()
     }
-    case 'verdict': return { result: 'ok', ...runVerdict(state, mergedStateId(root, git)) } as unknown as FlowResponse
+    case 'verdict': return { result: 'ok', ...runVerdict(state, requiredKinds(root, state), mergedStateId(root, git)) } as unknown as FlowResponse
     default: return blocked('Подкоманды run: begin, entry, finish, verdict.')
   }
 }
