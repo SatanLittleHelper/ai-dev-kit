@@ -6,6 +6,7 @@ import type { ReviewedStage } from './document-policy.mts'
 import { testPlanMode } from './next.mts'
 import { IMPLEMENTATION_LABEL, readReviewedPlanSnapshot, reviewedPlanSnapshotPath, sameReviewedContent, selectPlanBlocks, writeReviewedPlanSnapshot } from './plan-review.mts'
 import { loadRules } from './rules.mts'
+import { legacyCriterion } from './legacy.mts'
 import { detectStacks } from './stack.mts'
 import { recordIterationCommand, ReviewUnavailable } from './runners.mts'
 import type { Runners } from './runners.mts'
@@ -21,7 +22,7 @@ export function reviewFocus(root: string, state: TaskState, stage: ReviewedStage
   // Спеку ревьюит сайдкар до показа: фокус на границах, проверяемости и непротиворечивости требований, а не на более ранних документах.
   if (stage === 'spec') {
     const rules = ` Прочитайте правила: ${paths.join(', ')}.`
-    return `Проверьте спеку как основу тест-плана и плана: границы решения, проверяемость требований (каждое — с критерием успеха), непротиворечивость требований между собой.${rules} Отметьте недоопределённость, смешение уровней абстракции и спекулятивные опции без обоснования.`
+    return `Проверьте спеку как основу тест-плана и плана: границы решения, проверяемость требований (каждое — с критерием успеха), непротиворечивость требований между собой.${rules} Отметьте недоопределённость, смешение уровней абстракции и спекулятивные опции без обоснования. Существенное замечание: ${legacyCriterion(state.id)}.`
   }
 
   const testPlan = testPlanMode(state)
@@ -48,7 +49,7 @@ export function reviewFocus(root: string, state: TaskState, stage: ReviewedStage
   }
   const rules = ` Прочитайте правила: ${paths.join(', ')}.`
 
-  return `${specLine}${approved}${combinedLine}${rules} Отметьте лишние задачи и спекулятивные опции, зависимости, слои.`
+  return `${specLine}${approved}${combinedLine}${rules} Отметьте лишние задачи и спекулятивные опции, зависимости, слои. Существенное замечание: ${legacyCriterion(state.id)}.`
 }
 
 // Сколько раз документ передаётся между агентом и ревьюером: с человеком в цикле — 3, без человека (skipPlannotator) — 5.

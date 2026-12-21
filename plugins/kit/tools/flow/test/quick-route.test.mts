@@ -159,6 +159,19 @@ test('Q11: пакет implement у quick не ссылается на несущ
   assert.match(text, /2–3 строки/)
 })
 
+test('quick: пакет implement содержит правило о совместимости и путь записи', () => {
+  const root = tempRoot()
+  initTestRepository(root)
+  seedRules(root)
+  atImplement(root)
+
+  const text = expectAgentPackage(nextPackage({ root, id: 'Q-1', now: NOW })).agentPackage.instructions.join('\n')
+
+  assert.match(text, /без решения пользователя/)
+  assert.match(text, /не удаляйте и не сохраняйте молча/)
+  assert.match(text, /tmp\/flow\/Q-1\/compat\.md/)
+})
+
 test('Q12: обычная задача без метода по-прежнему получает вопрос', () => {
   const root = tempRoot()
   initTestRepository(root)

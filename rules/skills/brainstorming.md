@@ -23,6 +23,10 @@ Inside a task the next document starts by the flow's stage order (`task-flow`). 
 
 Спека описывает требования, решения и критерии успеха без полного кода тестов. Код тестов и команды относятся к плану реализации, поведение тестов — к тест-плану. Внутри задачи `flow validate` блокирует копии от 8 строк и 400 символов, совпадающие с документами предыдущих стадий; обоснованное исключение — парные строки `<!-- duplicate-check:ignore причина -->` и `<!-- duplicate-check:end -->`.
 
+## Legacy and compatibility
+
+Do not design compatibility, migration or a transition period without the user's decision. When the design touches something uncontrolled consumers may read, read `rules/base/no-legacy.md`, ask the user as it says, write each decision at once to `tmp/flow/<task id>/compat.md` (`tmp/compat.md` outside a flow), then copy the decisions into a «Совместимость» section of the spec. Inside a task `flow next` repeats this requirement.
+
 ## Common Mistakes
 
 | Mistake | Fix |

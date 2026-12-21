@@ -2,6 +2,7 @@ import type { BugDecision } from './decision.mts'
 import { IMPLEMENT_METHODS } from './stages.mts'
 import type { AgentStageName, ImplementMethod } from './stages.mts'
 import type { AgentPackage, NeedsInputResponse } from './types.mts'
+import { legacyCheckLine, legacyImplementLine, legacySimplifyLine } from './legacy.mts'
 
 export const evidenceFile = (id: string, stage: AgentStageName): string => `tmp/flow/${id}/${stage}.md`
 
@@ -65,6 +66,7 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
       `${lead} методом «${method}»: ${methodHint(method, options.planPath, options.diagnosisPath, options.quick)}.`,
       ...(options.quick ? [`Лёгкий маршрут: до правок запишите в файл ${path} 2–3 строки (что меняете и как проверите). Это рекомендация, код её не проверяет. Если задача оказалась не простой, остановитесь, сообщите пользователю и по его решению выполните flow upgrade --reason "<причина>".`] : []),
       ...bugLines(options.decision, options.diagnosisPath),
+      legacyImplementLine(id),
       'Ревью кода на этой стадии не делается и полные прогоны не запускаются: red/green по одному файлу идут внутри задач, полный набор тестов и сборки проверяют pre-push проекта и CI на этапе PR.',
       `Запишите в файл ${path} выполненные команды и их итог, затем: flow done implement --evidence ${path}.`,
       ...(options.parallel ? ['Маршрут parallel: после flow done зафиксируйте результат ветки командой flow parallel result implement --id <идентификатор>.'] : []),
@@ -86,12 +88,14 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
     const native = NATIVE_SIMPLIFY_AGENTS.includes(options.agent ?? 'claude')
     return { stage, evidencePath: path, instructions: [
       native ? 'Выполните нативный /simplify по изменениям задачи.' : 'Вызовите skill kit:simplify: в этом агенте нативного /simplify нет.',
+      legacySimplifyLine(id),
       close,
     ] }
   }
   if (stage === 'check') {
     return { stage, evidencePath: path, instructions: [
-      'Проведите ревью кода по skill superpowers:requesting-code-review. Найденное исправляйте молча, без отчёта пользователю.',
+      'Проведите ревью кода по skill superpowers:requesting-code-review. Найденное исправляйте молча, без отчёта пользователю, кроме спорного пути совместимости (порядок — в строке про существенное замечание).',
+      legacyCheckLine(id),
       close,
     ] }
   }
