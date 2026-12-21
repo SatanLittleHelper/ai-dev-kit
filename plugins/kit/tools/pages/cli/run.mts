@@ -4,6 +4,7 @@ import { fetchPage, type Deps } from '../src/fetch.mts'
 import { secretsOf } from '../src/net.mts'
 import { lineCount, withOutline } from '../src/outline.mts'
 import { READ_DEFAULT, READ_MAX, read } from '../src/read.mts'
+import { searchPages } from '../src/search.mts'
 import { clean, listPages, readCurrent } from '../src/store.mts'
 
 const VALUE_FLAGS = new Set(['section', 'section-index', 'lines', 'from', 'to', 'max-bytes'])
@@ -48,6 +49,7 @@ async function execute(deps: RunDeps, flags: Record<string, string>, positional:
   }
   switch (command) {
     case 'fetch': return fetchPage(need('адрес страницы'), deps)
+    case 'search': return searchPages(need('ключевые слова запроса'), deps)
     case 'read': {
       const id = need('идентификатор страницы')
       const { markdown, meta, revision } = readCurrent(deps.cwd, id)
@@ -69,7 +71,7 @@ async function execute(deps: RunDeps, flags: Record<string, string>, positional:
     }
     case 'list': return listPages(deps.cwd)
     case 'clean': return { result: 'ok', removed: clean(deps.cwd, arg) }
-    default: throw new CliError(`Неизвестная команда «${cut(String(command ?? ''))}»: fetch, read, outline, list, clean`, 'usage', EXIT.USAGE)
+    default: throw new CliError(`Неизвестная команда «${cut(String(command ?? ''))}»: search, fetch, read, outline, list, clean`, 'usage', EXIT.USAGE)
   }
 }
 
