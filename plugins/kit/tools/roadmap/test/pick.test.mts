@@ -135,7 +135,7 @@ test('I6: stepFolder заполняется, но не перезаписыва�
   assert.equal(first.result, 'ok')
   assert.equal(second.result, 'ok')
   assert.equal(stateOf(empty.work).steps[0].stepFolder, 'docs/feat/steps/core/')
-  assert.equal('updatedAt' in stateOf(empty.work), false)
+  assert.equal(stateOf(empty.work).updatedAt, '2026-01-01T00:00:00.000Z')
   assert.equal(stateOf(given.work).steps[0].stepFolder, 'docs/feat/steps/old/')
   assert.equal(stateOf(given.work).updatedAt, '2026-01-01T00:00:00.000Z')
   assert.ok(flowOf(second).includes('--step-dir docs/feat/steps/old'), `команда flow не по сохранённой папке: ${flowOf(second)}`)
@@ -306,7 +306,7 @@ test('U46: pick записывает только папку шага', () => {
   const stateBefore = stateOf(good.work)
   assert.equal(pick(good.work, 'A1', { branch: 'b', stepSlug: 'core' }).result, 'ok')
   const stateAfter = stateOf(good.work)
-  const expected = JSON.parse(JSON.stringify({ ...stateBefore, updatedAt: undefined, steps: stateBefore.steps.map(s => s.id === 'A1' ? { ...s, stepFolder: 'docs/feat/steps/core/' } : s) }))
+  const expected = JSON.parse(JSON.stringify({ ...stateBefore, steps: stateBefore.steps.map(s => s.id === 'A1' ? { ...s, stepFolder: 'docs/feat/steps/core/' } : s) }))
   assert.deepEqual(stateAfter, expected)
   assert.deepEqual(leftovers(join(good.work, 'docs/feat')), [])
 })
@@ -376,4 +376,13 @@ test('U49 (U27): pick отказывает, когда база помечает
   assert.equal(res.result, 'blocked')
   assert.match(res.result === 'blocked' ? res.reason ?? '' : '', /analyst/)
   assert.deepEqual(branches(work), beforeBranches)
+})
+
+
+test('pick сохраняет форматирование и остальные поля JSON', () => {
+  const original = stateJson([stepState('A1', { ticket: 'ABC-12' })]).replace('"dependsOn": []', '"dependsOn": [ ]').replace(/\n/g, '\r\n')
+  const { work } = setup([stepState('A1', { ticket: 'ABC-12' })], [stepLine('A1', { est: EST, jira: 'ABC-12' })], root => write(root, STATE, original))
+  const result = pick(work, 'A1', { branch: 'format-test', stepSlug: 'core' })
+  assert.equal(result.result, 'ok')
+  assert.equal(read(work, STATE), original.replace('"stepFolder": null', '"stepFolder": "docs/feat/steps/core/"'))
 })

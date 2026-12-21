@@ -1,3 +1,4 @@
+import { updateStepFields } from './json-edit.mts'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { acquireClaim } from '../../shared/process-lock.mts'
@@ -51,8 +52,7 @@ export function setStepTicket(
       const index = parsed[0].line - 1
       lines[index] = lines[index].replace(/\(Jira:\s*TBD\s*\)/, `(Jira: ${key})`)
       matches[0].ticket = key
-      delete state.updatedAt
-      j = { id, key, slug, oldMarkdown: markdown, oldState: stateText, nextMarkdown: lines.join('\n'), nextState: JSON.stringify(state,null,2) + '\n' }
+      j = { id, key, slug, oldMarkdown: markdown, oldState: stateText, nextMarkdown: lines.join('\n'), nextState: updateStepFields(stateText, id, { ticket: key }) }
       writeFileAtomic(journal,JSON.stringify(j))
     }
     if (markdown !== j.nextMarkdown) {

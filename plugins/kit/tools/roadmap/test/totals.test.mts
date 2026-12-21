@@ -76,7 +76,7 @@ test('PL-U63: close меняет только запись своего шага
   assert.equal(res.result, 'ok')
   assert.equal(read(root, mdPath), mdBefore.join('\n').replace('- [ ] B1', '- [x] B1'))
   const stateAfter = stateOf(root)
-  assert.equal('updatedAt' in stateAfter, false)
+  assert.equal(stateAfter.updatedAt, stateBefore.updatedAt)
   assert.deepEqual(stateAfter.steps[1], stateBefore.steps[1])
   assert.deepEqual(Object.keys(stateAfter.steps[0]), Object.keys(stateBefore.steps[0]))
   assert.deepEqual([stateAfter.steps[0].status, stateAfter.steps[0].planPath, stateAfter.steps[0].testPlanPath, stateAfter.steps[0].estimate?.actualDays], ['closed', null, null, 1.2])
