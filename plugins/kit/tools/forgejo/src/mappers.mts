@@ -6,7 +6,7 @@ export const EVENTS: Record<Verdict, string> = { approve: 'APPROVED', 'request-c
 type RawUser = { login: string } | null
 export interface RawPull { number: number; title: string; body?: string; user: RawUser; head: { ref: string; sha: string; repo?: { full_name?: string } | null }; base: { ref: string; repo?: { full_name?: string } | null }; state: string; merged?: boolean; mergeable?: boolean; html_url: string; updated_at?: string }
 export interface RawReview { id: number; user: RawUser; state: string; body?: string; commit_id: string; submitted_at: string | null; dismissed?: boolean; html_url?: string }
-export interface RawReviewComment { id: number; user: RawUser; body: string; created_at: string; path: string; position: number; commit_id: string; pull_request_review_id: number; resolver?: RawUser; in_reply_to_id?: number | null }
+export interface RawReviewComment { id: number; user: RawUser; body: string; created_at: string; path: string; position: number; original_position?: number; commit_id: string; pull_request_review_id: number; resolver?: RawUser }
 export interface RawIssueComment { id: number; user: RawUser; body: string; created_at: string }
 
 export function login(user: RawUser): string {
@@ -51,7 +51,9 @@ export function parseThreadKey(key: string): { reviewId: string; path: string; l
 }
 
 export function toThreads(comments: RawReviewComment[]): Thread[] {
-  const groups = comments.reduce((map, raw) => map.set(threadKey(raw), [...(map.get(threadKey(raw)) ?? []), raw]), new Map<string, RawReviewComment[]>())
+  // У замечаний к удалённым строкам `position` равен 0: их различает только `original_position`.
+  const groupKey = (raw: RawReviewComment): string => `${threadKey(raw)}:${raw.original_position ?? 0}`
+  const groups = comments.reduce((map, raw) => map.set(groupKey(raw), [...(map.get(groupKey(raw)) ?? []), raw]), new Map<string, RawReviewComment[]>())
   return [...groups.values()].map(group => {
     const sorted = [...group].sort((a, b) => a.created_at.localeCompare(b.created_at))
     return { id: threadKey(sorted[0]), path: sorted[0].path, line: sorted[0].position, commitSha: sorted[0].commit_id, comments: sorted.map(toCodeComment), resolved: sorted.some(raw => Boolean(raw.resolver)) }
@@ -67,23 +69,4 @@ export function toCiStatus(raw: RawCombinedStatus): CiStatus {
   if (failed.length > 0 || CI_FAILED.includes(raw.state)) return { state: 'failure', failed }
   if (!raw.total_count && !raw.statuses?.length) return { state: 'none', failed: [] }
   return { state: raw.state === 'success' ? 'success' : 'pending', failed: [] }
-}
-
-export function toHistoryThreads(comments: RawReviewComment[]): Thread[] {
-  const byId = new Map(comments.map(c => [c.id, c]))
-  const groups = new Map<number, RawReviewComment[]>()
-  for (const comment of comments) {
-    let root = comment
-    const seen = new Set<number>()
-    while (root.in_reply_to_id != null && byId.has(root.in_reply_to_id) && !seen.has(root.id)) {
-      seen.add(root.id)
-      root = byId.get(root.in_reply_to_id)!
-    }
-    const group = groups.get(root.id)
-    if (group) group.push(comment); else groups.set(root.id, [comment])
-  }
-  return [...groups].map(([rootId, group]) => {
-    const root = byId.get(rootId)!
-    return { id: String(root.id), path: root.path, line: root.position, commitSha: root.commit_id, comments: group.map(toCodeComment), resolved: group.some(c => Boolean(c.resolver)) }
-  })
 }

@@ -4,7 +4,7 @@ import type { Comment, ForgeProvider, Review, ReviewHistory, Thread } from '../t
 import { settingsFrom } from './classify.mts'
 import type { Category } from './classify.mts'
 import { CONTEXT_NOTE_PREFIX } from './session.mts'
-import { filterPatch, touches, selectReviewFiles } from './filter-patch.mts'
+import { filterPatch, mapLine, splitPatch, touches } from './filter-patch.mts'
 import type { HiddenFile } from './filter-patch.mts'
 
 export interface Shell {
@@ -67,9 +67,18 @@ export interface PrepareResult {
 // Прямое сравнение `baseSha..headSha` захватывает и всё влитое в ветку из базовой
 // ветки, поэтому берём только first-parent историю без мержей.
 function branchFiles(git: NonNullable<Shell['git']>, baseSha: string, headSha: string): string[] | null {
-  const log = git(['log', '--no-merges', '--first-parent', '--name-only', '--pretty=format:', '-z', `${baseSha}..${headSha}`])
+  const log = git(['log', '--no-merges', '--first-parent', '--no-renames', '--name-only', '--pretty=format:', '-z', `${baseSha}..${headSha}`])
   if (log.code !== 0) return null
   return [...new Set(log.stdout.split('\0').filter(Boolean))]
+}
+
+// Изменения файлов ветки после прошлого ревью. null — git не смог их построить.
+function sinceReview(git: NonNullable<Shell['git']>, baseSha: string, headSha: string, context: number): string | null {
+  const files = baseSha === headSha ? [] : branchFiles(git, baseSha, headSha)
+  if (files === null) return null
+  if (files.length === 0) return ''
+  const diff = git(['diff', `-U${context}`, baseSha, headSha, '--', ...files])
+  return diff.code === 0 ? diff.stdout : null
 }
 
 // Полный дифф PR локальным git: левый операнд — merge-base с базовой веткой, правый — head PR.
@@ -114,11 +123,32 @@ function summaryOf(thread: Thread, me: string): ThreadSummary {
   }
 }
 
-function seedOf(thread: Thread, me: string): Seed | null {
-  if (thread.resolved || thread.path === undefined || thread.line === undefined) return null
+// Строка треда в head: замечание оставлено на `commitSha`, после него ветка могла уйти вперёд.
+function lineAtHead(shell: Shell, thread: Thread, path: string, line: number, headSha: string): { line: number; changed: boolean } | null {
+  if (thread.commitSha === headSha) return { line, changed: false }
+  const diff = shell.git?.(['diff', '-U0', thread.commitSha ?? '', headSha, '--', path])
+  return diff?.code === 0 ? mapLine(diff.stdout, line) : null
+}
+
+function seedOf(thread: Thread, me: string, path: string, position: { line: number; changed: boolean }): Seed {
   const last = thread.comments.at(-1) as Comment
+  const note = position.changed ? ' (строка изменилась после комментария)' : ''
   const reply = same(last.author, me) ? '' : `\n\n---\n\n**Ответ @${last.author}:**\n\n${last.body}`
-  return { filePath: thread.path, lineStart: thread.line, lineEnd: thread.line, side: 'new', source: 'claude-context', text: `${CONTEXT_NOTE_PREFIX}\n\n${thread.comments[0].body}${reply}` }
+  return { filePath: path, lineStart: position.line, lineEnd: position.line, side: 'new', source: 'claude-context', text: `${CONTEXT_NOTE_PREFIX}${note}\n\n${thread.comments[0].body}${reply}` }
+}
+
+// Заметки по открытым тредам; `outside` — те, чью строку в показанном диффе поставить некуда.
+function seedsOf({ shell, threads, me, headSha, patch }: { shell: Shell; threads: readonly Thread[]; me: string; headSha: string; patch: string }): { seeds: Seed[]; outside: string[] } {
+  const seeds: Seed[] = []
+  const outside: string[] = []
+  for (const thread of threads) {
+    const { path, line } = thread
+    if (thread.resolved || path === undefined || line === undefined) continue
+    const position = lineAtHead(shell, thread, path, line, headSha)
+    if (position && touches(patch, path, position.line)) seeds.push(seedOf(thread, me, path, position))
+    else outside.push(position ? `${path}:${position.line}` : `${path}:${line} (строка старого коммита)`)
+  }
+  return { seeds, outside }
 }
 
 // --checkout: переключить чистое рабочее дерево на head PR, чтобы объяснения вне диффа шли по нужной ветке.
@@ -154,8 +184,7 @@ export async function prepare(provider: ForgeProvider, number: number, shell: Sh
   const previous = !options.full && discussion.status === 'complete' ? lastSentReview(discussion.reviews, me) : undefined
   if (discussion.status !== 'complete') warnings.push('история неполная: открыт полный диф')
   const mine = discussion.threads.filter(thread => thread.comments.some(comment => same(comment.author, me)))
-  const shownThreads = discussion.errors.some(error => error.includes('связь обсуждения неизвестна')) ? discussion.threads : mine
-  const history = { ...discussion, threads: shownThreads.map(thread => ({ ...thread, position: !thread.path || !thread.line || !thread.commitSha ? 'unknown' : thread.commitSha === pull.headSha ? 'current' : 'outdated' })), general: discussion.general.filter(comment => same(comment.author, me)), reviews: discussion.reviews.filter(review => same(review.author, me) && review.state !== 'pending') }
+  const history = { ...discussion, threads: mine.map(thread => ({ ...thread, position: !thread.path || !thread.line || !thread.commitSha ? 'unknown' : thread.commitSha === pull.headSha ? 'current' : 'outdated' })), general: discussion.general.filter(comment => same(comment.author, me)), reviews: discussion.reviews.filter(review => same(review.author, me) && review.state !== 'pending') }
   let baseSha = previous?.commitSha ?? null
   let contextReduced = false
   let raw = localDiff(shell, provider.pullRef(number), pull.baseRef, pull.headSha, settings.context)
@@ -172,16 +201,15 @@ export async function prepare(provider: ForgeProvider, number: number, shell: Sh
       warnings.push(`база ${baseSha.slice(0, 7)} прошлого ревью недоступна: открыт полный диф`)
       baseSha = null
     } else {
-      const files = baseSha === pull.headSha ? [] : branchFiles(shell.git!, baseSha, pull.headSha)
-      if (files === null) {
-        warnings.push('список файлов недоступен: открыт полный диф')
+      const since = sinceReview(shell.git!, baseSha, pull.headSha, settings.context)
+      if (since === null) {
+        warnings.push('изменения после прошлого ревью недоступны: открыт полный диф')
         baseSha = null
       } else {
-        const paths = new Set([...files, ...mine.flatMap(t => t.path ? [t.path] : [])])
-        const selection = selectReviewFiles(raw, paths)
-        selected = selection.patch
-        hiddenByReview = selection.hidden
-        if (!selected) warnings.push('отбор повторного ревью пуст')
+        selected = since
+        const shown = new Set(splitPatch(since).map(block => block.path))
+        hiddenByReview = splitPatch(raw).map(block => block.path).filter(path => !shown.has(path))
+        if (!since) warnings.push('отбор повторного ревью пуст')
       }
     }
   }
@@ -192,16 +220,13 @@ export async function prepare(provider: ForgeProvider, number: number, shell: Sh
   shell.writeFile(fullPatchPath, raw)
   shell.writeFile(patchPath, filtered.patch)
 
-  const seeds = mine.flatMap(thread => {
-    if (thread.commitSha !== pull.headSha) return []
-    const seed = seedOf(thread, me)
-    return seed !== null && touches(filtered.patch, seed.filePath, seed.lineStart) ? [seed] : []
-  })
+  const { seeds, outside } = seedsOf({ shell, threads: mine, me, headSha: pull.headSha, patch: filtered.patch })
+  if (outside.length > 0) warnings.push(`прошлые замечания вне показанного диффа: ${outside.join(', ')}`)
   const seedsPath = seeds.length > 0 ? `tmp/drafts/pr-${number}-seeds.json` : null
   if (seedsPath !== null) shell.writeFile(seedsPath, JSON.stringify(seeds, null, 2))
 
   const parts = [`PR #${number}`]
-  if (baseSha !== null) parts.push('полный дифф выбранных файлов относительно merge-base')
+  if (baseSha !== null) parts.push('изменения после прошлого ревью')
   if (filtered.hidden.length > 0) parts.push(`скрыто файлов: ${filtered.hidden.length}`)
   const head = options.checkout === true
     ? switchToHead(shell, warnings, pull.headRef, pull.headSha, diffIsLocal)

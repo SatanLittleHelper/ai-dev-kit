@@ -158,22 +158,13 @@ test('prepare прерывается, если полученный Git head о�
   assert.deepEqual(Object.keys(h.calls.written), [])
 })
 
-test("устаревшая позиция остаётся в истории и не создаёт привязанную заметку", async () => {
-  const old = thread({ path: "src/a.ts", line: 2, commitSha: "h1", comments: [comment({ author: "me" })] })
-  const h = harness({ files: config(), git: gitOk, data: { threads: { 42: { threads: [old], general: [] } } } })
-  assert.equal(await h.exec("pr", "session", "prepare", "42"), 0)
-  const result = h.json() as HistoryResult & { seeds: unknown[] }
-  assert.equal(result.history.threads[0].position, "outdated")
-  assert.deepEqual(result.seeds, [])
-})
-
-test("неполная история сохраняет все потенциально связанные обсуждения и полный дифф", async () => {
+test("неполная история открывает полный дифф и показывает мои обсуждения", async () => {
   const threads = [thread({ path: "src/a.ts", comments: [comment({ author: "bob", body: "Причина" })] }), thread({ path: "src/a.ts", comments: [comment({ author: "me", body: "Ответ" })] })]
-  const h = harness({ files: config(), git: gitOk, data: { reviews: { 42: [review({ commitSha: "h1" })] }, history: { 42: { status: "partial", errors: ["связь обсуждения неизвестна"], reviews: [review({ commitSha: "h1" })], threads, general: [] } } } })
+  const h = harness({ files: config(), git: gitOk, data: { reviews: { 42: [review({ commitSha: "h1" })] }, history: { 42: { status: "partial", errors: ["HTTP 500"], reviews: [review({ commitSha: "h1" })], threads, general: [] } } } })
   assert.equal(await h.exec("pr", "session", "prepare", "42"), 0)
   const result = h.json() as HistoryResult & { hiddenByReview: string[] }
   assert.equal(result.history.status, "partial")
-  assert.deepEqual(result.history.threads.map(t => t.comments[0].body), ["Причина", "Ответ"])
+  assert.deepEqual(result.history.threads.map(t => t.comments[0].body), ["Ответ"])
   assert.deepEqual(result.hiddenByReview, [])
 })
 

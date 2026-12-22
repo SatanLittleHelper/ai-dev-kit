@@ -38,17 +38,3 @@ test('U18: блоки без хунков (бинарные файлы, чист
   assert.equal(result.patch, A_TS)
   assert.deepEqual(result.hidden.map(file => file.path), ['img/logo.png', 'new.spec.ts'])
 })
-
-test("отбор сохраняет переименование по старому или новому пути", async () => {
-  const { selectReviewFiles } = await import("../src/review/filter-patch.mts")
-  assert.equal(selectReviewFiles(RENAME, new Set(["old.spec.ts"])).patch, RENAME)
-  assert.equal(selectReviewFiles(RENAME, new Set(["new.spec.ts"])).patch, RENAME)
-  assert.deepEqual(selectReviewFiles(RENAME, new Set()).hidden, ["new.spec.ts"])
-})
-
-test("отбор скрывает целые блоки и сохраняет порядок остальных", async () => {
-  const { selectReviewFiles } = await import("../src/review/filter-patch.mts")
-  const result = selectReviewFiles(PATCH, new Set(["src/a.ts", "docs/guide.md"]))
-  assert.equal(result.patch, A_TS + GUIDE)
-  assert.deepEqual(result.hidden, ["src/a.spec.ts"])
-})

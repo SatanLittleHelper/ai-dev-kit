@@ -99,7 +99,7 @@ test("отказ всех источников означает недоступ
 })
 
 test('история читает комментарии ревью одним запросом: endpoint не постраничный', async () => {
-  const comment = { id: 1, user: { login: 'alice' }, body: 'Тут null', path: 'src/a.ts', position: 1, original_position: 0, commit_id: 'c', in_reply_to_id: null, created_at: '2026-10-01T10:00:00Z' }
+  const comment = { id: 1, user: { login: 'alice' }, body: 'Тут null', path: 'src/a.ts', position: 1, original_position: 0, commit_id: 'c', created_at: '2026-10-01T10:00:00Z' }
   const { instance, calls } = provider({
     [`GET ${API}/pulls/42/reviews?page=1&limit=50`]: list(JSON.stringify([REVIEW(1)]), 1),
     [`GET ${API}/pulls/42/reviews/1/comments`]: ok(JSON.stringify([comment])),
@@ -122,4 +122,27 @@ test('история переживает ошибку чтения коммен
   assert.equal(history.errors.length, 1)
   assert.match(history.errors[0], /reviews\/1\/comments: HTTP 500/)
   assert.ok(!history.errors[0].includes(TOKEN))
+})
+
+test('история связывает ответы по ревью, файлу и строке без in_reply_to_id', async () => {
+  const comment = (id: number, line: number) => ({ id, user: { login: 'alice' }, body: String(id), path: 'src/a.ts', position: line, commit_id: 'c', pull_request_review_id: 1, created_at: `2026-10-0${id}T00:00:00Z` })
+  const { instance } = provider({
+    [`GET ${API}/pulls/42/reviews?page=1&limit=50`]: list(JSON.stringify([REVIEW(1)]), 1),
+    [`GET ${API}/pulls/42/reviews/1/comments`]: ok(JSON.stringify([comment(1, 2), comment(2, 2), comment(3, 7)])),
+    [`GET ${API}/issues/42/comments?page=1&limit=50`]: list('[]', 0),
+  })
+  const history = await instance.listReviewHistory(42)
+  assert.equal(history.status, 'complete')
+  assert.deepEqual(history.threads.map(thread => thread.comments.map(item => item.id)), [['1', '2'], ['3']])
+})
+
+test('история не склеивает замечания к разным удалённым строкам', async () => {
+  const comment = (id: number, original: number) => ({ id, user: { login: 'alice' }, body: String(id), path: 'src/a.ts', position: 0, original_position: original, commit_id: 'c', pull_request_review_id: 1, created_at: `2026-10-0${id}T00:00:00Z` })
+  const { instance } = provider({
+    [`GET ${API}/pulls/42/reviews?page=1&limit=50`]: list(JSON.stringify([REVIEW(1)]), 1),
+    [`GET ${API}/pulls/42/reviews/1/comments`]: ok(JSON.stringify([comment(1, 4), comment(2, 9)])),
+    [`GET ${API}/issues/42/comments?page=1&limit=50`]: list('[]', 0),
+  })
+  const history = await instance.listReviewHistory(42)
+  assert.deepEqual(history.threads.map(thread => thread.comments.map(item => item.id)), [['1'], ['2']])
 })
