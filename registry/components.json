@@ -135,6 +135,11 @@
       "source": "./plugins/kit/skills/jira-writer"
     },
     {
+      "id": "reading-figma",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/reading-figma"
+    },
+    {
       "id": "reading-external-pages",
       "kind": "skill",
       "source": "./plugins/kit/skills/reading-external-pages"
@@ -183,6 +188,11 @@
       "id": "tool:changes",
       "kind": "tool",
       "source": "./plugins/kit/tools/changes"
+    },
+    {
+      "id": "tool:figma",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/figma"
     },
     {
       "id": "tool:flow",

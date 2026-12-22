@@ -18,6 +18,8 @@ Personal dev-conventions repo (`ai-dev-kit`), consumed by other projects three d
 - `plugins/kit/tools/split-pr/` — splits an uncommitted diff into a stacked chain of blocks for `splitting-pr` (`init`, `plan`, `approve`, `commit`, `reviewed`, `record-pr`, `status`). Node 24, no dependencies.
 - `plugins/kit/tools/pages/` — CLI of the `reading-external-pages` skill (`search`, `fetch`, `read`, `outline`, `list`, `clean`): Confluence keyword search with a compact JSON answer; saves a large Confluence or web page to `tmp/pages/`, returns only an outline and reads pieces under hard size limits; the Confluence token comes from `CONFLUENCE_PERSONAL_TOKEN`. Node 24, no dependencies.
 
+- `plugins/kit/tools/figma/` — CLI навыка `reading-figma`: макеты Figma через REST API с кэшем в `tmp/figma/` основного чекаута; токен из `FIGMA_TOKEN`. Node 24, без зависимостей.
+
 There is no application build or lint step here — the repo is markdown content, bash and Node scripts (`setup.sh`, `rules/build-agents-md.sh`, `rules/hooks/*`, `mods/*.sh`, `mods/*.js`, `defaults/install-dev-conventions.sh`) and the mods in `mods/`. The scripts have tests (`node --test`, see Commands). A mod's tests run with `claude plugin test mods/<name>`; validate with `claude plugin validate mods/<name>` and `claude plugin validate .` (marketplace).
 
 ## Architecture: rules vs skills
@@ -90,6 +92,11 @@ node --test 'plugins/kit/tools/split-pr/test/*.test.mts'
 Run the tests of the pages tool (a local HTTP server on `127.0.0.1` and real git are used):
 ```bash
 node --test 'plugins/kit/tools/pages/test/*.test.mts'
+```
+
+Run the tests of the figma tool (HTTP is faked):
+```bash
+node --test 'plugins/kit/tools/figma/test/*.test.mts'
 ```
 
 ## Project rules
