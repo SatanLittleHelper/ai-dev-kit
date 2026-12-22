@@ -51,7 +51,7 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
       : []
     return { stage, instructions: [
       ...closeStep,
-      'Если стадия review получила approved, создайте PR без отдельной просьбы: согласование включает необходимые коммит и push. Если review пропущена или не согласована, для коммита и push нужна явная просьба пользователя.',
+      'Если стадия review получила approved, создайте PR без отдельной просьбы: согласование включает необходимые коммит и push. Если review пропущена или не согласована, для push нужна явная просьба пользователя.',
       'Создайте PR по правилам PR-flow (в Codex — навык pr-flow из kit, в Claude Code — инструкции мода из kit, в OpenCode — инструкции pr-flow-opencode) и убедитесь, что он открыт из текущей ветки.',
       'Закройте стадию: flow done pr --evidence <URL PR>. Для задачи Jira после проверки PR тикет переводится в «Ревью».',
     ] }
