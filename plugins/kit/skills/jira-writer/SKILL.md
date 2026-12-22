@@ -133,4 +133,4 @@ Read `references/creating.md` before creating issues. For approved roadmap draft
 
 ## Other operations on an existing issue
 
-Commenting («оставь комментарий в ABC-123»), reading (`get <KEY> --with-description --with-attachments`) and editing the title or description of an existing issue: read `references/other-operations.md` first. Each of them goes through `draft lint`, an explicit yes from the user and the same exit codes as `create`; code `5` means do not retry.
+Commenting («оставь комментарий в ABC-123»), reading (`get <KEY> --with-description --with-attachments`; `--with-subtasks` lists the subtasks) and editing the title or description of an existing issue: read `references/other-operations.md` first. Each of them goes through `draft lint`, an explicit yes from the user and the same exit codes as `create`; code `5` means do not retry.

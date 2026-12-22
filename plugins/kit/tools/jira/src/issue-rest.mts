@@ -5,7 +5,9 @@ export interface IssueRequest { baseUrl: string; key: string; timeoutMs: number 
 
 export interface RestAttachment { id: string; filename: string; mimeType: string; size: number; content: string }
 
-interface RestFields { description?: string | null; attachment?: RestAttachment[] }
+export interface RestSubtask { key: string; fields: { summary: string; status: { name: string }; issuetype: { name: string } } }
+
+interface RestFields { description?: string | null; attachment?: RestAttachment[]; subtasks?: RestSubtask[] }
 
 // REST с куками той же сессии: описание приходит исходной Wiki-разметкой, диалоги интерфейса не нужны.
 export function readFields(page: Page, { baseUrl, key, timeoutMs }: IssueRequest, fields: (keyof RestFields)[]): Promise<RestFields> {

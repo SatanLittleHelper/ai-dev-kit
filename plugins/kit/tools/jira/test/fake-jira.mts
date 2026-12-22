@@ -162,7 +162,10 @@ export async function startFakeJira(): Promise<FakeJira> {
         id: file.id, filename: file.filename, mimeType: file.mimeType, size: Buffer.byteLength(file.body),
         content: file.url ?? `http://${req.headers.host}/secure/attachment/${file.id}`,
       }))
-      send(res, 200, 'application/json', JSON.stringify({ fields: { description: issue?.description ?? null, attachment } }))
+      const subtasks = state.issues.filter(candidate => candidate.parent === rest[1]).map(child => ({
+        key: child.key, fields: { summary: child.summary, status: { name: child.status ?? 'Open' }, issuetype: { name: child.type } },
+      }))
+      send(res, 200, 'application/json', JSON.stringify({ fields: { description: issue?.description ?? null, attachment, subtasks } }))
       return
     }
     const download = url.pathname.match(/^\/secure\/attachment\/(\d+)$/)

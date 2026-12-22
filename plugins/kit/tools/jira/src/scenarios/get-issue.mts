@@ -16,6 +16,7 @@ interface GetRequest {
   config: JiraConfig
   timeoutMs: number
   withDescription?: boolean
+  withSubtasks?: boolean
   // Папка проекта, в tmp/jira которой сохраняются картинки; без неё вложения не запрашиваются.
   attachmentsCwd?: string
 }
@@ -26,6 +27,7 @@ interface GetResult extends IssueDetails {
   title: string
   description?: string
   attachments?: Attachment[]
+  subtasks?: { key: string; title: string; issueStatus: string; issueType: string }[]
   issueStatus: string
   assignee: string | null
 }
@@ -42,11 +44,16 @@ export async function getIssue(page: Page, request: GetRequest): Promise<GetResu
   const assignee = raw && !UNASSIGNED.includes(raw.toLowerCase()) ? raw : null
   const title = (await editSel.title(page).innerText().catch(() => '')).trim()
   const result: GetResult = { key, url, title, issueStatus: status, assignee, ...await readDetails(page, config.bugTypes) }
-  const { withDescription, attachmentsCwd } = request
-  if (withDescription || attachmentsCwd) {
+  const { withDescription, withSubtasks, attachmentsCwd } = request
+  if (withDescription || withSubtasks || attachmentsCwd) {
     const rest = { baseUrl: config.baseUrl, key, timeoutMs }
-    const fields = await readFields(page, rest, [...(withDescription ? ['description' as const] : []), ...(attachmentsCwd ? ['attachment' as const] : [])])
+    const fields = await readFields(page, rest, [...(withDescription ? ['description' as const] : []), ...(attachmentsCwd ? ['attachment' as const] : []), ...(withSubtasks ? ['subtasks' as const] : [])])
     if (withDescription) result.description = (fields.description ?? '').replace(/\r\n/g, '\n')
+    if (withSubtasks) {
+      result.subtasks = (fields.subtasks ?? []).map(({ key, fields: child }) => ({
+        key, title: child.summary, issueStatus: child.status.name, issueType: child.issuetype.name,
+      }))
+    }
     if (attachmentsCwd) result.attachments = await downloadAttachments(page, fields.attachment ?? [], { ...rest, cwd: attachmentsCwd })
   }
   return result
