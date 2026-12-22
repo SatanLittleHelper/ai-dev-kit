@@ -8,11 +8,11 @@ Use when the user asks to leave a comment on a Jira issue («оставь ком
 2. Save it to `tmp/drafts/<issue-key>.comment.txt` and run `node <base>/../../tools/jira/cli/main.mts draft lint tmp/drafts/<issue-key>.comment.txt --kind markup`. Exit code `1` — fix the listed errors and repeat.
 3. Show the text in chat and ask «Добавить комментарий в <KEY>?». Run the command only after an explicit yes — a comment is visible to other people and the CLI cannot take it back.
 4. `node <base>/../../tools/jira/cli/main.mts comment <KEY> --body-file tmp/drafts/<issue-key>.comment.txt` (add `--no-dry-run` when `jira.dryRun` is on and the user said yes). stdout: `{"key","url","result"}` — tell the user the link.
-5. Exit code `5` — the comment may or may not have been added: **do not retry**, ask the user to check the issue. Other codes — as in «Creating the issue in Jira». Delete the temporary file after a successful run.
+5. Exit code `5` — the comment may or may not have been added: **do not retry** yet, run `get <KEY> --with-comments` and look for your text in `comments[].body`. Found — tell the user it was published and give the link. Not found, `commentsTruncated: true` or the read failed — do not resend on your own: say what the check showed and ask the user. Other codes — as in «Creating the issue in Jira». Delete the temporary file after a successful run.
 
 ## Reading an issue
 
-`node <base>/../../tools/jira/cli/main.mts get <KEY> --with-description --with-attachments` returns the card, the raw description and `attachments`. Images are saved to `tmp/jira/<KEY>/` of the project (`attachments[].path`): open them, the description refers to them as `!<filename>!`. Other files are only listed.
+`node <base>/../../tools/jira/cli/main.mts get <KEY> --with-description --with-attachments` returns the card, the raw description and `attachments`. Images are saved to `tmp/jira/<KEY>/` of the project (`attachments[].path`): open them, the description refers to them as `!<filename>!`. Other files are only listed. `--with-comments` adds `comments` (`author`, `created`, raw `body`); `commentsTruncated: true` means Jira returned only part of them.
 
 For the subtasks of an issue add `--with-subtasks`: `subtasks[]` holds `key`, `title`, `issueStatus` and `issueType`; an empty list means there are none.
 

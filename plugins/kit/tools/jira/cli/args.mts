@@ -7,7 +7,7 @@ export const USAGE = `Использование:
   create --title-file <файл> --body-file <файл> [--type <тип>] [--project <код>] [--assignee me|<логин>] [--parent <KEY-N>] [--sprint <имя>] [--dry-run | --no-dry-run]
   transition <ключ> [--to in-progress|review|testing | --status "<название статуса>"] [--assignee <email> | --assignee-reporter | --assignee-self] [--dry-run | --no-dry-run]
   after-merge --head-ref <ветка> [--title <заголовок PR>] [--stack-open <N,N|"">] [--tester-email <email>] [--no-assignee] [--dry-run | --no-dry-run]
-  get <ключ> [--with-description] [--with-attachments] [--with-subtasks]
+  get <ключ> [--with-description] [--with-attachments] [--with-subtasks] [--with-comments]
   comment <ключ> --body-file <файл> [--dry-run | --no-dry-run]
   edit <ключ> [--title-file <файл>] [--body-file <файл>] [--dry-run | --no-dry-run]
   draft split <черновик.md> [--out-dir <каталог>]
@@ -190,12 +190,12 @@ function parseStackOpen(value: string | undefined): number[] {
   return numbers
 }
 
-export function parseGetArgs(argv: string[]): { key: string; withDescription: boolean; withAttachments: boolean; withSubtasks: boolean } {
+export function parseGetArgs(argv: string[]): { key: string; withDescription: boolean; withAttachments: boolean; withSubtasks: boolean; withComments: boolean } {
   const [key, ...rest] = argv
   const issueKey = requireIssueKey(key)
-  const extra = rest.filter(arg => arg !== '--with-description' && arg !== '--with-attachments' && arg !== '--with-subtasks')
+  const extra = rest.filter(arg => arg !== '--with-description' && arg !== '--with-attachments' && arg !== '--with-subtasks' && arg !== '--with-comments')
   if (extra.length > 0) throw usageError(`лишний аргумент «${extra[0]}»`)
-  return { key: issueKey, withDescription: rest.includes('--with-description'), withAttachments: rest.includes('--with-attachments'), withSubtasks: rest.includes('--with-subtasks') }
+  return { key: issueKey, withDescription: rest.includes('--with-description'), withAttachments: rest.includes('--with-attachments'), withSubtasks: rest.includes('--with-subtasks'), withComments: rest.includes('--with-comments') }
 }
 
 export type DraftArgs =

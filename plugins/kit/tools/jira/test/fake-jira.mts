@@ -15,6 +15,8 @@ interface FakeIssue {
   sprint?: string
   status?: string
   comments?: string[]
+  // Больше числа comments — Jira отдала не все.
+  commentsTotal?: number
   reporter?: string
   created?: string
   keepDetails?: boolean
@@ -165,7 +167,9 @@ export async function startFakeJira(): Promise<FakeJira> {
       const subtasks = state.issues.filter(candidate => candidate.parent === rest[1]).map(child => ({
         key: child.key, fields: { summary: child.summary, status: { name: child.status ?? 'Open' }, issuetype: { name: child.type } },
       }))
-      send(res, 200, 'application/json', JSON.stringify({ fields: { description: issue?.description ?? null, attachment, subtasks } }))
+      const comments = (issue?.comments ?? []).map(body => ({ author: { displayName: 'petrov' }, created: '2026-01-01T10:00:00.000+0300', body }))
+      const comment = { comments, total: issue?.commentsTotal ?? comments.length }
+      send(res, 200, 'application/json', JSON.stringify({ fields: { description: issue?.description ?? null, attachment, subtasks, comment } }))
       return
     }
     const download = url.pathname.match(/^\/secure\/attachment\/(\d+)$/)
