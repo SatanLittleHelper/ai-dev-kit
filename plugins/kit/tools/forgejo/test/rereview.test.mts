@@ -19,20 +19,29 @@ const prepared = async (h: ReturnType<typeof harness>, ...extra: string[]): Prom
   return h.json() as Prepared
 }
 
+test('повторное ревью показывает полный дифф затронутого файла', async () => {
+  const git: GitFn = args => args[0] === 'log' ? { code: 0, stdout: 'src/a.ts\0' } : gitOk(args)
+  const h = harness({ files: config(), git, data: { reviews: { 42: [mine()] } } })
+  const result = await prepared(h) as Prepared & { hiddenByReview: string[] }
+  assert.equal(h.calls.written['tmp/drafts/pr-42.patch'], A_TS)
+  assert.ok(h.calls.git.some(args => JSON.stringify(args) === JSON.stringify(['diff', '-U15', 'mb1', 'h2'])))
+  assert.ok(result.hiddenByReview.includes('src/a.spec.ts'))
+})
+
 test('U25: при прошлом ревью на другом коммите диф строится от него', async () => {
   const h = harness({ files: config(), git: gitOk, data: { reviews: { 42: [mine()] } } })
   const result = await prepared(h)
   assert.equal(result.mode, 'incremental')
   assert.equal(result.baseSha, 'h1')
-  assert.match(result.title, /изменения с вашего ревью/)
-  assert.deepEqual(h.calls.git.find(args => args[0] === 'diff'), ['diff', '-U15', 'h1', 'h2', '--', 'src/a.ts', 'src/a.spec.ts', 'docs/guide.md'])
+  assert.match(result.title, /полный дифф выбранных файлов/)
+  assert.deepEqual(h.calls.git.find(args => args[0] === 'diff'), ['diff', '-U15', 'mb1', 'h2'])
 })
 
 test('U26: без прошлого ревью или при совпадении коммитов открывается полный диф', async () => {
   const none = await prepared(harness({ files: config(), git: gitOk }))
   assert.equal(none.mode, 'full')
   const same = await prepared(harness({ files: config(), git: gitOk, data: { reviews: { 42: [mine({ commitSha: 'h2' })] } } }))
-  assert.equal(same.mode, 'full')
+  assert.equal(same.mode, 'incremental')
 })
 
 test('U27: --full принудительно открывает полный диф', async () => {
@@ -91,7 +100,7 @@ test('U32: инкрементальный диф включает только �
   const result = await prepared(h)
   assert.equal(result.mode, 'incremental')
   assert.deepEqual(h.calls.git.find(args => args[0] === 'log'), ['log', '--no-merges', '--first-parent', '--name-only', '--pretty=format:', '-z', 'h1..h2'])
-  assert.deepEqual(h.calls.git.find(args => args[0] === 'diff'), ['diff', '-U15', 'h1', 'h2', '--', 'src/a.ts'])
+  assert.deepEqual(h.calls.git.find(args => args[0] === 'diff'), ['diff', '-U15', 'mb1', 'h2'])
   assert.equal(h.calls.written['tmp/drafts/pr-42.patch'], A_TS)
 })
 
@@ -100,9 +109,9 @@ test('U33: влитый main без авторских изменений даё
   const h = harness({ files: config(), git, data: { reviews: { 42: [mine()] } } })
   const result = await prepared(h)
   assert.equal(result.mode, 'incremental')
-  assert.match(result.warnings.join('\n'), /только вливала main/)
+  assert.match(result.warnings.join('\n'), /отбор повторного ревью пуст/)
   assert.equal(h.calls.written['tmp/drafts/pr-42.patch'], '')
-  assert.ok(!h.calls.git.some(args => args[0] === 'diff'))
+  assert.ok(h.calls.git.some(args => args[0] === 'diff'))
 })
 
 test('U34: при --full треды подкладываются тоже', async () => {
@@ -114,4 +123,28 @@ test('U34: при --full треды подкладываются тоже', asyn
   assert.equal(result.mode, 'full')
   assert.equal(result.seeds.length, 1)
   assert.match(result.seeds[0].text, /Тут null/)
+})
+
+test("файл обсуждения остаётся видимым без новых коммитов", async () => {
+  const git: GitFn = args => args[0] === "log" ? { code: 0, stdout: "" } : gitOk(args)
+  const discussions = [thread({ path: "src/a.ts", comments: [comment({ author: "me" })] })]
+  const h = harness({ files: config(), git, data: { reviews: { 42: [mine()] }, threads: { 42: { threads: discussions, general: [] } } } })
+  const result = await prepared(h) as Prepared & { hiddenByReview: string[] }
+  assert.equal(h.calls.written["tmp/drafts/pr-42.patch"], A_TS)
+  assert.ok(result.hiddenByReview.includes("src/a.spec.ts"))
+})
+
+test("совпадение head сохраняет только файлы прежних обсуждений", async () => {
+  const discussions = [thread({ path: "src/a.ts", comments: [comment({ author: "me" })] })]
+  const h = harness({ files: config(), git: gitOk, data: { reviews: { 42: [mine({ commitSha: "h2" })] }, threads: { 42: { threads: discussions, general: [] } } } })
+  await prepared(h)
+  assert.equal(h.calls.written["tmp/drafts/pr-42.patch"], A_TS)
+})
+
+test("--full показывает все файлы независимо от отбора повторного ревью", async () => {
+  const git: GitFn = args => args[0] === "log" ? { code: 0, stdout: "src/a.ts\0" } : gitOk(args)
+  const h = harness({ files: config(), git, data: { reviews: { 42: [mine()] } } })
+  const result = await prepared(h, "--full") as Prepared & { hiddenByReview: string[] }
+  assert.deepEqual(result.hiddenByReview, [])
+  assert.equal(h.calls.written["tmp/drafts/pr-42.patch"], h.calls.written["tmp/drafts/pr-42-full.patch"])
 })

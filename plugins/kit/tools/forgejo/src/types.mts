@@ -105,7 +105,10 @@ export class PublishUnknownError extends Error {}
 // Сервер отказал в слиянии только из-за того, что ветка отстаёт от базовой.
 export class OutdatedBranchError extends Error {}
 
+export interface ReviewHistory { reviews: Review[]; threads: Thread[]; general: Comment[]; status: 'complete' | 'partial' | 'unavailable'; errors: string[] }
+
 export interface ForgeProvider {
+  listReviewHistory(number: number): Promise<ReviewHistory>
   currentUser(): Promise<string>
   listPulls(state: 'open' | 'closed'): Promise<PullRequest[]>
   findOpenPull(head: string): Promise<PullRequest | null>

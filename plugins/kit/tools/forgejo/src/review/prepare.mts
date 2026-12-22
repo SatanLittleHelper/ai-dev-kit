@@ -1,10 +1,10 @@
 import { readDevConventions } from '../devconv.mts'
 import type { ConfigReader } from '../devconv.mts'
-import type { Comment, ForgeProvider, Review, Thread } from '../types.mts'
+import type { Comment, ForgeProvider, Review, ReviewHistory, Thread } from '../types.mts'
 import { settingsFrom } from './classify.mts'
 import type { Category } from './classify.mts'
 import { CONTEXT_NOTE_PREFIX } from './session.mts'
-import { filterPatch, touches } from './filter-patch.mts'
+import { filterPatch, touches, selectReviewFiles } from './filter-patch.mts'
 import type { HiddenFile } from './filter-patch.mts'
 
 export interface Shell {
@@ -52,6 +52,9 @@ export interface PrepareResult {
   contextReduced: boolean
   warnings: string[]
   patchPath: string
+  fullPatchPath: string
+  hiddenByReview: string[]
+  history: Omit<ReviewHistory, 'threads'> & { threads: Array<Thread & { position: 'current' | 'outdated' | 'unknown' }> }
   seedsPath: string | null
   title: string
   hidden: HiddenFile[]
@@ -69,27 +72,17 @@ function branchFiles(git: NonNullable<Shell['git']>, baseSha: string, headSha: s
   return [...new Set(log.stdout.split('\0').filter(Boolean))]
 }
 
-// Дифф PR локальным git: левый операнд — merge-base с базовой веткой (или коммит прошлого ревью), правый — head PR.
-function localDiff(shell: Shell, pullRef: string, baseRef: string, headSha: string, context: number, baseSha: string | null, warnings: string[]): string | null {
+// Полный дифф PR локальным git: левый операнд — merge-base с базовой веткой, правый — head PR.
+function localDiff(shell: Shell, pullRef: string, baseRef: string, headSha: string, context: number): string | null {
   const git = shell.git
   if (!git) return null
   if (git(['fetch', 'origin', baseRef]).code !== 0 || git(['fetch', 'origin', pullRef]).code !== 0) return null
   const fetched = git(['rev-parse', '--verify', 'FETCH_HEAD'])
   if (fetched.code !== 0) return null
   checkHead(headSha, fetched.stdout.trim())
-  const left = baseSha ?? git(['merge-base', `origin/${baseRef}`, headSha]).stdout.trim()
+  const left = git(['merge-base', `origin/${baseRef}`, headSha]).stdout.trim()
   if (!left) return null
-  if (baseSha === null) {
-    const diff = git(['diff', `-U${context}`, left, headSha])
-    return diff.code === 0 ? diff.stdout : null
-  }
-  const files = branchFiles(git, baseSha, headSha)
-  if (files === null) return null
-  if (files.length === 0) {
-    warnings.push('с прошлого ревью ветка только вливала main: инкрементальный диф пуст, авторских изменений нет')
-    return ''
-  }
-  const diff = git(['diff', `-U${context}`, left, headSha, '--', ...files])
+  const diff = git(['diff', `-U${context}`, left, headSha])
   return diff.code === 0 ? diff.stdout : null
 }
 
@@ -156,32 +149,51 @@ function switchToHead(shell: Shell, warnings: string[], headRef: string, headSha
 export async function prepare(provider: ForgeProvider, number: number, shell: Shell, options: PrepareOptions): Promise<PrepareResult> {
   if (!shell.writeFile) throw new Error('запись файла недоступна')
   const settings = settingsFrom(readDevConventions(shell.readFile))
-  const [pull, reviews, discussion, me] = await Promise.all([provider.getPull(number), provider.listReviews(number), provider.listThreads(number), provider.currentUser()])
+  const [pull, discussion, me] = await Promise.all([provider.getPull(number), provider.listReviewHistory(number), provider.currentUser()])
   const warnings: string[] = []
-  const previous = options.full ? undefined : lastSentReview(reviews, me)
-  let baseSha = previous !== undefined && previous.commitSha !== pull.headSha ? previous.commitSha : null
-  if (baseSha !== null && !knownCommit(shell, baseSha)) {
-    warnings.push(`база ${baseSha.slice(0, 7)} прошлого ревью недоступна (force-push или перебазирование): открыт полный диф`)
-    baseSha = null
-  }
-
+  const previous = !options.full && discussion.status === 'complete' ? lastSentReview(discussion.reviews, me) : undefined
+  if (discussion.status !== 'complete') warnings.push('история неполная: открыт полный диф')
+  const mine = discussion.threads.filter(thread => thread.comments.some(comment => same(comment.author, me)))
+  const shownThreads = discussion.errors.some(error => error.includes('связь обсуждения неизвестна')) ? discussion.threads : mine
+  const history = { ...discussion, threads: shownThreads.map(thread => ({ ...thread, position: !thread.path || !thread.line || !thread.commitSha ? 'unknown' : thread.commitSha === pull.headSha ? 'current' : 'outdated' })), general: discussion.general.filter(comment => same(comment.author, me)), reviews: discussion.reviews.filter(review => same(review.author, me) && review.state !== 'pending') }
+  let baseSha = previous?.commitSha ?? null
   let contextReduced = false
-  let raw = localDiff(shell, provider.pullRef(number), pull.baseRef, pull.headSha, settings.context, baseSha, warnings)
+  let raw = localDiff(shell, provider.pullRef(number), pull.baseRef, pull.headSha, settings.context)
   const diffIsLocal = raw !== null
   if (raw === null) {
     contextReduced = true
-    if (baseSha !== null) warnings.push('локальный git недоступен: инкрементальный диф не построить, открыт полный диф')
-    baseSha = null
     raw = await provider.getPullDiff(number)
     checkHead(pull.headSha, (await provider.getPull(number)).headSha)
   }
-
-  const filtered = filterPatch(raw, settings.rules, options.show)
+  let selected = raw
+  let hiddenByReview: string[] = []
+  if (previous && baseSha) {
+    if (!diffIsLocal || !knownCommit(shell, baseSha)) {
+      warnings.push(`база ${baseSha.slice(0, 7)} прошлого ревью недоступна: открыт полный диф`)
+      baseSha = null
+    } else {
+      const files = baseSha === pull.headSha ? [] : branchFiles(shell.git!, baseSha, pull.headSha)
+      if (files === null) {
+        warnings.push('список файлов недоступен: открыт полный диф')
+        baseSha = null
+      } else {
+        const paths = new Set([...files, ...mine.flatMap(t => t.path ? [t.path] : [])])
+        const selection = selectReviewFiles(raw, paths)
+        selected = selection.patch
+        hiddenByReview = selection.hidden
+        if (!selected) warnings.push('отбор повторного ревью пуст')
+      }
+    }
+  }
+  const filtered = filterPatch(selected, settings.rules, options.show)
   const patchPath = `tmp/drafts/pr-${number}.patch`
+  const fullPatchPath = `tmp/drafts/pr-${number}-full.patch`
+  checkHead(pull.headSha, (await provider.getPull(number)).headSha)
+  shell.writeFile(fullPatchPath, raw)
   shell.writeFile(patchPath, filtered.patch)
 
-  const mine = discussion.threads.filter(thread => thread.comments.length > 0 && same(thread.comments[0].author, me))
   const seeds = mine.flatMap(thread => {
+    if (thread.commitSha !== pull.headSha) return []
     const seed = seedOf(thread, me)
     return seed !== null && touches(filtered.patch, seed.filePath, seed.lineStart) ? [seed] : []
   })
@@ -189,13 +201,13 @@ export async function prepare(provider: ForgeProvider, number: number, shell: Sh
   if (seedsPath !== null) shell.writeFile(seedsPath, JSON.stringify(seeds, null, 2))
 
   const parts = [`PR #${number}`]
-  if (baseSha !== null) parts.push('изменения с вашего ревью')
+  if (baseSha !== null) parts.push('полный дифф выбранных файлов относительно merge-base')
   if (filtered.hidden.length > 0) parts.push(`скрыто файлов: ${filtered.hidden.length}`)
   const head = options.checkout === true
     ? switchToHead(shell, warnings, pull.headRef, pull.headSha, diffIsLocal)
     : { ref: pull.headRef, sha: pull.headSha, switched: false, branch: null }
   return {
-    number, headSha: pull.headSha, head, mode: baseSha === null ? 'full' : 'incremental', baseSha, contextReduced, warnings, patchPath, seedsPath,
+    number, headSha: pull.headSha, head, mode: baseSha === null ? 'full' : 'incremental', baseSha, contextReduced, warnings, patchPath, fullPatchPath, hiddenByReview, history, seedsPath,
     title: parts.join(' · '), hidden: filtered.hidden, hiddenAll: filtered.hiddenAll, threads: mine.map(thread => summaryOf(thread, me)), seeds,
   }
 }

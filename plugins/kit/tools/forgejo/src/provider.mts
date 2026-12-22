@@ -1,6 +1,6 @@
 import { createClient, PAGE_LIMIT } from './client.mts'
 import {
-  EVENTS, REVIEW_STATES, login, parseThreadKey, toCiStatus, toGeneralComment, toPull, toReview, toThreads,
+  EVENTS, REVIEW_STATES, login, parseThreadKey, toCiStatus, toGeneralComment, toPull, toReview, toThreads, toHistoryThreads,
 } from './mappers.mts'
 import type { RawCombinedStatus, RawIssueComment, RawPull, RawReview, RawReviewComment } from './mappers.mts'
 import { reviewCommentBody } from './review/format.mts'
@@ -20,7 +20,7 @@ function rejectedByServer(error: unknown): boolean {
 }
 
 export function createForgejo(deps: ProviderDeps): ForgeProvider {
-  const { repoPath, call, paged, text } = createClient(deps)
+  const { repoPath, call, paged, pagedPartial, text } = createClient(deps)
   const me: { value?: Promise<string> } = {}
 
   const rawReviews = (number: number) => paged<RawReview>(`${repoPath}/pulls/${number}/reviews`)
@@ -85,6 +85,18 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
       return dates.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? ''
     },
     listReviews: async number => (await rawReviews(number)).map(toReview).filter((review): review is Review => review !== null),
+    listReviewHistory: async number => {
+      const [reviews, general] = await Promise.all([
+        pagedPartial<RawReview>(`${repoPath}/pulls/${number}/reviews`),
+        pagedPartial<RawIssueComment>(`${repoPath}/issues/${number}/comments`),
+      ])
+      const pages = await Promise.all(reviews.items.filter(r => REVIEW_STATES[r.state]).map(r => pagedPartial<RawReviewComment>(`${repoPath}/pulls/${number}/reviews/${r.id}/comments`)))
+      const comments = pages.flatMap(p => p.items)
+      const errors = [reviews.error, general.error, ...pages.map(p => p.error)].filter((e): e is string => e !== null)
+      if (comments.some(c => c.in_reply_to_id === undefined || (c.in_reply_to_id !== null && !comments.some(parent => parent.id === c.in_reply_to_id)))) errors.push('связь обсуждения неизвестна')
+      const available = !reviews.error || reviews.items.length > 0 || !general.error || general.items.length > 0 || pages.some(p => !p.error || p.items.length > 0)
+      return { reviews: reviews.items.map(toReview).filter((r): r is Review => r !== null), threads: toHistoryThreads(comments), general: general.items.map(toGeneralComment), status: !available ? 'unavailable' : errors.length ? 'partial' : 'complete', errors }
+    },
     listThreads: async number => {
       const reviews = (await rawReviews(number)).filter(review => REVIEW_STATES[review.state])
       const comments = (await Promise.all(reviews.map(review => call('GET', `${repoPath}/pulls/${number}/reviews/${review.id}/comments`)))).flat() as RawReviewComment[]

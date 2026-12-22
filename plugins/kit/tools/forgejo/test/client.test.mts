@@ -5,6 +5,19 @@ import { API, TOKEN, failure, fixture, list, ok, provider } from './helpers.mts'
 
 const REVIEW = (id: number) => ({ id, user: { login: 'alice' }, state: 'COMMENT', body: '', commit_id: 'c', submitted_at: '2026-10-01T10:00:00Z' })
 
+test('история сохраняет страницу ревью при ошибке следующей', async () => {
+  const { instance } = provider({
+    [`GET ${API}/pulls/42/reviews?page=1&limit=50`]: list(JSON.stringify(Array.from({ length: 50 }, (_, i) => REVIEW(i + 1))), 51),
+    [`GET ${API}/pulls/42/reviews?page=2&limit=50`]: failure(500, 'ошибка'),
+    ...Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`GET ${API}/pulls/42/reviews/${i + 1}/comments?page=1&limit=50`, list('[]', 0)])),
+    [`GET ${API}/issues/42/comments?page=1&limit=50`]: list('[]', 0),
+  })
+  const history = await instance.listReviewHistory(42)
+  assert.equal(history.status, 'partial')
+  assert.equal(history.reviews.length, 50)
+  assert.ok(history.errors.length > 0)
+})
+
 test('U6: запрос идёт на /api/v1 хоста с токеном в заголовке', async () => {
   const { instance, calls } = provider({ [`GET ${API}/pulls/42`]: ok(fixture('pull.json')) })
   await instance.getPull(42)
@@ -62,4 +75,25 @@ test('U12: токен не попадает в сообщения ошибок',
   await assert.rejects(server.instance.getPull(42), (error: Error) => !error.message.includes('SECRET'))
   const network = provider({ [`GET ${API}/pulls/42`]: new Error('connect failed with token SECRET') }, 'SECRET')
   await assert.rejects(network.instance.getPull(42), (error: Error) => !error.message.includes('SECRET'))
+})
+
+test("пустые доступные источники дают полную историю", async () => {
+  const { instance } = provider({
+    [`GET ${API}/pulls/42/reviews?page=1&limit=50`]: list("[]", 0),
+    [`GET ${API}/issues/42/comments?page=1&limit=50`]: list("[]", 0),
+  })
+  const history = await instance.listReviewHistory(42)
+  assert.equal(history.status, "complete")
+  assert.deepEqual(history.errors, [])
+})
+
+test("отказ всех источников означает недоступную историю и скрывает токен", async () => {
+  const { instance } = provider({
+    [`GET ${API}/pulls/42/reviews?page=1&limit=50`]: failure(500, TOKEN),
+    [`GET ${API}/issues/42/comments?page=1&limit=50`]: failure(500, TOKEN),
+  })
+  const history = await instance.listReviewHistory(42)
+  assert.equal(history.status, "unavailable")
+  assert.ok(history.errors.length === 2)
+  assert.ok(!history.errors.join(" ").includes(TOKEN))
 })
