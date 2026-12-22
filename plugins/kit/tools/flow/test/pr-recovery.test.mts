@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { doneStage } from '../src/done.mts'
 import { skipStage, startTask } from '../src/flow.mts'
@@ -55,9 +55,13 @@ test('U5: слитый PR из причины пропуска закрывае�
   const root = skipped(reason, undefined, { id: 'ABC-1', jira: true })
   const before = readStateFile(root, 'ABC-1')
 
+  const documents = before.stages.filter(stage => ['spec', 'test-plan', 'plan'].includes(stage.name)).map(stage => resolve(root, stage.evidence!))
+
   const { response, calls, jira } = recover(root, merged({ url }), url, { id: 'ABC-1' })
 
   expectOk(response)
+  assert.equal(documents.length, 3)
+  for (const path of documents) assert.equal(existsSync(path), false, path) // U8
   const after = readStateFile(root, 'ABC-1')
   assert.deepEqual(stageOf(after, 'pr'), { name: 'pr', status: 'done', reason, evidence: url })
   assert.deepEqual(after.history, before.history)

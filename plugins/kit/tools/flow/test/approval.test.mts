@@ -12,7 +12,7 @@ import type { StubOptions } from './runners-support.mts'
 
 const SPEC = '# Спека\n\nОписание поведения утверждения на русском языке.'
 const NOW = new Date(2026, 10, 23)
-const TARGET = 'docs/superpowers/specs/2026-11-23-a2-design.md'
+const TARGET = 'tmp/docs/2026-11-23-a2-design.md'
 const CONVERGED = { iter: 1, max: 3, verdict: 'NO_MAJOR_ISSUES', converged: true, blocking: 0, reportPath: 'review.md', atCap: false }
 
 function submitted(options: StubOptions) {

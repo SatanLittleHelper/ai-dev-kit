@@ -13,7 +13,7 @@ export function unavailableDocuments(root: string, state: TaskState): { stage: s
       fs.readFileSync(path)
     } catch (error) {
       const missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
-      if (missing && isToleratedMissing(state, stage.name)) continue
+      if (missing && isToleratedMissing(root, state, stage.name)) continue
       unavailable.push({ stage: stage.name, path, kind: missing ? 'missing' : 'unreadable' })
     }
   }

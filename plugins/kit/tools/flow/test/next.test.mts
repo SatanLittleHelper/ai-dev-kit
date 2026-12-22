@@ -19,7 +19,7 @@ test('spec: пакет содержит пути, русский язык и п�
   assert.equal(response.task, 'A2')
   assert.equal(response.stage, 'spec')
   assert.equal(response.package.draftPath, join(root, 'tmp', 'drafts', 'a2-design.md'))
-  assert.equal(response.package.targetPath, 'docs/superpowers/specs/2026-11-23-a2-design.md')
+  assert.equal(response.package.targetPath, 'tmp/docs/2026-11-23-a2-design.md')
   assert.equal(response.package.language, 'ru')
   assert.equal(response.package.rulesDir, join(root, 'rules'))
   assert.deepEqual(response.package.rules, [{ name: 'skills/brainstorming.md', text: ruleText('skills/brainstorming.md') }])

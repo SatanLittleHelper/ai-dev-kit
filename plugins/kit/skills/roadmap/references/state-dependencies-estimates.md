@@ -45,7 +45,7 @@ Who updates the file, and when:
 - `init` creates the state from the roadmap checklist with dependencies, status and initial estimates.
 - `mark` records draft and approved statuses through `plan-drafted`, registers saved documents and writes estimate revisions. Drafts stay in the local queue until approved.
 - `flow`, started with `--step-dir`, registers approved document paths and advances the step through `implemented`.
-- `close` ticks the checkbox, archives the plans, records the actual time and sets `closed` (no command writes a timestamp); on the last step it deletes the roadmap artifacts instead of writing the state, in the same PR.
+- `close` ticks the checkbox, archives the plans, records the actual time and sets `closed` (no command writes a timestamp); on the last step it archives the design documents and deletes the roadmap artifacts instead of writing the state, in the same PR.
 - `finish` is a fallback that removes the roadmap artifacts and finished local tasks of a roadmap already closed on the default branch.
 
 ## Dependencies

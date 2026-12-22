@@ -14,6 +14,10 @@ describe('инструкции pr-flow', () => {
     }
   })
 
+  test('U12 изменения docs/<slug>/ входят в коммит задачи', () => {
+    for (const text of all) assert.match(text, /изменения в `docs\/<slug>\/`[^\n]*без отдельной просьбы/)
+  })
+
   test('U9 имя ветки подтверждает пользователь', () => {
     for (const text of all) {
       assert.match(text, /trunk[^\n]*дождись подтверждения/)

@@ -33,9 +33,9 @@ export function targetPath(state: TaskState, stage: DocumentStageName, now: Date
   }
 
   const paths: Record<Exclude<DocumentStageName, 'diagnosis'>, string> = {
-    spec: `docs/superpowers/specs/${date}-${slug}-design.md`,
-    'test-plan': `docs/superpowers/plans/${date}-${slug}-tests.md`,
-    plan: `docs/superpowers/plans/${date}-${slug}.md`,
+    spec: `tmp/docs/${date}-${slug}-design.md`,
+    'test-plan': `tmp/docs/${date}-${slug}-tests.md`,
+    plan: `tmp/docs/${date}-${slug}.md`,
   }
 
   return paths[stage]

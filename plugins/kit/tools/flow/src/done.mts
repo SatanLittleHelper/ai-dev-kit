@@ -3,9 +3,9 @@ import type { PrInfo, PrLookup } from './pr.mts'
 import { runJiraTransition, transitionToReview } from './jira-transition.mts'
 import type { JiraTransition } from './jira-transition.mts'
 import type { BlockedResponse, FlowResponse, Stage, TaskState } from './types.mts'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, rmSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { repoRelative } from './evidence.mts'
+import { fileHash, repoRelative } from './evidence.mts'
 import { closeStageLocked, selectStage } from './flow.mts'
 import { syncBlock } from './drift.mts'
 import { blocked, ok } from './responses.mts'
@@ -15,7 +15,7 @@ import { requiredKinds } from './parallel/kinds.mts'
 import { mergedStateId, runVerdict } from './parallel/merged-run.mts'
 import { recover } from './parallel/recovery.mts'
 import { isAgentStage } from './stages.mts'
-import { writeState } from './store.mts'
+import { readState, writeState } from './store.mts'
 import { loadTask, selectTask, withTaskLock } from './task-access.mts'
 
 export interface DoneOptions {
@@ -99,7 +99,25 @@ function donePr({ root, id, state, evidence, prLookup, jiraTransition, noDryRun 
   const failure = transitionToReview({ root, state, run: jiraTransition, noDryRun })
   if (failure) return failure
 
-  return closeStageLocked({ root, id, stage: 'pr', evidence: proof })
+  const closed = closeStageLocked({ root, id, stage: 'pr', evidence: proof })
+  if (closed.result === 'ok') removeTaskDocuments(root, id)
+
+  return closed
+}
+
+// Документы одиночной задачи живут до создания PR. Изменённый после согласования файл не удаляется.
+function removeTaskDocuments(root: string, id: string): void {
+  const state = readState(root, id)
+  if (!state || state.stepDir) return
+
+  const removed = state.stages.filter(stage => stage.status === 'done' && ['spec', 'test-plan', 'plan'].includes(stage.name)
+    && stage.evidence && stage.hash && fileHash(root, stage.evidence) === stage.hash)
+  if (removed.length === 0) return
+
+  // Отметка пишется до удаления: прерванный вызов не оставит задачу с «пропавшим» документом.
+  for (const stage of removed) stage.removed = stage.hash
+  writeState(root, state)
+  for (const stage of removed) rmSync(resolve(root, stage.evidence!), { force: true })
 }
 
 // Общие проверки PR для закрытия и восстановления: различается только требование к состоянию PR.
@@ -156,6 +174,7 @@ function recoverPr({ root, id, state, target, proof, number, prLookup }: { root:
   stage.status = 'done'
   stage.evidence = proof
   writeState(root, fresh.state)
+  removeTaskDocuments(root, id)
 
   return ok(fresh.state)
 }

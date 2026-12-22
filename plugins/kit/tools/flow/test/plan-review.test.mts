@@ -62,7 +62,7 @@ test('U4: возвращает старый черновик без маркер
 
 const NOW = new Date(2026, 11, 1)
 const REVIEW = { iter: 1, max: 3, verdict: 'NO_MAJOR_ISSUES', converged: true, blocking: 0, reportPath: 'review.md', atCap: false }
-const TARGET = 'docs/superpowers/plans/2026-12-01-a1.md'
+const TARGET = 'tmp/docs/2026-12-01-a1.md'
 
 function planDraft() {
   const root = tempRoot()

@@ -24,7 +24,7 @@ The agent does not run the full set: there is no final whole-suite/build/lint pa
 
 The plan's `## Global Constraints` section lists `rules/base/minimal-change.md`, so the constraint reaches every implementer, including `sidecar-implement` and `executing-plans`.
 
-Inside a task the target path comes from `flow next`. Outside a task store plans at `docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md` after approval (`rules/skills/document-approval.md`) and delete them after implementation unless the user asks to keep them. Follow `rules/base/artifacts-and-tmp.md` for other artifacts.
+Inside a task the target path comes from `flow next`. Outside a task store plans at `tmp/docs/YYYY-MM-DD-<feature-name>.md` after approval (`rules/skills/document-approval.md`). Cleanup and other artifacts: `rules/base/artifacts-and-tmp.md`.
 
 **Write the plan document in Russian** — see `rules/base/workflow-and-misc.md` → "Documentation Language". This applies to the whole document (headings, task descriptions, prose) regardless of what language the request came in; only code blocks/identifiers stay as-is.
 

@@ -23,7 +23,7 @@ When the implementation plan will consist of a **single task** (one `### Task N`
 - **Structure:** the plan's header sections (goal, architecture, file map) first, then `## Тест-кейсы` with the Stage A content (`## R*` requirement headings, case cards, «Не покрываем», «Сигналы дизайна»), then the single `### Task 1: …`, which references the case IDs, shows their test code before the implementation and follows TDD (`rules/skills/writing-plans.md`).
 - **The Stage A rules still apply to the `## Тест-кейсы` section:** behavior only, no code or mock setup inside the cards; test code lives only in the task.
 - **One draft, one review loop, one approval:** draft in `tmp/drafts/<feature>-plan.md` and run the mandatory loop per the shared rule `rules/skills/document-approval.md` → «Автоматическое ревью перед показом» with `--type=plan` (the combined plan reads the `plan` key; `testPlan` does not apply), adding to `--focus` the six-point test-plan check for the `## Тест-кейсы` section (spec coverage, layers, branches, tautology, behavior not implementation, anti-patterns). Approval per `rules/skills/document-approval.md`.
-- **Storage:** the plan path only (`docs/superpowers/plans/YYYY-MM-DD-<feature>.md`, or the step folder in a roadmap); no `-tests.md` file. Roadmap state: `testPlanPath` stays `null`.
+- **Storage:** the plan path only (`tmp/docs/YYYY-MM-DD-<feature>.md`, or the step folder in a roadmap); no `-tests.md` file. Roadmap state: `testPlanPath` stays `null`.
 - **If the change has no test-worthy layer,** nothing changes: no `## Тест-кейсы` section, one line «План тестов не требуется: <причина>».
 
 ## Design order
@@ -38,7 +38,7 @@ For each layer you plan to use, check that it has a runner and a scoped command.
 
 ## Document
 
-Inside a task the target path comes from `flow next`; outside a task store at `docs/superpowers/plans/YYYY-MM-DD-<feature>-tests.md` after approval. **Write it in Russian** — see `rules/base/workflow-and-misc.md` → "Documentation Language"; test IDs, layer names, and identifiers stay as-is. The document is meant to be read by a person, so keep it scannable: no separate matrix, no per-case boilerplate. Sections:
+Inside a task the target path comes from `flow next`; outside a task store at `tmp/docs/YYYY-MM-DD-<feature>-tests.md` after approval. **Write it in Russian** — see `rules/base/workflow-and-misc.md` → "Documentation Language"; test IDs, layer names, and identifiers stay as-is. The document is meant to be read by a person, so keep it scannable: no separate matrix, no per-case boilerplate. Sections:
 
 1. **Спека и цель** — link to the approved design, one-sentence goal.
 2. **Требования и кейсы** — the main section. Cases are grouped by spec requirement (see below).

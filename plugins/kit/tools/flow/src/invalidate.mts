@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
+import { verifyArchive } from '../../roadmap/src/archive.mts'
 import { afterReset, decisionOf } from './decision.mts'
 import { fileHash } from './evidence.mts'
 import { onDocumentChange } from './parallel/basis.mts'
@@ -32,9 +33,20 @@ function changesDecision(root: string, state: TaskState, stage: TaskState['stage
   return stage.name === 'diagnosis' && decisionOf(readFileSync(resolve(root, stage.evidence!), 'utf8')) !== state.decision
 }
 
-export function isToleratedMissing(state: TaskState, stageName: string): boolean {
-  return (stageName === 'plan' || stageName === 'test-plan')
-    && state.stages.some(candidate => candidate.name === 'review' && candidate.status === 'done')
+// После review план и тест-план могут отсутствовать: roadmap close убирает их в архив.
+// Спеку он удаляет вместе с роадмапом, поэтому её отсутствие допустимо только при копии в архиве с тем же хешем.
+export function isToleratedMissing(root: string, state: TaskState, stageName: string): boolean {
+  // Документ, удалённый самим done pr после создания PR: отметка действует, только пока хеш стадии тот же.
+  const stage = state.stages.find(candidate => candidate.name === stageName)
+  if (stage?.hash && stage.removed === stage.hash) return true
+
+  if (!state.stages.some(candidate => candidate.name === 'review' && candidate.status === 'done')) return false
+  if (stageName === 'plan' || stageName === 'test-plan') return true
+
+  const [, slug, folder] = /^docs\/([^/]+)\/steps\/([^/]+)\/?$/.exec(state.stepDir ?? '') ?? []
+  if (stageName !== 'spec' || !slug || !stage?.evidence || !stage.hash) return false
+
+  return verifyArchive(resolve(root, 'tmp/archive', slug, folder, basename(stage.evidence)), stage.hash).ok
 }
 
 export function invalidate(root: string, state: TaskState): ResetNotice | undefined {
@@ -43,7 +55,7 @@ export function invalidate(root: string, state: TaskState): ResetNotice | undefi
 
     const current = fileHash(root, stage.evidence)
     if (current === stage.hash) continue
-    if (current === null && isToleratedMissing(state, stage.name)) continue
+    if (current === null && isToleratedMissing(root, state, stage.name)) continue
     if (current === null) throw new Error(`Документ стадии ${stage.name} недоступен: ${stage.evidence}`)
 
     if (current !== null && !changesDecision(root, state, stage) && recordDrift(state, stage, current)) continue

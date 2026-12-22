@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { archiveCopy, assertInside, classifyArchive, isInside, removeEmpty, sha256, verifyArchive } from './archive.mts'
 import { isolationPlan, releaseIsolation } from './isolation.mts'
 import { FLOW_CLI } from './flow-cli.mts'
-import { forget, knownArtifact, workingFiles } from './finish.mts'
+import { forget, knownArtifact, stepDocument, workingFiles } from './finish.mts'
 import { locateStep } from './locate.mts'
 import { parseRoadmap } from './parse.mts'
 import { updateStateText, writeIfUnchanged } from './state.mts'
@@ -257,14 +257,23 @@ export function closeStep(root: string, id: string, options: CloseOptions): Comm
     const roadmapDir = `docs/${ref.slug}`
     const tree = state.steps.every(candidate => candidate.status === 'closed') ? workingFiles(root, roadmapDir) : undefined
     const archived = new Set(items.map(item => relative(root, item.source)))
-    const foreign = tree?.files.filter(path => !archived.has(path) && !knownArtifact(path.slice(roadmapDir.length + 1))) ?? []
+    const foreign = tree?.files.filter(path => !archived.has(path) && !knownArtifact(path.slice(roadmapDir.length + 1))
+      && !stepDocument.test(path.slice(roadmapDir.length + 1))) ?? []
     if (foreign.length) warnings.push(`Роадмап не удалён, посторонние файлы: ${foreign.join(', ')}. Удалите их и выполните finish <slug> после мержа.`)
     const sweep = tree && !foreign.length ? tree : undefined
     if (dryRun && warning) warnings.push(warning)
     const fromRoot = (path: string): string => relative(root, path)
-    const archive = items.map(item => fromRoot(item.target))
+    // Документы шагов уходят вместе с роадмапом, а в git их может не быть: до удаления каждый получает проверяемую копию.
+    const designs = (sweep?.files ?? []).flatMap(path => {
+      const [, stepName] = archived.has(path) ? [] : stepDocument.exec(path.slice(roadmapDir.length + 1)) ?? []
+      const info = stepName ? lstatSync(join(root, path), { throwIfNoEntry: false }) : undefined
+      if (!info?.isFile() || info.size === 0) return []
+      const dir = resolve(root, 'tmp/archive', ref.slug, stepName)
+      return [{ ...prepareArchive({ root, folder: resolve(root, roadmapDir, 'steps', stepName), dest: dir, path, name: /\.md$/ }), dir }]
+    })
+    const archive = [...items, ...designs].map(item => fromRoot(item.target))
     const actions = [
-      ...items.map(item => item.copy ? `Архивировать ${fromRoot(item.source)}` : `Использовать проверенный архив ${fromRoot(item.target)}`),
+      ...[...items, ...designs].map(item => item.copy ? `Архивировать ${fromRoot(item.source)}` : `Использовать проверенный архив ${fromRoot(item.target)}`),
       `Отметить чекбокс шага ${id} и обновить оценку`,
       ...items.filter(item => item.exists).map(item => `Удалить ${fromRoot(item.source)}`),
       `Удалить папку ${fromRoot(folder)}, если она пуста`,
@@ -273,6 +282,7 @@ export function closeStep(root: string, id: string, options: CloseOptions): Comm
     ]
     if (!dryRun) {
       publishArchive({ root, dest, items, hooks })
+      for (const design of designs) publishArchive({ root, dest: design.dir, items: [design] })
       interrupt(hooks, 'copy')
       if (rendered !== markdown) {
         hooks?.beforeWrite?.(ref.roadmapFile)

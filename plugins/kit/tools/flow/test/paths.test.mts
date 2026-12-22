@@ -25,10 +25,11 @@ test('целевые пути шага роадмапа лежат в катал
   assert.equal(targetPath(WITH_STEP, 'plan', NOW), `${dir}/2026-11-03-A2-work-packages.md`)
 })
 
-test('целевые пути одиночной задачи лежат в docs/superpowers', () => {
-  assert.equal(targetPath(STANDALONE, 'spec', NOW), 'docs/superpowers/specs/2026-11-03-abc-7-design.md')
-  assert.equal(targetPath(STANDALONE, 'test-plan', NOW), 'docs/superpowers/plans/2026-11-03-abc-7-tests.md')
-  assert.equal(targetPath(STANDALONE, 'plan', NOW), 'docs/superpowers/plans/2026-11-03-abc-7.md')
+test('U1: целевые пути одиночной задачи лежат в tmp/docs', () => {
+  assert.equal(targetPath(STANDALONE, 'spec', NOW), 'tmp/docs/2026-11-03-abc-7-design.md')
+  assert.equal(targetPath(STANDALONE, 'test-plan', NOW), 'tmp/docs/2026-11-03-abc-7-tests.md')
+  assert.equal(targetPath(STANDALONE, 'plan', NOW), 'tmp/docs/2026-11-03-abc-7.md')
+  assert.equal(targetPath(STANDALONE, 'diagnosis', NOW), 'tmp/flow/ABC-7/diagnosis.md')
 })
 
 test('черновик абсолютный и различается по стадиям', () => {
