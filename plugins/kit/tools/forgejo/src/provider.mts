@@ -1,6 +1,6 @@
 import { createClient, PAGE_LIMIT } from './client.mts'
 import {
-  EVENTS, REVIEW_STATES, login, parseThreadKey, toCiStatus, toGeneralComment, toPull, toReview, toThreads, toHistoryThreads,
+  EVENTS, REVIEW_STATES, login, parseThreadKey, toCiStatus, toGeneralComment, toPull, toReview, toThreads,
 } from './mappers.mts'
 import type { RawCombinedStatus, RawIssueComment, RawPull, RawReview, RawReviewComment } from './mappers.mts'
 import { reviewCommentBody } from './review/format.mts'
@@ -97,9 +97,8 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
       )))
       const comments = pages.flatMap(p => p.items)
       const errors = [reviews.error, general.error, ...pages.map(p => p.error)].filter((e): e is string => e !== null)
-      if (comments.some(c => c.in_reply_to_id === undefined || (c.in_reply_to_id !== null && !comments.some(parent => parent.id === c.in_reply_to_id)))) errors.push('связь обсуждения неизвестна')
       const available = !reviews.error || reviews.items.length > 0 || !general.error || general.items.length > 0 || pages.some(p => !p.error || p.items.length > 0)
-      return { reviews: reviews.items.map(toReview).filter((r): r is Review => r !== null), threads: toHistoryThreads(comments), general: general.items.map(toGeneralComment), status: !available ? 'unavailable' : errors.length ? 'partial' : 'complete', errors }
+      return { reviews: reviews.items.map(toReview).filter((r): r is Review => r !== null), threads: toThreads(comments), general: general.items.map(toGeneralComment), status: !available ? 'unavailable' : errors.length ? 'partial' : 'complete', errors }
     },
     listThreads: async number => {
       const reviews = (await rawReviews(number)).filter(review => REVIEW_STATES[review.state])
