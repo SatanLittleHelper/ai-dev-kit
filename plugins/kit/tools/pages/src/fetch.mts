@@ -39,14 +39,14 @@ export async function fetchPage(rawUrl: string, deps: Deps): Promise<Record<stri
   const target: Target = numeric ? { kind: 'confluence', ref: { pageId: rawUrl } } : classify(rawUrl, config.baseUrl)
   if (target.kind === 'needs-config') {
     return needsInput(target.reason === 'no-base-url'
-      ? 'Это похоже на ссылку Confluence, но pages.confluence.baseUrl не задан: укажите его в .claude/dev-conventions.json (или .local) и задайте CONFLUENCE_TOKEN.'
+      ? 'Это похоже на ссылку Confluence, но pages.confluence.baseUrl не задан: укажите его в .claude/dev-conventions.json (или .local) и задайте CONFLUENCE_PERSONAL_TOKEN.'
       : `Адрес ссылки не совпадает с pages.confluence.baseUrl (${config.baseUrl}): это другая инсталляция Confluence. Задайте для неё baseUrl; токен чужому адресу не отправляется.`)
   }
 
   let auth: Auth | undefined
   if (target.kind === 'confluence') {
     if (!target.ref) throw new CliError('В ссылке Confluence не найден идентификатор страницы (pageId или /display/<space>/<title>)', 'usage', 2)
-    const token = deps.env.CONFLUENCE_TOKEN?.trim()
+    const token = deps.env.CONFLUENCE_PERSONAL_TOKEN?.trim()
     if (!token) return needsInput(TOKEN_QUESTION)
     if (!isSecure(new URL(config.baseUrl!))) throw new CliError('Токен отправляется только по https (http допустим для localhost)', 'insecure', 2)
     auth = { token, email: deps.env.CONFLUENCE_EMAIL?.trim() || undefined }

@@ -77,7 +77,7 @@ async function execute(deps: RunDeps, flags: Record<string, string>, positional:
 
 // Любой текст ошибки перед выводом очищается от токена и производных значений авторизации.
 function secretsFrom(env: Record<string, string | undefined>): string[] {
-  const token = env.CONFLUENCE_TOKEN?.trim()
+  const token = env.CONFLUENCE_PERSONAL_TOKEN?.trim()
   const email = env.CONFLUENCE_EMAIL?.trim()
   return token ? secretsOf({ token, email: email || undefined }) : []
 }

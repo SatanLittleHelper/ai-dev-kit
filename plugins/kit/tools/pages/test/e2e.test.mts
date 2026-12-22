@@ -45,7 +45,7 @@ test('E1: fetch → outline → read на обычной странице', asyn
   const { server, origin, seen } = await serve(() => ({ type: 'application/json', body: confluenceBody(1) }))
   t.after(() => server.close())
   const root = project(config(origin))
-  const env = { CONFLUENCE_TOKEN: TOKEN }
+  const env = { CONFLUENCE_PERSONAL_TOKEN: TOKEN }
   const fetched = await pages(root, env, 'fetch', `${origin}/pages/viewpage.action?pageId=100`)
   assert.equal(fetched.code, 0)
   const body = JSON.parse(fetched.stdout)
@@ -64,7 +64,7 @@ test('E2: произвольный URL уходит без токена', async 
   const { server, origin, seen } = await serve(() => ({ type: 'text/html', body: `<html><head><title>Plain</title></head><body><main><p>${'Обычная страница. '.repeat(20)}</p></main></body></html>` }))
   t.after(() => server.close())
   const root = project()
-  const result = await pages(root, { CONFLUENCE_TOKEN: TOKEN }, 'fetch', `${origin}/plain`)
+  const result = await pages(root, { CONFLUENCE_PERSONAL_TOKEN: TOKEN }, 'fetch', `${origin}/plain`)
   assert.equal(result.code, 0)
   assert.equal(seen[0].authorization, undefined)
 })
@@ -77,7 +77,7 @@ test('E3: коды выхода 0, 1 и 2', async t => {
   assert.equal((await pages(root, {}, 'fetch', 'http://127.0.0.1:1/x')).code, 1)
   assert.equal((await pages(root, {}, 'fetch')).code, 2)
   const failing = project(config('http://127.0.0.1:1'))
-  const masked = await pages(failing, { CONFLUENCE_TOKEN: TOKEN, CONFLUENCE_EMAIL: 'a@b.c' }, 'fetch', 'http://127.0.0.1:1/pages/viewpage.action?pageId=1')
+  const masked = await pages(failing, { CONFLUENCE_PERSONAL_TOKEN: TOKEN, CONFLUENCE_EMAIL: 'a@b.c' }, 'fetch', 'http://127.0.0.1:1/pages/viewpage.action?pageId=1')
   assert.equal(masked.code, 1)
   for (const secret of [TOKEN, Buffer.from(`a@b.c:${TOKEN}`).toString('base64')]) assert.ok(!masked.stdout.includes(secret) && !masked.stderr.includes(secret))
 })
@@ -88,7 +88,7 @@ test('E4: search через CLI и fetch по pageId из результатов
     : { type: 'application/json', body: confluenceBody(2) })
   t.after(() => server.close())
   const root = project(config(origin))
-  const env = { CONFLUENCE_TOKEN: TOKEN }
+  const env = { CONFLUENCE_PERSONAL_TOKEN: TOKEN }
   const searched = await pages(root, env, 'search', 'oauth token')
   assert.equal(searched.code, 0)
   const body = JSON.parse(searched.stdout)
@@ -108,7 +108,7 @@ test('I2: параллельные fetch одного id не смешивают
   const { server, origin } = await serve((_url, count) => ({ type: 'application/json', body: confluenceBody(count) }))
   t.after(() => server.close())
   const root = project(config(origin))
-  const env = { CONFLUENCE_TOKEN: TOKEN }
+  const env = { CONFLUENCE_PERSONAL_TOKEN: TOKEN }
   const url = `${origin}/pages/viewpage.action?pageId=100`
   const results = await Promise.all([pages(root, env, 'fetch', url), pages(root, env, 'fetch', url), pages(root, env, 'fetch', url)])
   // Блокировка не гарантирует победителя: допустим успех или понятная ошибка busy, но не повреждённое состояние.
@@ -127,7 +127,7 @@ test('I3: чтение во время обновления видит целу�
   const { server, origin } = await serve((_url, count) => ({ type: 'application/json', body: confluenceBody(count) }))
   t.after(() => server.close())
   const root = project(config(origin))
-  const env = { CONFLUENCE_TOKEN: TOKEN }
+  const env = { CONFLUENCE_PERSONAL_TOKEN: TOKEN }
   const url = `${origin}/pages/viewpage.action?pageId=100`
   const first = JSON.parse((await pages(root, env, 'fetch', url)).stdout)
   const updates = (async () => { for (let index = 0; index < 8; index += 1) await pages(root, env, 'fetch', url) })()

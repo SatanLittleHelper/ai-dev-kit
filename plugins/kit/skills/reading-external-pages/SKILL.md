@@ -38,7 +38,7 @@ Every command prints JSON. `fetch` returns `id`, the path of the saved file, siz
 |---|---|
 | `ok` from `search` | `items` — показать пользователю (заголовок + пространство). `more > 0` — совпадений больше: предложи уточнить запрос. Пустой `items` — страницы не найдены. Выбранную страницу открой `fetch <pageId>`. |
 | `ok` | Use the outline. `warnings: ["short"]` — the page is small, read it; `looksDynamic` — check the text through `read` before trusting it. Non-zero `losses` (unknown macros, attachments, `containerFallback`) are reported to the user in one line. |
-| `needs-input` | Ask the user exactly what the `question` says (set `pages.confluence.baseUrl` and `CONFLUENCE_TOKEN`, or choose among the listed pages). Never ask for the token in chat, never print it. |
+| `needs-input` | Ask the user exactly what the `question` says (set `pages.confluence.baseUrl` and `CONFLUENCE_PERSONAL_TOKEN`, or choose among the listed pages). Never ask for the token in chat, never print it. |
 | `error`, `kind: access` | Tell the user the page is not accessible with the current token. |
 | `error`, `kind: empty` | The text could not be extracted (a JavaScript page or a login page). Tell the user. |
 | `error`, `kind: network` | Retry once, then tell the user. |

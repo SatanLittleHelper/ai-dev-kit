@@ -9,7 +9,7 @@ import { noGit, project } from './project.mts'
 const BASE = 'https://wiki.example.com'
 const TOKEN = 'sekret-token'
 const withBase = (base: string) => ({ '.claude/dev-conventions.json': JSON.stringify({ pages: { confluence: { baseUrl: base } } }) })
-const deps = (root: string, http: ReturnType<typeof fakeHttp>['http'], env: Record<string, string> = { CONFLUENCE_TOKEN: TOKEN }) =>
+const deps = (root: string, http: ReturnType<typeof fakeHttp>['http'], env: Record<string, string> = { CONFLUENCE_PERSONAL_TOKEN: TOKEN }) =>
   ({ cwd: root, env, http, git: noGit, now: () => new Date('2026-12-17T00:00:00Z') })
 const kindOf = async (promise: Promise<unknown>) => { try { await promise } catch (error) { return (error as CliError).kind } return 'none' }
 

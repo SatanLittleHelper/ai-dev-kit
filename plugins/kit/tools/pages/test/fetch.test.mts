@@ -11,7 +11,7 @@ import { noGit, project } from './project.mts'
 const BASE = 'https://wiki.example.com'
 const TOKEN = 'sekret-token'
 const withBase = (base: string) => ({ '.claude/dev-conventions.json': JSON.stringify({ pages: { confluence: { baseUrl: base } } }) })
-const deps = (root: string, http: ReturnType<typeof fakeHttp>['http'], env: Record<string, string> = { CONFLUENCE_TOKEN: TOKEN }) =>
+const deps = (root: string, http: ReturnType<typeof fakeHttp>['http'], env: Record<string, string> = { CONFLUENCE_PERSONAL_TOKEN: TOKEN }) =>
   ({ cwd: root, env, http, git: noGit, now: () => new Date('2026-12-17T00:00:00Z') })
 const kindOf = async (promise: Promise<unknown>) => { try { await promise } catch (error) { return (error as CliError).kind } return 'none' }
 const PAGE = `${BASE}/wiki/spaces/A/pages/42/Title`
@@ -132,7 +132,7 @@ test('U26: токен маскируется в ошибках', async () => {
   const basic = Buffer.from(`a@b.c:${TOKEN}`).toString('base64')
   const withEmail = fakeHttp(() => new Error(`proxy echoed Basic ${basic}`))
   try {
-    await fetchPage(PAGE, deps(root, withEmail.http, { CONFLUENCE_TOKEN: TOKEN, CONFLUENCE_EMAIL: 'a@b.c' }))
+    await fetchPage(PAGE, deps(root, withEmail.http, { CONFLUENCE_PERSONAL_TOKEN: TOKEN, CONFLUENCE_EMAIL: 'a@b.c' }))
     assert.fail('ожидалась ошибка')
   } catch (error) {
     assert.ok(!(error as Error).message.includes(basic))
@@ -142,7 +142,7 @@ test('U26: токен маскируется в ошибках', async () => {
 test('U27: Basic с email и Bearer без него', async () => {
   const root = project(withBase(BASE))
   const basic = fakeHttp(() => confluence('<p>Страница</p>'))
-  await fetchPage(PAGE, deps(root, basic.http, { CONFLUENCE_TOKEN: TOKEN, CONFLUENCE_EMAIL: 'a@b.c' }))
+  await fetchPage(PAGE, deps(root, basic.http, { CONFLUENCE_PERSONAL_TOKEN: TOKEN, CONFLUENCE_EMAIL: 'a@b.c' }))
   assert.equal(basic.calls[0].headers.Authorization, `Basic ${Buffer.from(`a@b.c:${TOKEN}`).toString('base64')}`)
   const bearer = fakeHttp(() => confluence('<p>Страница</p>'))
   await fetchPage(PAGE, deps(root, bearer.http))
@@ -237,7 +237,7 @@ test('U35: числовой аргумент без baseUrl — needs-input бе
 test('U36: числовой аргумент без токена — needs-input с текстом fetch', async () => {
   const answer = await fetchPage('42', deps(project(withBase(BASE)), fakeHttp(() => confluence('<p>x</p>')).http, {})) as { result: string; question: string }
   assert.equal(answer.result, 'needs-input')
-  assert.ok(answer.question.includes('CONFLUENCE_TOKEN в окружении терминала'))
+  assert.ok(answer.question.includes('CONFLUENCE_PERSONAL_TOKEN в окружении терминала'))
 })
 
 test('U37: нечисловая не-URL строка по-прежнему usage', async () => {
