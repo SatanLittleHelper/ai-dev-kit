@@ -3,6 +3,7 @@ import type { MergeMethod, CiStatus, Comment, ForgeProvider, PullRequest, Reply,
 
 export interface FakeData {
   me: string
+  history?: Record<number, import('../src/types.mts').ReviewHistory>
   pulls: PullRequest[]
   files?: Record<number, string[]>
   ci?: Record<string, CiStatus>
@@ -50,6 +51,7 @@ export function fakeProvider(data: FakeData): FakeProvider {
       if (text === undefined) throw new Error(`дифф PR ${number} недоступен`)
       return text
     },
+    listReviewHistory: async number => data.history?.[number] ?? ({ reviews: data.reviews?.[number] ?? [], ...(data.threads?.[number] ?? { threads: [], general: [] }), status: 'complete', errors: [] }),
     listReviews: async number => data.reviews?.[number] ?? [],
     listThreads: async number => data.threads?.[number] ?? { threads: [], general: [] },
     listCommitDates: async number => data.commits?.[number] ?? '',

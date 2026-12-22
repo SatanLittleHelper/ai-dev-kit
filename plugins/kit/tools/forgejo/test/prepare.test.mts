@@ -1,6 +1,28 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { config, gitOk, harness, HIDE, PATCH } from './session-harness.mts'
+import { comment, review, thread } from './helpers.mts'
+
+interface HistoryResult {
+  history: {
+    status: string
+    errors: string[]
+    threads: Array<{ position: string; comments: Array<{ body: string }> }>
+    general: Array<{ body: string }>
+    reviews: Array<{ author: string; state: string }>
+  }
+}
+
+test('история сохраняет чужой тред с ответом ревьюера вне патча', async () => {
+  const conversation = thread({ path: 'src/old.ts', line: 99, resolved: true, comments: [
+    comment({ author: 'bob', body: 'Причина' }), comment({ author: 'me', body: 'Проверьте' }), comment({ author: 'bob', body: 'Не исправлено' }),
+  ] })
+  const h = harness({ files: config(), git: gitOk, data: { threads: { 42: { threads: [conversation], general: [] } } } })
+  assert.equal(await h.exec('pr', 'session', 'prepare', '42'), 0)
+  const result = h.json() as { history: { status: string; threads: Array<{ comments: Array<{ body: string }> }> } }
+  assert.equal(result.history.status, 'complete')
+  assert.deepEqual(result.history.threads[0].comments.map(item => item.body), ['Причина', 'Проверьте', 'Не исправлено'])
+})
 
 interface Prepared {
   headSha: string
@@ -134,4 +156,33 @@ test('prepare прерывается, если полученный Git head о�
   assert.equal(await h.exec('pr', 'session', 'prepare', '42'), 1)
   assert.match(h.err.join('\n'), /ветка PR обновилась/)
   assert.deepEqual(Object.keys(h.calls.written), [])
+})
+
+test("устаревшая позиция остаётся в истории и не создаёт привязанную заметку", async () => {
+  const old = thread({ path: "src/a.ts", line: 2, commitSha: "h1", comments: [comment({ author: "me" })] })
+  const h = harness({ files: config(), git: gitOk, data: { threads: { 42: { threads: [old], general: [] } } } })
+  assert.equal(await h.exec("pr", "session", "prepare", "42"), 0)
+  const result = h.json() as HistoryResult & { seeds: unknown[] }
+  assert.equal(result.history.threads[0].position, "outdated")
+  assert.deepEqual(result.seeds, [])
+})
+
+test("неполная история сохраняет все потенциально связанные обсуждения и полный дифф", async () => {
+  const threads = [thread({ path: "src/a.ts", comments: [comment({ author: "bob", body: "Причина" })] }), thread({ path: "src/a.ts", comments: [comment({ author: "me", body: "Ответ" })] })]
+  const h = harness({ files: config(), git: gitOk, data: { reviews: { 42: [review({ commitSha: "h1" })] }, history: { 42: { status: "partial", errors: ["связь обсуждения неизвестна"], reviews: [review({ commitSha: "h1" })], threads, general: [] } } } })
+  assert.equal(await h.exec("pr", "session", "prepare", "42"), 0)
+  const result = h.json() as HistoryResult & { hiddenByReview: string[] }
+  assert.equal(result.history.status, "partial")
+  assert.deepEqual(result.history.threads.map(t => t.comments[0].body), ["Причина", "Ответ"])
+  assert.deepEqual(result.hiddenByReview, [])
+})
+
+test("изменение head перед записью прерывает подготовку без записи патчей", async () => {
+  const h = harness({ files: config(), git: gitOk })
+  const getPull = h.fake.getPull
+  let calls = 0
+  h.fake.getPull = async number => ({ ...await getPull(number), headSha: ++calls === 1 ? "h2" : "h3" })
+  assert.equal(await h.exec("pr", "session", "prepare", "42"), 1)
+  assert.match(h.err.join("\n"), /ветка PR обновилась/)
+  assert.deepEqual(h.calls.written, {})
 })

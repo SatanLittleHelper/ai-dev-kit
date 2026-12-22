@@ -9,6 +9,7 @@ export interface Client {
   repoPath: string
   call(method: string, path: string, body?: unknown): Promise<unknown>
   paged<T>(path: string): Promise<T[]>
+  pagedPartial<T>(path: string): Promise<{ items: T[]; error: string | null }>
   text(path: string): Promise<string>
 }
 
@@ -41,8 +42,7 @@ export function createClient(deps: ProviderDeps): Client {
     return { data: response.text ? JSON.parse(response.text) : null, headers: response.headers }
   }
 
-  const paged = async <T>(path: string): Promise<T[]> => {
-    const all: T[] = []
+  const paged = async <T>(path: string, all: T[] = []): Promise<T[]> => {
     const join = path.includes('?') ? '&' : '?'
     for (let page = 1; ; page++) {
       const { data, headers } = await request('GET', `${path}${join}page=${page}&limit=${PAGE_LIMIT}`)
@@ -53,7 +53,14 @@ export function createClient(deps: ProviderDeps): Client {
     }
   }
 
+  // Успешно загруженные страницы остаются в items, даже если следующая упала.
+  const pagedPartial = async <T>(path: string): Promise<{ items: T[]; error: string | null }> => {
+    const items: T[] = []
+    try { await paged(path, items); return { items, error: null } } catch (error) { return { items, error: mask(String(error)) } }
+  }
+
   return {
+    pagedPartial,
     repoPath: `/repos/${deps.repo.owner}/${deps.repo.repo}`,
     call: async (method, path, body) => (await request(method, path, body)).data,
     text: async path => (await fetchOk('GET', path, undefined, 'text/plain')).text,

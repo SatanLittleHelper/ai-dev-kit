@@ -3,6 +3,7 @@ import type { Category, Rules } from './classify.mts'
 
 export interface FileBlock {
   path: string
+  oldPath: string | null
   text: string
 }
 
@@ -33,7 +34,7 @@ function pathOf(text: string): string {
 }
 
 export function splitPatch(patch: string): FileBlock[] {
-  return patch.split(/^(?=diff --git )/m).filter(piece => piece.startsWith('diff --git ')).map(text => ({ path: pathOf(text), text }))
+  return patch.split(/^(?=diff --git )/m).filter(piece => piece.startsWith('diff --git ')).map(text => ({ path: pathOf(text), oldPath: /^rename from (.+)$/m.exec(text)?.[1] ?? /^diff --git a\/([^\s]+) b\/([^\s]+)$/m.exec(text)?.[1] ?? null, text }))
 }
 
 // Целые блоки скрытых файлов вырезаются, остальной текст остаётся побайтно прежним.
@@ -91,4 +92,10 @@ export function codeAround(patch: string, path: string, side: 'new' | 'old', sta
     .filter((item): item is { n: number; text: string } => item.n !== null && item.n >= start - margin && item.n <= end + margin)
     .map(item => `${item.n}: ${item.text}`)
     .join('\n')
+}
+
+export function selectReviewFiles(patch: string, paths: ReadonlySet<string>): { patch: string; hidden: string[] } {
+  const blocks = splitPatch(patch)
+  const keep = (b: FileBlock) => b.oldPath === null || paths.has(b.path) || paths.has(b.oldPath)
+  return { patch: blocks.filter(keep).map(b => b.text).join(''), hidden: blocks.filter(b => !keep(b)).map(b => b.path) }
 }
