@@ -9,7 +9,7 @@ test('история сохраняет страницу ревью при ош�
   const { instance } = provider({
     [`GET ${API}/pulls/42/reviews?page=1&limit=50`]: list(JSON.stringify(Array.from({ length: 50 }, (_, i) => REVIEW(i + 1))), 51),
     [`GET ${API}/pulls/42/reviews?page=2&limit=50`]: failure(500, 'ошибка'),
-    ...Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`GET ${API}/pulls/42/reviews/${i + 1}/comments?page=1&limit=50`, list('[]', 0)])),
+    ...Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`GET ${API}/pulls/42/reviews/${i + 1}/comments`, ok('[]')])),
     [`GET ${API}/issues/42/comments?page=1&limit=50`]: list('[]', 0),
   })
   const history = await instance.listReviewHistory(42)
@@ -96,4 +96,30 @@ test("отказ всех источников означает недоступ
   assert.equal(history.status, "unavailable")
   assert.ok(history.errors.length === 2)
   assert.ok(!history.errors.join(" ").includes(TOKEN))
+})
+
+test('история читает комментарии ревью одним запросом: endpoint не постраничный', async () => {
+  const comment = { id: 1, user: { login: 'alice' }, body: 'Тут null', path: 'src/a.ts', position: 1, original_position: 0, commit_id: 'c', in_reply_to_id: null, created_at: '2026-10-01T10:00:00Z' }
+  const { instance, calls } = provider({
+    [`GET ${API}/pulls/42/reviews?page=1&limit=50`]: list(JSON.stringify([REVIEW(1)]), 1),
+    [`GET ${API}/pulls/42/reviews/1/comments`]: ok(JSON.stringify([comment])),
+    [`GET ${API}/issues/42/comments?page=1&limit=50`]: list('[]', 0),
+  })
+  const history = await instance.listReviewHistory(42)
+  assert.equal(history.status, 'complete')
+  assert.equal(history.threads.length, 1)
+  assert.equal(calls.filter(c => c.url.includes('/reviews/1/comments')).length, 1)
+})
+
+test('история переживает ошибку чтения комментариев одного ревью и скрывает токен', async () => {
+  const { instance } = provider({
+    [`GET ${API}/pulls/42/reviews?page=1&limit=50`]: list(JSON.stringify([REVIEW(1)]), 1),
+    [`GET ${API}/pulls/42/reviews/1/comments`]: failure(500, TOKEN),
+    [`GET ${API}/issues/42/comments?page=1&limit=50`]: list('[]', 0),
+  })
+  const history = await instance.listReviewHistory(42)
+  assert.equal(history.status, 'partial')
+  assert.equal(history.errors.length, 1)
+  assert.match(history.errors[0], /reviews\/1\/comments: HTTP 500/)
+  assert.ok(!history.errors[0].includes(TOKEN))
 })
