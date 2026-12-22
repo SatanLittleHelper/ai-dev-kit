@@ -36,6 +36,10 @@ jobs:
       - name: Зависимости тестов конфигов линтера
         run: npm install --prefix tests/fixtures/lint-consumer --no-package-lock
 
+      # Проверяет манифесты и модули хуков. Версию обновляем осознанно.
+      - name: Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.355
+
       - name: Тесты
         run: >-
           node --test
@@ -43,7 +47,23 @@ jobs:
           'mods/*.test.mjs'
           'rules/hooks/*.test.mjs'
           'defaults/*.test.cjs'
+          'dependencies/*.test.cjs'
           'plugins/kit/tools/*/test/*.test.mts'
 
       - name: Паритет реестра
         run: node plugins/kit/tools/kit/cli/main.mts registry validate
+
+      - name: Тесты модуля хуков kit
+        run: claude plugin test plugins/kit
+
+      - name: Тесты мода quick-actions
+        run: claude plugin test mods/quick-actions
+
+      - name: Манифест marketplace
+        run: claude plugin validate .
+
+      - name: Манифест kit
+        run: claude plugin validate plugins/kit
+
+      - name: Манифест quick-actions
+        run: claude plugin validate mods/quick-actions
