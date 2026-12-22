@@ -24,7 +24,7 @@ A comment stays allowed where it is not camouflage:
 - It is in test code and explains why the expectation is what it is (a regression case is not self-evident).
 - It is the sanctioned `// TODO: <the limit>, <when to upgrade>` for a shortcut whose limit the user accepted (`rules/base/minimal-change.md`).
 
-Linter and type suppressions (`eslint-disable`, `@ts-expect-error`, `@ts-ignore`) are not exempt — they are hacks by definition and go through the same stop-and-ask.
+Linter and type suppressions (`eslint-disable`, `@ts-expect-error`, `@ts-ignore`) are not exempt — they are hacks by definition and go through the same stop-and-ask. The only exception is `kit/max-params` on a signature dictated by a framework or library, exactly as `rules/base/class-structure.md` describes.
 
 Outside the first case, never add JSDoc blocks (`/** ... */`): a comment is not a substitute for readable code.
 
