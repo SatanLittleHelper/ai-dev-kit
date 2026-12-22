@@ -14,6 +14,8 @@ Use when the user asks to leave a comment on a Jira issue («оставь ком
 
 `node <base>/../../tools/jira/cli/main.mts get <KEY> --with-description --with-attachments` returns the card, the raw description and `attachments`. Images are saved to `tmp/jira/<KEY>/` of the project (`attachments[].path`): open them, the description refers to them as `!<filename>!`. Other files are only listed.
 
+For the subtasks of an issue add `--with-subtasks`: `subtasks[]` holds `key`, `title`, `issueStatus` and `issueType`; an empty list means there are none.
+
 ## Editing an existing issue (title and description)
 
 Use when the user asks to change the title or description of an existing Jira issue («поправь описание ABC-123», «переименуй задачу»). Only these two fields; nothing else is editable through the CLI.
