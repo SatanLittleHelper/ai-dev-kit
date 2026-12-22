@@ -7,7 +7,7 @@ description: Use when the user asks to test the current changes by hand — "п�
 
 ## Overview
 
-Manual end-to-end test run of the current branch: analyze the changes, write a test plan, start every app, run the tests, show a report, stop what this run started once the report is approved, delete the test plan and the report. **The test plan is written and saved before anything starts, but it is not sent for approval; nothing this run started outlives the run.**
+Manual end-to-end test run of the current branch: analyze the changes, write a test plan, start every app, run the tests, show a report only if something is not cleanly passed, stop what this run started, delete the test plan and the report. **The test plan is written and saved before anything starts, but it is not sent for approval; nothing this run started outlives the run.**
 
 ## Tool
 
@@ -26,8 +26,8 @@ Manual end-to-end test run of the current branch: analyze the changes, write a t
 | 1-2 | Analyze changes and task documents, write and save the test plan | `inspect` | `references/test-plan.md` |
 | 3 | Check the browser and the Max login, start all apps | `browser-check`, `start` | `references/environment.md` |
 | 4 | Run the tests, record actual vs expected | — | `references/execution.md` |
-| 5 | Write the report, show it through Plannotator; the apps keep running while the user reviews | `summary` | `references/report.md` |
-| 6 | Stop the apps once the report is approved (or the review is dismissed, or the run is aborted). On approval also remove the run's documents | `stop`, `cleanup` | `references/environment.md` § Teardown |
+| 5 | Count the results. All passed without notes or skips: no report, go to 6. Otherwise write the report and show it through Plannotator; the apps keep running while the user reviews | `summary` | `references/report.md` |
+| 6 | Stop the apps: no report was needed, it is approved, the review is dismissed, or the run is aborted. Without a report or on approval also remove the run's documents | `stop`, `cleanup` | `references/environment.md` § Teardown |
 
 Read each reference when you reach its phase, not upfront.
 
@@ -38,7 +38,7 @@ Read each reference when you reach its phase, not upfront.
 - Never start infrastructure. If it is down, stop and say what is down.
 - API → `curl`. Frontend → Playwright (the backend is covered through the page's own requests). Max bot or Max mini app → the web version of Max only. Автоматизированные тесты здесь не запускаются: существующие e2e-спеки не включаются в план — набор проверяют pre-push и CI.
 - Start and stop apps only through `start` and `stop`: the whole monorepo, without asking which. Never override env vars or add `NODE_TLS_REJECT_UNAUTHORIZED=0`. Never end the session while apps of this run are up.
-- `cleanup` runs on report approval only, without asking. Dismissed review or abort: run `stop` and delete nothing.
+- `cleanup` runs only after a clean pass (`showReport: false`) or report approval, without asking. Dismissed review or abort: run `stop` and delete nothing.
 - Never fix code, commit, or push during a test run. Report failures; fix only on request.
 - Playwright runs headless; open a visible window only for the Max login (`references/environment.md`). Logging in is the user's job: never type a phone number or a code.
 - When a script fails in a visible browser window where the user has logged in, do not close the window: fix the script and continue in the same window.

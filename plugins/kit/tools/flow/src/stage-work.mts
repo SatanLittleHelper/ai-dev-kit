@@ -101,7 +101,7 @@ export function agentPackage(id: string, stage: AgentStageName | 'review' | 'pr'
   }
 
   return { stage, evidencePath: path, instructions: [
-    'Проведите ручное тестирование изменений по skill kit:testing-changes и согласуйте отчёт с пользователем.',
-    `Отчёт testing-changes после согласования удаляется, поэтому перенесите его итог в файл ${path} и закройте стадию: flow done local-test --evidence ${path}.`,
+    'Проведите ручное тестирование изменений по skill kit:testing-changes. Отчёт на согласование показывается, только если есть провалы, замечания или пропуски; при чистом прохождении сразу закрывайте стадию.',
+    `Документы прогона testing-changes удаляются, поэтому перенесите итог в файл ${path} и закройте стадию: flow done local-test --evidence ${path}.`,
   ] }
 }

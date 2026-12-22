@@ -53,14 +53,16 @@ export function summary(cwd: string, plan?: string, results?: string): Response 
     '',
     '| ID | Тест | Статус |',
     '|---|---|---|',
-    ...tests.map(test => `| ${test.id} | ${test.title.replaceAll('|', '\\|')} | ${LABELS[byId.get(test.id)!.status]} |`),
+    ...[...broken, ...notes, ...skipped, ...passed].map(id => tests.find(test => test.id === id)!).map(test => `| ${test.id} | ${test.title.replaceAll('|', '\\|')} | ${LABELS[byId.get(test.id)!.status]} |`),
     '',
     '## Пропущенные тесты',
     '',
     ...(skipped.length ? skipped.map(id => `- ${id}: ${byId.get(id)!.reason}`) : ['нет']),
   ].join('\n')
 
-  return ok({ verdict, markdown, detailsOrder: [...notes, ...passed], failed: broken })
+  const showReport = broken.length + notes.length + skipped.length > 0
+
+  return ok({ verdict, showReport, markdown, detailsOrder: [...broken, ...notes], failed: broken })
 }
 
 export function browserCheck(args = ''): Response {
