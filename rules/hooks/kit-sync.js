@@ -196,6 +196,7 @@ function renderOutput(agent, messages) {
 module.exports = { renderOutput, checkSubmodule, checkClaudePlugins, checkCodexPlugins, checkLegacy, codexEnabledPlugins, collectMessages };
 
 if (require.main === module) {
+  if (process.env.AI_DEV_KIT_SIDECAR) process.exit(0);
   try {
     const agentIndex = process.argv.indexOf('--agent');
     const requested = agentIndex >= 0 ? process.argv[agentIndex + 1] : '';

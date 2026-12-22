@@ -96,6 +96,8 @@ function main() {
   if (!event || typeof event !== 'object') return;
 
   const name = event.hook_event_name;
+  // Агенту сайдкара задача не поручена: напоминание и отказ в остановке уводят его выполнять чужие стадии.
+  if (process.env.AI_DEV_KIT_SIDECAR && name !== 'PreToolUse') return;
   const command = name === 'PreToolUse' && event.tool_input && event.tool_input.command;
   const found = typeof command === 'string' ? classify(command) : null;
   if (name === 'PreToolUse' && !found) return;
