@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -64,6 +65,15 @@ test('K1: submodule объявлен, но не инициализирован �
 test('K1b: submodule не объявлен (исходный репозиторий кита) — тишина, init-команда не предлагается', () => {
   const ctx = ctxFor(project({ submodule: false, gitmodules: false }), stub({}).exec);
   assert.equal(kit.checkSubmodule(ctx), null);
+});
+
+test('прогон сайдкара: проверка синхронизации молчит', () => {
+  const dir = project({ submodule: false, gitmodules: true });
+  const home = mkdtempSync(join(tmpdir(), 'kit-home-'));
+  const script = new URL('./kit-sync.js', import.meta.url).pathname;
+  const run = (marker) => spawnSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: claudeDir(), CLAUDE_PROJECT_DIR: dir, AI_DEV_KIT_SIDECAR: marker } }).stdout;
+  assert.match(run(''), /submodule update --init/);
+  assert.equal(run('1'), '');
 });
 
 test('K2: submodule отстаёт от main — предупреждение', () => {

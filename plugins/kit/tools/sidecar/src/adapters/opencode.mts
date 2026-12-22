@@ -1,7 +1,8 @@
 // OpenCode backend-адаптер. `opencode run --format json` пишет NDJSON-ивенты;
 // read-mode: без --auto право на запись НЕ блокируется (в неинтерактиве `run` не спрашивает), поэтому
 // read-only держится на белом списке permissions в OPENCODE_CONFIG_CONTENT: всё запрещено, кроме read/glob/grep.
-// Фоновый сервис opencode игнорирует env клиента, потому read-прогон идёт с --standalone (приватный сервер).
+// Фоновый сервис opencode игнорирует env клиента, потому прогон идёт с --standalone (приватный сервер):
+// иначе до него не дойдут ни permissions, ни метка AI_DEV_KIT_SIDECAR.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { SidecarError } from '../common.mts'
 import type { AdapterRun, Backend, FinalizeResult, UsageCounts } from './index.mts'
@@ -31,7 +32,8 @@ export const opencode: Backend = {
       'run', '--format', 'json',
       ...(o.session ? ['--session', o.session] : []),
       ...(model ? ['--model', model] : []),
-      ...(o.mode === 'write' ? ['--auto'] : ['--standalone']),
+      '--standalone',
+      ...(o.mode === 'write' ? ['--auto'] : []),
       o.prompt,
     ]
   },

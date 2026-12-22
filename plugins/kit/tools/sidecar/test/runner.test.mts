@@ -34,6 +34,17 @@ test('codex-фейк: сессия из thread.started, report пишет CLI, u
   assert.match(readFileSync(join(dir, 'token-usage.jsonl'), 'utf8'), /"calls":1,"input":10/)
 })
 
+test('агент получает метку прогона сайдкара', async () => {
+  delete process.env.AI_DEV_KIT_SIDECAR
+  const report = join(dir, 'env.md')
+  process.env.SIDECAR_BIN_CODEX = fake('codex-env', `
+    const a = process.argv.slice(2)
+    writeFileSync(a[a.indexOf('--output-last-message')+1], String(process.env.AI_DEV_KIT_SIDECAR))
+  `)
+  const out = await runBackend({ ...base, backendId: 'codex', paths: { ...paths, report } })
+  assert.equal(out.text, '1')
+})
+
 test('нет бина — ошибка сразу, без spawn, с hint установки', async () => {
   process.env.SIDECAR_BIN_CLAUDE = join(dir, 'nope')
   await assert.rejects(

@@ -30,8 +30,8 @@ function fakeKit(script) {
   return dir;
 }
 
-function hook(cwd, event) {
-  const run = spawnSync(process.execPath, [WRAPPER], { cwd, input: JSON.stringify({ cwd, ...event }), encoding: 'utf8' });
+function hook(cwd, event, env = {}) {
+  const run = spawnSync(process.execPath, [WRAPPER], { cwd, input: JSON.stringify({ cwd, ...event }), encoding: 'utf8', env: { ...process.env, AI_DEV_KIT_SIDECAR: '', ...env } });
   assert.equal(run.status, 0, 'хук flow-guard должен запускаться');
   return { code: run.status, stdout: run.stdout.trim() };
 }
@@ -104,6 +104,15 @@ test('E1 хуки U23: посторонние команды не блокиру
   for (const command of ['git status', 'git commit -m "fix push logic"', 'echo "git push"', 'echo "x git push"', 'echo "curl -X POST https://host/api/v1/repos/o/r/pulls"', 'git commit -m "run gh pr create"']) {
     assert.equal(hook(dir, { ...push, tool_input: { command } }).stdout, '', command);
   }
+});
+
+test('прогон сайдкара: задача не напоминается и ход не блокируется, защита push остаётся', () => {
+  const dir = project();
+  const env = { AI_DEV_KIT_SIDECAR: '1' };
+  for (const event of [{ hook_event_name: 'SessionStart' }, { hook_event_name: 'Stop' }]) {
+    assert.deepEqual(hook(dir, event, env), { code: 0, stdout: '' }, event.hook_event_name);
+  }
+  assert.equal(JSON.parse(hook(dir, push, env).stdout).hookSpecificOutput.permissionDecision, 'deny');
 });
 
 test('E1 хуки U24: без flow в проекте обёртка молчит', () => {

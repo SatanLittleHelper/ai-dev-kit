@@ -91,7 +91,7 @@ async function runBackendCore(o: RunBackendInput): Promise<RunBackendResult> {
   // по буферу, но внук, удерживающий stdio, может откладывать его вечно — поэтому гонка
   // 'exit' + короткий grace-таймер (300 мс); проигравший довольствуется уже принятыми строками.
   await new Promise<void>((resolvePromise, rejectPromise) => {
-    const child = spawn(bin, argv, { cwd: o.cwd, env: { ...process.env, ...backend.env?.(run) }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(bin, argv, { cwd: o.cwd, env: { ...process.env, AI_DEV_KIT_SIDECAR: '1', ...backend.env?.(run) }, stdio: ['ignore', 'pipe', 'pipe'] })
 
     // Активность: считаются любые байты stdout (в том числе незавершённая строка); stderr прогрессом не считается.
     let lastOutputAt = Date.now()

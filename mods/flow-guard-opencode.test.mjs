@@ -10,6 +10,7 @@ import { nodeRun, register } from './flow-guard-opencode/hooks.ts'
 
 const KIT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 const temp = []
+delete process.env.AI_DEV_KIT_SIDECAR
 after(() => temp.forEach(dir => rmSync(dir, { recursive: true, force: true })))
 
 const STATUS = { hookSpecificOutput: { additionalContext: 'Задача X, стадия spec' } }
