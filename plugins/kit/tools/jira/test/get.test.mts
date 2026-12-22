@@ -15,7 +15,7 @@ function issue(extra: { status?: string; assignee?: string; description?: string
 }
 
 test('G1 U1: ключ разбирается, лишнее отклоняется', () => {
-  assert.deepEqual(parseGetArgs(['ABC-1']), { key: 'ABC-1', withDescription: false, withAttachments: false, withSubtasks: false })
+  assert.deepEqual(parseGetArgs(['ABC-1']), { key: 'ABC-1', withDescription: false, withAttachments: false, withSubtasks: false, withComments: false })
   for (const args of [[], ['no-key'], ['ABC-1', 'ABC-2'], ['ABC-1', '--dry-run']]) {
     assert.throws(() => parseGetArgs(args), CliError)
   }
@@ -49,7 +49,7 @@ test('G1 I3: карточка не найдена — код 3', async () => {
 })
 
 test('G2 U1: флаг --with-description', () => {
-  assert.deepEqual(parseGetArgs(['ABC-1', '--with-description']), { key: 'ABC-1', withDescription: true, withAttachments: false, withSubtasks: false })
+  assert.deepEqual(parseGetArgs(['ABC-1', '--with-description']), { key: 'ABC-1', withDescription: true, withAttachments: false, withSubtasks: false, withComments: false })
 })
 
 test('G2 I1: --with-description отдаёт описание и ничего не сохраняет', async () => {
@@ -113,7 +113,7 @@ test('G3 I4: чужой адрес и ошибка скачивания поме
 })
 
 test('G4 U1: флаг --with-subtasks', () => {
-  assert.deepEqual(parseGetArgs(['ABC-1', '--with-subtasks']), { key: 'ABC-1', withDescription: false, withAttachments: false, withSubtasks: true })
+  assert.deepEqual(parseGetArgs(['ABC-1', '--with-subtasks']), { key: 'ABC-1', withDescription: false, withAttachments: false, withSubtasks: true, withComments: false })
 })
 
 test('G4 I1: --with-subtasks отдаёт подзадачи родителя', async () => {
@@ -135,4 +135,35 @@ test('G4 I2: без подзадач — пустой список', async () =>
 
   assert.equal(response.code, 0, response.stderr)
   assert.deepEqual(JSON.parse(response.stdout).subtasks, [])
+})
+
+test('G5 U1: флаг --with-comments', () => {
+  assert.deepEqual(parseGetArgs(['ABC-1', '--with-comments']), { key: 'ABC-1', withDescription: false, withAttachments: false, withSubtasks: false, withComments: true })
+})
+
+async function getComments(comments?: string[], total?: number) {
+  issue()
+  Object.assign(fake.state.issues[0]!, { comments, commentsTotal: total })
+  const response = await sandbox(fake).run(['get', KEY, '--with-comments'])
+  assert.equal(response.code, 0, response.stderr)
+  assert.equal(fake.state.commentSaves, 0)
+  return JSON.parse(response.stdout)
+}
+
+test('G5 I1: --with-comments отдаёт комментарии исходной разметкой', async () => {
+  const result = await getComments(['Первый *жирный*\r\nстрока', 'Второй'])
+
+  assert.deepEqual(result.comments, [
+    { author: 'petrov', created: '2026-01-01T10:00:00.000+0300', body: 'Первый *жирный*\nстрока' },
+    { author: 'petrov', created: '2026-01-01T10:00:00.000+0300', body: 'Второй' },
+  ])
+  assert.equal(result.commentsTruncated, undefined)
+})
+
+test('G5 I2: без комментариев — пустой список', async () => {
+  assert.deepEqual((await getComments()).comments, [])
+})
+
+test('G5 I3: Jira отдала не все комментарии — есть пометка', async () => {
+  assert.equal((await getComments(['Первый'], 5)).commentsTruncated, true)
 })

@@ -17,6 +17,7 @@ interface GetRequest {
   timeoutMs: number
   withDescription?: boolean
   withSubtasks?: boolean
+  withComments?: boolean
   // Папка проекта, в tmp/jira которой сохраняются картинки; без неё вложения не запрашиваются.
   attachmentsCwd?: string
 }
@@ -28,6 +29,9 @@ interface GetResult extends IssueDetails {
   description?: string
   attachments?: Attachment[]
   subtasks?: { key: string; title: string; issueStatus: string; issueType: string }[]
+  comments?: { author: string | null; created: string; body: string }[]
+  // Jira отдала не все комментарии: отсутствие записи в списке ничего не доказывает.
+  commentsTruncated?: true
   issueStatus: string
   assignee: string | null
 }
@@ -44,11 +48,16 @@ export async function getIssue(page: Page, request: GetRequest): Promise<GetResu
   const assignee = raw && !UNASSIGNED.includes(raw.toLowerCase()) ? raw : null
   const title = (await editSel.title(page).innerText().catch(() => '')).trim()
   const result: GetResult = { key, url, title, issueStatus: status, assignee, ...await readDetails(page, config.bugTypes) }
-  const { withDescription, withSubtasks, attachmentsCwd } = request
-  if (withDescription || withSubtasks || attachmentsCwd) {
+  const { withDescription, withSubtasks, withComments, attachmentsCwd } = request
+  if (withDescription || withSubtasks || withComments || attachmentsCwd) {
     const rest = { baseUrl: config.baseUrl, key, timeoutMs }
-    const fields = await readFields(page, rest, [...(withDescription ? ['description' as const] : []), ...(attachmentsCwd ? ['attachment' as const] : []), ...(withSubtasks ? ['subtasks' as const] : [])])
+    const fields = await readFields(page, rest, [...(withDescription ? ['description' as const] : []), ...(attachmentsCwd ? ['attachment' as const] : []), ...(withSubtasks ? ['subtasks' as const] : []), ...(withComments ? ['comment' as const] : [])])
     if (withDescription) result.description = (fields.description ?? '').replace(/\r\n/g, '\n')
+    if (withComments) {
+      const { comments, total } = fields.comment ?? { comments: [], total: 0 }
+      result.comments = comments.map(({ author, created, body }) => ({ author: author?.displayName ?? null, created, body: body.replace(/\r\n/g, '\n') }))
+      if (total > comments.length) result.commentsTruncated = true
+    }
     if (withSubtasks) {
       result.subtasks = (fields.subtasks ?? []).map(({ key, fields: child }) => ({
         key, title: child.summary, issueStatus: child.status.name, issueType: child.issuetype.name,

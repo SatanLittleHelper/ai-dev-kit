@@ -7,7 +7,9 @@ export interface RestAttachment { id: string; filename: string; mimeType: string
 
 export interface RestSubtask { key: string; fields: { summary: string; status: { name: string }; issuetype: { name: string } } }
 
-interface RestFields { description?: string | null; attachment?: RestAttachment[]; subtasks?: RestSubtask[] }
+export interface RestComment { author?: { displayName: string }; created: string; body: string }
+
+interface RestFields { description?: string | null; attachment?: RestAttachment[]; subtasks?: RestSubtask[]; comment?: { comments: RestComment[]; total: number } }
 
 // REST с куками той же сессии: описание приходит исходной Wiki-разметкой, диалоги интерфейса не нужны.
 export function readFields(page: Page, { baseUrl, key, timeoutMs }: IssueRequest, fields: (keyof RestFields)[]): Promise<RestFields> {
