@@ -36,7 +36,7 @@ Touch only the lines this change added or changed, and what they directly requir
 - Do not look for bugs and do not review behavior: that is the next step. A defect noticed on the way goes into the summary under «Замечено», without a fix.
 - Never commit, stage, stash or push.
 - Never widen the scope: files the change did not touch stay as they are, unless a fix requires it.
-- After the fixes nothing is run: tests, type-check and build are verified by the project's pre-push hook and the PR-stage CI (`rules/base/test-execution-policy.md`). This skill only edits.
+- After the fixes nothing is run: tests, type-check and build are run by the project's PR-stage CI (`rules/base/test-execution-policy.md`). This skill only edits.
 
 ## Summary file
 

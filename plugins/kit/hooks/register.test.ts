@@ -198,3 +198,44 @@ test('U18 коммит с подписью блокируется в обычн�
 
   expect(blocked.deny?.includes('Co-Authored-By')).toBe(true)
 })
+
+const LIST = 'ls-tree -r -z --name-only --full-tree HEAD -- .github/workflows .forgejo/workflows .gitea/workflows .gitlab-ci.yml .claude/dev-conventions.json'
+const PR_COMMANDS = [
+  'gh pr create --base main --body-file /tmp/b.md',
+  'curl -X POST https://h/api/v1/repos/o/r/pulls -d @/tmp/p.json',
+]
+const prFiles = (on: On): void =>
+  files(on, { '/tmp/b.md': BODY('Лёгкие'), '/tmp/p.json': JSON.stringify({ base: 'main', body: BODY('Лёгкие') }) })
+
+test('U12 без CI мод отклоняет gh и curl', async ($, on) => {
+  on('tool.call', () => ({ result: {} }))
+  prFiles(on)
+  git(on, { [LIST]: ok('') })
+
+  for (const command of PR_COMMANDS) {
+    const answer = await $.tool.call({ tool: 'Bash', command })
+    expect(answer.deny?.includes('CI в проекте не найден')).toBe(true)
+  }
+})
+
+test('U12 с workflow мод пропускает gh и curl', async ($, on) => {
+  on('tool.call', () => ({ result: {} }))
+  prFiles(on)
+  git(on, { [LIST]: ok('.github/workflows/test.yml\0'), [DIFF]: ok('M\tREADME.md\n') })
+
+  for (const command of PR_COMMANDS) {
+    const answer = await $.tool.call({ tool: 'Bash', command })
+    expect(answer.deny).toBe(undefined)
+  }
+})
+
+test('U11 при сбое git мод пропускает gh и curl молча', async ($, on) => {
+  on('tool.call', () => ({ result: {} }))
+  prFiles(on)
+  git(on, {})
+
+  for (const command of PR_COMMANDS) {
+    const answer = await $.tool.call({ tool: 'Bash', command })
+    expect(answer.deny).toBe(undefined)
+  }
+})

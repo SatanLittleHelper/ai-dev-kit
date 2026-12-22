@@ -4,7 +4,7 @@ if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.v
   exit 2
 fi
 cli="${0%/*}/cli.mts"
-for name in cli.mts ../tools/pr-flow/src/check.ts ../tools/pr-flow/src/node.ts ../tools/pr-flow/src/commands.ts ../tools/pr-flow/src/body.ts ../tools/pr-flow/src/severity.ts; do
+for name in cli.mts ../tools/pr-flow/src/check.ts ../tools/pr-flow/src/ci.ts ../tools/pr-flow/src/node.ts ../tools/pr-flow/src/commands.ts ../tools/pr-flow/src/body.ts ../tools/pr-flow/src/severity.ts; do
   if [ ! -f "${0%/*}/$name" ]; then
     echo "PR-flow: файл проверки недоступен ($name). Обнови плагин." >&2
     exit 2

@@ -1,3 +1,4 @@
+import { checkCi } from './ci.ts'
 import { validateBody } from './body.ts'
 import { commitProblem } from './commit.ts'
 import { commitsHere, detectPrCreate, extractPr } from './commands.ts'
@@ -45,9 +46,14 @@ async function floorFor(ports: Ports, base: string | undefined): Promise<{ floor
   }
 }
 
-export async function checkBody(ports: Ports, body: string, base?: string): Promise<Verdict> {
+async function checkDescription(ports: Ports, body: string, base: string | undefined, ci: Verdict): Promise<Verdict> {
   const { floor, warning } = await floorFor(ports, base)
-  return { problem: validateBody(body, floor), warning }
+  return { problem: validateBody(body, floor), warning: [ci.warning, warning].filter(Boolean).join(' ') || undefined }
+}
+
+export async function checkBody(ports: Ports, body: string, base?: string): Promise<Verdict> {
+  const ci = await checkCi(ports)
+  return ci.problem ? ci : checkDescription(ports, body, base, ci)
 }
 
 export async function checkCommand(ports: Ports, raw: string): Promise<Verdict> {
@@ -59,6 +65,8 @@ export async function checkCommand(ports: Ports, raw: string): Promise<Verdict> 
 
   const pr = detectPrCreate(command)
   if (!pr) return {}
+  const ci = await checkCi(ports)
+  if (ci.problem) return ci
   let { body, base, json } = pr
 
   if (pr.file !== undefined) {
@@ -77,5 +85,5 @@ export async function checkCommand(ports: Ports, raw: string): Promise<Verdict> 
   if (body === undefined) {
     return { problem: 'не удалось определить описание ПР из команды. Передай его через --body-file (gh) или JSON-файл в -d @файл (curl).' }
   }
-  return checkBody(ports, body, base)
+  return checkDescription(ports, body, base, ci)
 }
