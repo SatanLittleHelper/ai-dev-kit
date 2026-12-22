@@ -5,6 +5,7 @@ import type { IntakeItem } from './status.mts'
 
 export const COMMENT_CLASSES = ['valid', 'todo', 'invalid', 'question', 'out-of-scope'] as const
 export const CI_CLASSES = ['valid', 'flaky', 'out-of-scope'] as const
+export const TODO_WAYS = ['now', 'pr', 'code'] as const
 
 export const CONTEXT_RADIUS = 2
 const CONFLICT_PREVIEW_LINES = 60
@@ -41,7 +42,7 @@ export interface Assessment {
   why?: string
   reply?: string
   fixed?: boolean
-  now?: boolean
+  how?: string
   failed?: string
   resolution?: string
 }
@@ -144,6 +145,10 @@ export function validateAssessments(context: PlanContext, assessments: Assessmen
     const isCi = id.startsWith(CI_PREFIX)
     if (isCi && !found.failed?.trim()) problems.push(`${id}: нужно поле failed (что упало)`)
     if (found.class === 'valid' && !found.fixed && !found.fix?.trim()) problems.push(`${id}: для valid нужно поле fix (или fixed: true)`)
+    if (found.class === 'todo') {
+      if (!(TODO_WAYS as readonly string[]).includes(found.how ?? '')) problems.push(`${id}: для todo нужно поле how (${TODO_WAYS.join('|')})`)
+      if (!found.fix?.trim()) problems.push(`${id}: для todo нужно поле fix`)
+    }
     if (!isCi && !found.reply?.trim()) problems.push(`${id}: нужно поле reply`)
   }
   const known = new Set(expected.map(entry => entry.id))
@@ -152,7 +157,7 @@ export function validateAssessments(context: PlanContext, assessments: Assessmen
   return byId
 }
 
-type Group = 'conflict' | 'code' | 'reply' | 'ci'
+type Group = 'conflict' | 'code' | 'separate' | 'reply' | 'ci'
 
 const quoteOf = (text: string): string => text.split('\n').map(line => `> ${line}`).join('\n')
 const fence = (lang: string, body: string): string => '```' + lang + '\n' + body + '\n```'
@@ -161,7 +166,7 @@ const langOf = (path: string | null): string => (path?.split('.').pop() ?? '').r
 
 function commentGroup(assessment: Assessment): Group {
   if (assessment.class === 'valid' && !assessment.fixed) return 'code'
-  if (assessment.class === 'todo' && assessment.now) return 'code'
+  if (assessment.class === 'todo') return assessment.how === 'pr' ? 'separate' : 'code'
   return 'reply'
 }
 
@@ -181,7 +186,7 @@ function commentCard(index: number, item: ItemContext, assessment: Assessment): 
   const code = codeBlock(item)
   if (code) parts.push(code)
   if (assessment.class === 'valid' && assessment.fixed) parts.push('**Правка:** не требуется')
-  else if (commentGroup(assessment) === 'code') parts.push(`**Правка:**\n${fence('diff', assessment.fix ?? '')}`)
+  else if (commentGroup(assessment) !== 'reply') parts.push(`**Правка:**\n${fence('diff', assessment.fix ?? '')}`)
   parts.push(`**Почему:** ${assessment.why}\n**Ответ:** ${assessment.reply}`)
   return parts.join('\n\n')
 }
@@ -201,8 +206,9 @@ function conflictCard(context: PlanContext, assessment: Assessment): string {
 
 export function renderPlan(context: PlanContext, assessments: Map<string, Assessment>): string {
   const rows: string[] = []
-  const groups: Record<Group, string[]> = { conflict: [], code: [], reply: [], ci: [] }
+  const groups: Record<Group, string[]> = { conflict: [], code: [], separate: [], reply: [], ci: [] }
   let code = 0
+  let separate = 0
   let replyOnly = 0
   let nothing = 0
 
@@ -218,6 +224,7 @@ export function renderPlan(context: PlanContext, assessments: Map<string, Assess
     groups[group].push(commentCard(at + 1, item, assessment))
     rows.push(`| ${at + 1} | ${placeOf(item)} | @${item.author} | ${assessment.class} | ${assessment.change} |`)
     if (group === 'code') code++
+    else if (group === 'separate') separate++
     else replyOnly++
   })
   for (const name of context.ci.failed) {
@@ -231,7 +238,7 @@ export function renderPlan(context: PlanContext, assessments: Map<string, Assess
   const ci = context.ci.failed.length > 0 ? ` · ${context.ci.failed.length} CI` : ''
   const head = [
     `# PR #${context.number} · ${context.items.length} замечаний${ci}${context.conflict ? ' · конфликт' : ''}`,
-    `Правим код: ${code} · Только ответ: ${replyOnly} · Ничего не меняем: ${nothing}`,
+    `Правим код: ${code}${separate > 0 ? ` · Отдельным PR: ${separate}` : ''} · Только ответ: ${replyOnly} · Ничего не меняем: ${nothing}`,
     '',
     '| # | Где | Кто | Класс | Что делаем |',
     '|---|-----|-----|-------|------------|',
@@ -239,5 +246,5 @@ export function renderPlan(context: PlanContext, assessments: Map<string, Assess
   ].join('\n')
 
   const section = (title: string, cards: string[]): string => (cards.length === 0 ? '' : `\n\n## ${title} (${cards.length})\n\n${cards.join('\n\n')}`)
-  return `${head}${section('Конфликт', groups.conflict)}${section('Правим код', groups.code)}${section('Только ответ', groups.reply)}${section('CI', groups.ci)}\n`
+  return `${head}${section('Конфликт', groups.conflict)}${section('Правим код', groups.code)}${section('Отдельным PR', groups.separate)}${section('Только ответ', groups.reply)}${section('CI', groups.ci)}\n`
 }

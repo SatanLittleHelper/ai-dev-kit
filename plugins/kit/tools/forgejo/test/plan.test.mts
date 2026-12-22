@@ -130,6 +130,32 @@ test('pr plan: valid без fix отклоняется, fixed: true разреш
   assert.match(h2.written['/tmp/q.md'], /Только ответ: 2/)
 })
 
+const todo = (how: string | undefined, fix: string | undefined = '+ // TODO(pr-42): вынести') =>
+  ({ ...ASSESSMENTS[0], class: 'todo', how, fix })
+
+test('pr plan: todo без how или fix отклоняется', async () => {
+  for (const [bad, message] of [[todo(undefined), /нужно поле how \(now\|pr\|code\)/], [todo('later'), /нужно поле how/], [todo('pr', ''), /для todo нужно поле fix/]] as const) {
+    const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([bad, ASSESSMENTS[1]]) })
+    assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json'), 2)
+    assert.match(h.err.join('\n'), message)
+  }
+})
+
+test('pr plan: todo с how now и code идут в «Правим код», pr — в «Отдельным PR»', async () => {
+  for (const how of ['now', 'code']) {
+    const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([todo(how), ASSESSMENTS[1]]) })
+    assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json', '--out', '/tmp/t.md'), 0)
+    assert.match(h.written['/tmp/t.md'], /Правим код: 1 · Только ответ: 1/)
+    assert.match(h.written['/tmp/t.md'], /## Правим код \(1\)/)
+    assert.doesNotMatch(h.written['/tmp/t.md'], /Отдельным PR/)
+  }
+  const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([todo('pr'), ASSESSMENTS[1]]) })
+  assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json', '--out', '/tmp/s.md'), 0)
+  const plan = h.written['/tmp/s.md']
+  assert.match(plan, /Правим код: 0 · Отдельным PR: 1 · Только ответ: 1/)
+  assert.match(plan, /## Отдельным PR \(1\)[\s\S]*\*\*Правка:\*\*\n```diff/)
+})
+
 test('pr plan: CI и конфликт получают свои карточки без «Ответ»', async () => {
   const data: Partial<FakeData> = { pulls: [pull({ number: 42, author: 'me', conflicted: true })], ci: { h2: { state: 'failure', failed: ['lint'] } } }
   const git = (args: string[]) => (args[0] === 'merge-tree' ? { code: 1, stdout: 'tree1\n\nsrc/a.ts\n' } : args[0] === 'show' ? { code: 0, stdout: 'x' } : { code: 0, stdout: 'feature' })
