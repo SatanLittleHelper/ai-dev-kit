@@ -57,11 +57,64 @@ test('наборы NestJS и Angular исключают e2e, сохраняя п
   }
 });
 
-test('ограничивает параметры функций и методов, кроме конструкторов и сигнатур', async () => {
-  const code = 'function f(a: A,b: B,c: C,d: D) {}\nclass C { constructor(a: A,b: B,c: C,d: D) {} m(a: A,b: B,c: C,d: D) {} }\ninterface I { m(a: A,b: B,c: C,d: D): void }';
-  assert.equal((await lint(code, 'kit/max-params')).length, 2);
-  assert.equal((await lint('const f = (a: A, b: B, c: C) => 1;', 'kit/max-params')).length, 0);
-  assert.equal((await lint('function f(this: void, a: A, b: B, c: C) {}', 'kit/max-params')).length, 0);
+async function count(code) {
+  const [result] = await eslint.lintText(code, { filePath: join(root, 'src/app.ts') });
+  assert.deepEqual(result.messages.filter(message => message.fatal), [], code);
+  return result.messages.filter(message => message.ruleId === 'kit/max-params').length;
+}
+const four = 'a: A, b: B, c: C, d: D';
+
+test('ограничивает параметры конструкторов обычных классов', async () => {
+  for (const code of [
+    `class C { constructor(${four}) {} }`,
+    `const C = class { constructor(${four}) {} };`,
+    'class C { constructor(private a: A, private b: B, readonly c: C, public d: D) {} }',
+  ]) assert.equal(await count(code), 1, code);
+  const [message] = await lint(`class C { constructor(${four}) {} }`, 'kit/max-params');
+  assert.equal(message.severity, 2);
+});
+
+test('пропускает только конструктор декорированного класса', async () => {
+  for (const code of [
+    `@Injectable() class C { constructor(${four}) {} }`,
+    `const C = @Injectable() class { constructor(${four}) {} };`,
+    `@Entity() class User { constructor(${four}) {} }`,
+  ]) assert.equal(await count(code), 0, code);
+  assert.equal(await count(`@Injectable() class C { m(${four}) {} }`), 1);
+});
+
+test('не проверяет функции с декорированным параметром', async () => {
+  for (const code of [
+    "class C { update(@Param('id') id: A, b: B, c: C, d: D) {} }",
+    'class C { constructor(@Inject(TOKEN) private a: A, b: B, c: C, d: D) {} }',
+    'class C { m(a: A, b: B, c: C, @Query() d: D = fallback) {} }',
+  ]) assert.equal(await count(code), 0, code);
+});
+
+test('ограничивает параметры функций всех форм', async () => {
+  for (const code of [
+    `function f(${four}) {}`,
+    `const f = function (${four}) {};`,
+    `const f = (${four}) => 1;`,
+    `class C { m(${four}) {} }`,
+    `function f(this: void, ${four}) {}`,
+  ]) assert.equal(await count(code), 1, code);
+});
+
+test('не считает ошибкой три параметра и сигнатуры интерфейса', async () => {
+  for (const code of [
+    'const f = (a: A, b: B, c: C) => 1;',
+    'function f(this: void, a: A, b: B, c: C) {}',
+    'class C { constructor(a: A, b: B, c: C) {} }',
+    `interface I { m(${four}): void }`,
+  ]) assert.equal(await count(code), 0, code);
+});
+
+test('чужую сигнатуру разрешает подавить одной директивой', async () => {
+  const signature = 'const handler = (\n  err: Error,\n  req: Request,\n  res: Response,\n  next: NextFunction,\n) => {};';
+  const directive = '// eslint-disable-next-line kit/max-params -- Express error middleware\n';
+  assert.equal(await count(signature), 1);
+  assert.equal(await count(directive + signature), 0);
 });
 
 test('запрещает строковое расписание только в Nest Cron', async () => {
