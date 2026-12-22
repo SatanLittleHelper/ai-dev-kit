@@ -75,13 +75,14 @@ Gather facts, do not guess: read the code at `path` (the working tree is the PR 
 | Class | Meaning | Reply |
 |---|---|---|
 | `valid` | the reviewer is right, we fix it | «Исправлено» + what was done |
-| `todo` | right, but not blocking: goes to the backlog | «Вынесено в TODO» + why it is not blocking |
+| `todo` | right and can wait: the reviewer suggests postponing, or it is not blocking | depends on `how`, see `references/deferred.md` |
 | `invalid` | the reviewer is wrong or it is already so | polite reasoning with a code reference |
 | `question` | the comment asks something | the answer, or the clarifying question |
 | `out-of-scope` | not related to this PR | why it is out of scope |
 
 - `stale: true` → first check whether the code at the place already changed as asked. Already fixed → class `valid` with `fixed: true` (nothing to change, the reply says where).
 - `disagree: true` → read the whole `quote`; do not repeat the previous argument, answer the new point.
+- A reviewer suggesting to postpone («оставь TODO», «в другом PR», «не в этом PR», «потом» — by meaning, not by these exact words) makes the item `todo`, also when the change is outside this PR's diff. A reviewer who is wrong is `invalid` whatever they suggest.
 - A proposed fix is concrete: the exact change (a short diff or the new code), not «fix it».
 
 **CI items** (`ci.failed`, one per check). The CLI gives only names, so find the cause yourself: take the command of the failed job from `ci.workflows` and run it locally in the working tree (only if it is safe and has no side effects — no deploy, no publish). A command that cannot run locally (secrets, special runner) → say so, base the assessment on what you can verify, ask the user for the log if it is not enough. Class: `valid` (caused by this PR, give a fix), `flaky` (passes locally, looks like infra/timing: «перезапустить CI»), `out-of-scope` (fails the same way without this PR's changes). A CI item has no reply.
@@ -90,6 +91,8 @@ Gather facts, do not guess: read the code at `path` (the working tree is the PR 
 
 ## 4. Plan and approval
 
+When at least one item is `todo`, read `references/deferred.md` and ask what to do with those items before writing the assessments.
+
 Write the assessments to `tmp/drafts/forgejo-pr-feedback-<N>-assessments.json`, an array of objects:
 
 | Field | For | Meaning |
@@ -97,14 +100,14 @@ Write the assessments to `tmp/drafts/forgejo-pr-feedback-<N>-assessments.json`, 
 | `id` | all | the item `id`; `ci:<check name>` for a CI item; `conflict` for the conflict |
 | `class` | items, CI | one of the classes above |
 | `change` | items, CI | what we do, a few words (a table cell) |
-| `fix` | `valid` | the exact change (diff or new code); omit with `fixed: true` |
+| `fix` | `valid`, `todo` | the exact change (diff or new code); omit with `fixed: true`; for `how: code` it is the TODO comment |
 | `why` | items, CI | one line citing what you read (`file:line`) |
 | `reply` | items | the text that will be posted (exact) |
-| `now` | `todo` | `true` when the user asked to do it now |
+| `how` | `todo` | the chosen way: `now`, `pr` or `code` |
 | `failed` | CI | the command that was run and the essence of its output |
 | `resolution` | conflict | per file what to keep and why |
 
-Then `pr plan <N> --file <that file> --out <absolute path>/tmp/drafts/forgejo-pr-feedback-<N>.md`. The CLI lays the document out itself (summary table, groups «Конфликт» / «Правим код» / «Только ответ» / «CI», a card per item with the whole comment and the code around the place) and refuses with exit code 2 when an item, a failed check or the conflict has no assessment, a class is unknown or a required field is missing: fix the JSON and run it again. Do not write the plan by hand.
+Then `pr plan <N> --file <that file> --out <absolute path>/tmp/drafts/forgejo-pr-feedback-<N>.md`. The CLI lays the document out itself (summary table, groups «Конфликт» / «Правим код» / «Отдельным PR» / «Только ответ» / «CI», a card per item with the whole comment and the code around the place) and refuses with exit code 2 when an item, a failed check or the conflict has no assessment, a class is unknown or a required field is missing: fix the JSON and run it again. Do not write the plan by hand.
 
 Open the plan for approval with the `plannotator-annotate` skill (tool `plannotator` with `action: "annotate"`, the absolute path as `target` and **`gate: true`** if available — without `gate: true` there is no Approve button; otherwise `plannotator annotate <absolute path> --gate --json` in the background). Wait for the final decision; an empty output or a polling timeout is not a result.
 
@@ -117,11 +120,11 @@ Open the plan for approval with the `plannotator-annotate` skill (tool `plannota
 
 If the conflict item is approved, do it first. Before merging check that `git branch --show-current` equals `headRef` (in the worktree if one was created); never merge into another branch. Then `git merge --no-commit --no-ff origin/<baseRef>`, resolve the conflicted files as approved, `git add` them, check that no markers are left (`git diff --check`, grep for `<<<<<<<`). Leave the merge uncommitted (`MERGE_HEAD` stays); the user commits it. Then apply the other items on top of the merged code. Resolution that differs from the plan, or a file the plan did not list → stop and ask.
 
-Make the changes of items with `valid` (comments and CI items; and the `todo` items the user asked to do) in the working tree. Do not touch anything outside the approved plan. Show a short summary of the changes. **Do not commit or push** (this includes the merge commit): ask the user separately and follow the project's own rules for commits. Step 7 always follows, also when the only approved item was the conflict one and step 6 has nothing to post: the merge is left uncommitted and unpushed, so the server state still shows `конфликт`; say that.
+Make the changes of items with `valid` (comments and CI items) and of `todo` items with `how: now` or `how: code` in the working tree. Items with `how: pr` are not touched here: after these changes follow «Separate PR» in `references/deferred.md`, then step 6. Do not touch anything outside the approved plan. Show a short summary of the changes. **Do not commit or push** (this includes the merge commit): ask the user separately and follow the project's own rules for commits. Step 7 always follows, also when the only approved item was the conflict one and step 6 has nothing to post: the merge is left uncommitted and unpushed, so the server state still shows `конфликт`; say that.
 
 ## 6. Post the replies
 
-1. Write `tmp/drafts/forgejo-pr-feedback-<N>-replies.json`: an array of `{ "threadId", "body" }` for `thread` items; for `issue` and `review` items omit `threadId` and add `"quote"` with the first line of the comment. One reply per approved item, text from the plan.
+1. Write `tmp/drafts/forgejo-pr-feedback-<N>-replies.json`: an array of `{ "threadId", "body" }` for `thread` items; for `issue` and `review` items omit `threadId` and add `"quote"` with the first line of the comment. One reply per approved item, text from the plan. For `how: pr` items append the link of the follow-up PR to the reply text; when that PR was not created, leave their replies out.
 2. Dry run: `pr reply <N> --file <path>` prints the ready-to-show text of every reply and the `--digest`. Whenever you propose to post a comment or reply to the PR, put the **full text of every comment right in the chat message** (copy it from the dry-run output): per reply the place (`path:line` or «общий») and the exact text as a quote block, not shortened, not «см. план». The user must not have to look for the text in the plan, in `tmp/drafts/` or in the CLI output. Then ask the user for confirmation.
 3. Confirmed → run the same command with `--confirm --digest <hash from the dry run>`. A changed file means a new dry run and a new showing of the text.
 4. Exit code 3 means the post may or may not have gone through: do **not** retry. Run `pr threads <N>`, check which replies are already there and report it.
