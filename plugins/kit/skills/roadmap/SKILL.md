@@ -86,7 +86,7 @@ The state file `docs/<feature-slug>/roadmap-state.json`, the `(depends: ...)` / 
 
 ## Commit policy
 
-Never commit roadmap/spec/plan files automatically — commit only on the user's explicit request, same as every other artifact.
+Roadmap, spec and plan files are committed by the same rules as other changes (`rules/base/git-and-commits.md`), together with the work they belong to.
 
 ## When a roadmap is fully checked off
 

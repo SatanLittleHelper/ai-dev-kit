@@ -35,7 +35,7 @@ Concretely this usually means: additive changes (new module, new table, dual-wri
 
 ## Existing roadmaps
 
-For a legacy Markdown roadmap without state, run `init <slug>`. Commit the generated state on explicit request and merge it into the default branch through the project's usual review process. Then run `status <slug>` and `pick <id> --roadmap <slug>`.
+For a legacy Markdown roadmap without state, run `init <slug>`. Commit the generated state; push it and merge it into the default branch on the user's request, through the project's usual review process. Then run `status <slug>` and `pick <id> --roadmap <slug>`.
 
 ## Roadmap Document Template
 

@@ -10,11 +10,11 @@ Release branches use `r<YY>.<Q>.<NN>` (for example `r26.1.01`), release tags app
 
 ## Commits
 
-- Run `git commit` only after an explicit user request; never automatically after a task or plan.
+- Commit on your own once the work is finished and its checks have passed; no separate request is needed. Inside a `task-flow` task the work is finished only when the `review` stage is approved or skipped: commit at the `pr` stage, not earlier, so the review still sees the uncommitted diff.
 - Before committing, check that the current branch name matches the task number when it is known (e.g. from the user, the plan, or the commit's ticket prefix): it must be only `<PREFIX>-NNN`. If the branch has extra parts (slug, type prefix) or a different number, stop, tell the user, and propose renaming (`git branch -m`) — do not commit until they confirm. Release and hotfix branches are exempt.
 - Do not ask the user to confirm the commit message: write it by these rules, run `git commit` right away and show the exact message in the reply after the commit. A request to create a PR is also a request to commit.
 - Use one final commit per feature; implementer subagents never commit.
-- Do not commit single spec/design documents (`docs/superpowers/specs/` and similar). Roadmap documents under `docs/<feature-slug>/` (roadmap, designs, step plans, state files) are permanent git history: when a commit is requested, include them or ask which files to include; never exclude them silently.
+- Do not commit single spec/design documents (`docs/superpowers/specs/` and similar). Roadmap documents under `docs/<feature-slug>/` (roadmap, designs, step plans, state files) are permanent git history: include them in the commit or ask which files to include; never exclude them silently.
 - Message: past tense, one line, no body, bullets, `Co-Authored-By`, `Claude-Session`, or other attribution trailer.
 - Use the same language as the user (default: Russian). A project may override this.
 - If the project uses ticket prefixes, read `ticketPrefix` from `.claude/dev-conventions.json` via `rules/orchestrator.md`; never invent one. Format: `[<PREFIX>-NNN] type(scope): Прошедшее время, заглавная буква`. Projects without a tracker omit the prefix.
@@ -23,7 +23,7 @@ Release branches use `r<YY>.<Q>.<NN>` (for example `r26.1.01`), release tags app
 
 | Mistake | Fix |
 |---|---|
-| Automatic commit or one commit per plan task | Wait for the user; make one final commit |
+| One commit per plan task, or a commit before the checks have passed | Make one final commit after the work is verified |
 | Branch name with a slug or type prefix when the task number is known (`feat/PROJ-123-login`) | Name it exactly `PROJ-123`; at commit time, flag and propose renaming |
 | Commit on trunk | Run the branch check and create a confirmed branch |
 | Asking the user to confirm the commit message | Commit right away and show the message in the reply |

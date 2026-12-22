@@ -146,7 +146,7 @@ rules/
 
 | Файл | Что внутри |
 |---|---|
-| `naming.md` | Именование интерфейсов/типов, порядок полей, non-null assertion |
+| `naming.md` | Именование, порядок полей, `field!` только в DTO |
 | `class-structure.md` | Порядок членов класса, деструктуризация 4+ параметров |
 | `file-structure.md` | Когда выносить в `*.types.ts`/`*.constants.ts`/`*.helpers.ts`/`*.mapper.ts`, барели |
 | `workflow-and-misc.md` | `let`+переприсваивание, magic numbers, язык документации (rules — English, docs — русский), комментарий как сигнал костыля |
