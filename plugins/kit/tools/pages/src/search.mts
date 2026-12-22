@@ -47,7 +47,7 @@ export async function searchPages(query: string, deps: Deps): Promise<Record<str
   const cql = buildCql(query)
   const config = loadConfig(deps.cwd)
   if (!config.baseUrl) return needsInput(BASE_URL_QUESTION)
-  const token = deps.env.CONFLUENCE_TOKEN?.trim()
+  const token = deps.env.CONFLUENCE_PERSONAL_TOKEN?.trim()
   if (!token) return needsInput(TOKEN_QUESTION)
   if (!isSecure(new URL(config.baseUrl))) throw new CliError('Токен отправляется только по https (http допустим для localhost)', 'insecure', EXIT.USAGE)
   const auth: Auth = { token, email: deps.env.CONFLUENCE_EMAIL?.trim() || undefined }
