@@ -90,7 +90,11 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
         pagedPartial<RawReview>(`${repoPath}/pulls/${number}/reviews`),
         pagedPartial<RawIssueComment>(`${repoPath}/issues/${number}/comments`),
       ])
-      const pages = await Promise.all(reviews.items.filter(r => REVIEW_STATES[r.state]).map(r => pagedPartial<RawReviewComment>(`${repoPath}/pulls/${number}/reviews/${r.id}/comments`)))
+      // Комментарии ревью не постраничны: endpoint игнорирует page и не отдаёт x-total-count, paged зациклится.
+      const pages = await Promise.all(reviews.items.filter(r => REVIEW_STATES[r.state]).map(r => call('GET', `${repoPath}/pulls/${number}/reviews/${r.id}/comments`).then(
+        data => ({ items: (data ?? []) as RawReviewComment[], error: null }),
+        (error: unknown) => ({ items: [] as RawReviewComment[], error: String(error) }),
+      )))
       const comments = pages.flatMap(p => p.items)
       const errors = [reviews.error, general.error, ...pages.map(p => p.error)].filter((e): e is string => e !== null)
       if (comments.some(c => c.in_reply_to_id === undefined || (c.in_reply_to_id !== null && !comments.some(parent => parent.id === c.in_reply_to_id)))) errors.push('связь обсуждения неизвестна')
