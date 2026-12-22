@@ -13,14 +13,30 @@ const summary = async (results: unknown) => {
   return cli(root, 'summary', '--plan', PLAN, '--results', 'tmp/results.json')
 }
 
-test('summary считает вердикт и ставит замечания первыми', async () => {
-  const { code, body } = await summary([{ id: 'T1', status: 'passed' }, { id: 'T2', status: 'notes' }])
+test('без замечаний, провалов и пропусков отчёт не показывается', async () => {
+  const { code, body } = await summary([{ id: 'T1', status: 'passed' }, { id: 'T2', status: 'passed' }])
 
   assert.equal(code, 0)
   assert.equal(body.verdict, 'ПРОЙДЕНО')
+  assert.equal(body.showReport, false)
+  assert.deepEqual(body.detailsOrder, [])
+  assert.match(body.markdown, /\| 2 \| 2 \| 0 \| 0 \| 0 \|/)
+})
+
+test('замечания и пропуск требуют показа отчёта, успешные без подробностей', async () => {
+  const notes = (await summary([{ id: 'T1', status: 'passed' }, { id: 'T2', status: 'notes' }])).body
+  const skipped = (await summary([{ id: 'T1', status: 'passed' }, { id: 'T2', status: 'skipped', reason: 'нет доступа' }])).body
+
+  assert.deepEqual([notes.showReport, notes.detailsOrder], [true, ['T2']])
+  assert.deepEqual([skipped.showReport, skipped.detailsOrder], [true, []])
+})
+
+test('проваленные идут раньше замечаний в подробностях и таблице', async () => {
+  const { body } = await summary([{ id: 'T1', status: 'notes' }, { id: 'T2', status: 'failed' }])
+
+  assert.equal(body.showReport, true)
   assert.deepEqual(body.detailsOrder, ['T2', 'T1'])
-  assert.match(body.markdown, /\| 2 \| 1 \| 1 \| 0 \| 0 \|/)
-  assert.match(body.markdown, /\| T1 \| Вход \(api\) \| пройден \|/)
+  assert.ok(body.markdown.indexOf('| T2 |') < body.markdown.indexOf('| T1 |'))
 })
 
 test('провал важнее пропуска', async () => {

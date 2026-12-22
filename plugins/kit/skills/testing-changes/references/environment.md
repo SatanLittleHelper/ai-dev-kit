@@ -63,6 +63,6 @@ Run `start --plan <saved plan> --run <run from inspect>`. It starts every app an
 
 ## Teardown
 
-The apps stay up while the user reviews the report, so a re-check is possible. Run `stop` when the user approves the report, dismisses the review or cancels, and right away when the run aborts. `failed`: show the busy ports and processes and ask the user; do not kill unknown processes.
+The apps stay up while the user reviews the report, so a re-check is possible. Run `stop` when `summary` answers `showReport: false`, when the user approves the report, dismisses the review or cancels, and right away when the run aborts. `failed`: show the busy ports and processes and ask the user; do not kill unknown processes.
 
-Only after an approved report: run `cleanup` and say in one line which files it deleted. Never commit the deletions unless the user asks.
+Only after a clean pass (`showReport: false`) or an approved report: run `cleanup` and say in one line which files it deleted. Never commit the deletions unless the user asks.
