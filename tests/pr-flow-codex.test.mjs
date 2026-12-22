@@ -120,11 +120,12 @@ test('U22: явная проверка тела без хука', () => {
   const log = join(f.dir, 'git.calls')
   writeFileSync(log, '')
   assert.equal(run().status, 0)
-  assert.equal(readFileSync(log, 'utf8').trim(), 'diff --name-status -M origin/main...HEAD')
+  const diffCalls = () => readFileSync(log, 'utf8').trim().split('\n').filter(line => !line.startsWith('ls-tree'))
+  assert.deepEqual(diffCalls(), ['diff --name-status -M origin/main...HEAD'])
   writeFileSync(log, '')
   const remoteHead = spawnSync('/bin/sh', [join(plugin, 'hooks/validate.sh'), 'origin/main', path], { cwd: f.dir, env: f.env })
   assert.equal(remoteHead.status, 0)
-  assert.equal(readFileSync(log, 'utf8').trim(), 'diff --name-status -M origin/main...HEAD')
+  assert.deepEqual(diffCalls(), ['diff --name-status -M origin/main...HEAD'])
   const secret = 'fixture-forgejo-secret'
   for (const [fail, files] of [['migration', 'M\tdb/migrations/1.sql'], ['package', 'M\tpackage.json']]) {
     const out = run({ ...f.env, PR_FAIL: fail, PR_FILES: files, FORGEJO_TOKEN: secret })

@@ -19,11 +19,11 @@ For every changed unit write: observable behavior before → after, inputs that 
 - one regression check per neighboring behavior that shares the changed code;
 - nothing for a pure refactor with no observable change (list it under "Not covered").
 
-Unit tests, lint and build are not part of this plan: the project's pre-push hook and the PR-stage CI verify them. Automated e2e specs are not part of it either — they are neither picked nor run here.
+Unit tests, lint and build are not part of this plan: the project's PR-stage CI runs them. Automated e2e specs are not part of it either — they are neither picked nor run here.
 
 ### Existing e2e specs
 
-Do not include them in the plan: the e2e set is verified by pre-push and CI when the branch is pushed and the PR is created (`rules/base/test-execution-policy.md`). The `e2e` suites in the `inspect` answer are ignored.
+Do not include them in the plan: the e2e set is run by CI on the PR (`rules/base/test-execution-policy.md`). The `e2e` suites in the `inspect` answer are ignored.
 
 ## 4. Classify every test
 

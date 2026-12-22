@@ -87,12 +87,12 @@
           "min": 0.5,
           "max": 1
         },
-        "basis": "initial",
-        "actualDays": null
+        "basis": "plan-drafted",
+        "actualDays": 0.1
       },
-      "stepFolder": null,
-      "status": "not-started",
-      "specPath": null,
+      "stepFolder": "docs/rules-and-ci/steps/pr-checks-contract/",
+      "status": "closed",
+      "specPath": "docs/rules-and-ci/steps/pr-checks-contract/2026-12-22-pr-checks-contract-design.md",
       "testPlanPath": null,
       "planPath": null
     },

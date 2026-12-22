@@ -40,3 +40,25 @@ test('U23 внутренняя ошибка не блокирует команд
   const broken = () => ({ git: async () => { throw new Error('boom') }, readFile: async () => undefined })
   await guard({ tool: 'shell', input: { command: 'git commit -m x' } }, '/p', broken)
 })
+
+const PR_BODY = '🟢 **Серьёзность: Лёгкие** — причина\n\n## Что сделано\n- y\n'
+const PR_COMMANDS = [
+  'gh pr create --base main --body-file b.md',
+  'curl -X POST https://h/api/v1/repos/o/r/pulls -d @p.json',
+]
+const withHead = listing => () => ({
+  git: async args => (args[0] === 'ls-tree' ? listing : args[0] === 'diff' ? '' : undefined),
+  readFile: async path => (path.endsWith('.json') ? JSON.stringify({ base: 'main', body: PR_BODY }) : PR_BODY),
+})
+const create = (command, ports) => guard({ tool: 'shell', input: { command } }, '/p', ports)
+
+test('U13 плагин отклоняет создание PR без CI и пропускает с ним', async () => {
+  for (const command of PR_COMMANDS) {
+    await assert.rejects(create(command, withHead('')), /pr-flow: CI в проекте не найден/, command)
+    await create(command, withHead('.github/workflows/test.yml\0'))
+  }
+})
+
+test('U11 при сбое git плагин пропускает молча', async () => {
+  for (const command of PR_COMMANDS) await create(command, withHead(undefined))
+})

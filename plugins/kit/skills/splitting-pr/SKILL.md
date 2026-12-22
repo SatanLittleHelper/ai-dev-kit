@@ -28,6 +28,6 @@ Start with `status` and tell the user what it found before acting. `found: false
 - `review` → review exactly the last commit (`plannotator-review` with `--git --diff-type last-commit`; the default diff would include the later blocks). Apply fixes with `commit --amend [--add <new file>]` and review again. With nothing to fix, ask the user whether to continue, then `reviewed`.
 - `pr` → `git push -u origin <head>`, then create the PR with the returned `route`, `base`, `head` and `title`; the body is written by the PR flow. `github`: `gh pr create`. `forgejo`: the Forgejo API with `$FORGEJO_TOKEN`, never print its value. `manual`: ask the user to open the PR and paste the URL. Then `record-pr <url>`.
 
-A rejected pre-push hook is the only build check of a block: show its output and let the user decide (fix with `commit --amend`, or re-plan the blocks that have no commit with `plan`). Never use `--no-verify`. This skill runs no build, lint or tests of its own.
+A block's build is checked by CI on its PR. The project's own pre-push hook, if any, may reject the push earlier: show its output and let the user decide (fix with `commit --amend`, or re-plan the blocks that have no commit with `plan`). Never use `--no-verify`. This skill runs no build, lint or tests of its own.
 
 After the last `record-pr`, show the user the returned summary. Delete the blocks JSON file you wrote. The `<branch>_backup` branch stays: it is the user's to delete.
