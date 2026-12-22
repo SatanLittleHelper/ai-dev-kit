@@ -82,6 +82,28 @@ test('E3: коды выхода 0, 1 и 2', async t => {
   for (const secret of [TOKEN, Buffer.from(`a@b.c:${TOKEN}`).toString('base64')]) assert.ok(!masked.stdout.includes(secret) && !masked.stderr.includes(secret))
 })
 
+test('E4: search через CLI и fetch по pageId из результатов', async t => {
+  const { server, origin, seen } = await serve(url => url.includes('/rest/api/content/search')
+    ? { type: 'application/json', body: JSON.stringify({ results: Array.from({ length: 12 }, (_, index) => ({ id: String(100 + index), title: `Страница ${index}`, space: { key: 'DEV' }, _links: { base: origin, webui: `/spaces/DEV/pages/${100 + index}/Str` } })) }) }
+    : { type: 'application/json', body: confluenceBody(2) })
+  t.after(() => server.close())
+  const root = project(config(origin))
+  const env = { CONFLUENCE_TOKEN: TOKEN }
+  const searched = await pages(root, env, 'search', 'oauth token')
+  assert.equal(searched.code, 0)
+  const body = JSON.parse(searched.stdout)
+  assert.equal(body.items.length, 10)
+  assert.equal(body.more, 2)
+  assert.equal(seen[0].authorization, `Bearer ${TOKEN}`)
+  assert.ok(Buffer.byteLength(JSON.stringify(body)) <= 8192) // лимит fit по сериализованному ответу, без учёта `\n` в stdout
+  assert.ok(!searched.stdout.includes(TOKEN))
+  const fetched = await pages(root, env, 'fetch', body.items[0].id)
+  assert.equal(fetched.code, 0)
+  assert.equal(JSON.parse(fetched.stdout).result, 'ok')
+  assert.equal((await pages(root, env, 'search')).code, 2)
+  assert.match((await pages(root, env, 'zelda')).stdout, /search, fetch, read, outline, list, clean/)
+})
+
 test('I2: параллельные fetch одного id не смешивают ревизии', async t => {
   const { server, origin } = await serve((_url, count) => ({ type: 'application/json', body: confluenceBody(count) }))
   t.after(() => server.close())
