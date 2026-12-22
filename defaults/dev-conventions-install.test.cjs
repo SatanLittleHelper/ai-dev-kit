@@ -156,3 +156,34 @@ test("never adds the features.forgejoPrReview flag", () => {
   assert.strictEqual(read(t).features, undefined);
   assert.ok(!fs.readFileSync(t, "utf8").includes("forgejoPrReview"));
 });
+
+function installed(initial) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dc-git-"));
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  if (initial !== undefined) fs.writeFileSync(path.join(dir, ".gitignore"), initial);
+  const install = () => assert.strictEqual(spawnSync("bash", [INSTALLER], { cwd: dir }).status, 0);
+  install();
+  return { dir, install };
+}
+
+test("I3: план шага игнорируется, спека нет", () => {
+  const { dir } = installed();
+  const step = path.join(dir, "docs/rm/steps/a");
+  fs.mkdirSync(step, { recursive: true });
+  fs.mkdirSync(path.join(dir, "tmp"));
+  for (const name of ["2026-01-01-a-design.md", "2026-01-01-K-1-a.md", "2026-01-01-K-1-a-tests.md"]) fs.writeFileSync(path.join(step, name), "x");
+  fs.writeFileSync(path.join(dir, "tmp/note.md"), "x");
+  const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: dir, encoding: "utf8" }).stdout;
+  assert.match(status, /a-design\.md/);
+  assert.doesNotMatch(status, /K-1-a|tmp\//);
+});
+
+test("I4: повторная установка не меняет .gitignore", () => {
+  for (const initial of [undefined, "node_modules"]) {
+    const { dir, install } = installed(initial);
+    const first = fs.readFileSync(path.join(dir, ".gitignore"), "utf8");
+    install();
+    assert.strictEqual(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), first);
+    if (initial) assert.strictEqual(countLine(first, initial), 1);
+  }
+});

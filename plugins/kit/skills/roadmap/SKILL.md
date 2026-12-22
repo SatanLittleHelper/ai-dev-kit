@@ -57,12 +57,13 @@ Do not write every step's implementation plan upfront in Phase 2 — that is wha
 
 ## Storage
 
-- Location: `docs/<feature-slug>/` at the repo root. Keep it Git-tracked until `close` of the last step deletes the completed roadmap.
+- Location: `docs/<feature-slug>/` at the repo root. The roadmap, state and step designs are Git-tracked until `close` of the last step deletes the completed roadmap. Step plans and test plans stay local: the kit's installer gitignores them, and `launch` copies them into the new worktree.
+- The first step of a new roadmap runs without `pick`, in the working tree where the roadmap was created: its PR brings `docs/<feature-slug>/` into the base branch. `pick` and `launch` work after that PR is merged.
 - Writing here uses Plannotator approval without native Plan Mode, same as `brainstorming`/`writing-plans` (`rules/skills/document-approval.md`).
 
 ## Storage Precedence
 
-The step-folder storage defined above (`docs/<feature-slug>/steps/<step-slug>/...`, git-tracked until close-out or cleanup) takes precedence over any project-level general storage override for `writing-plans`/`brainstorming` (e.g. "save plans/specs to the project root, delete after implementation") **for any artifact that belongs to a roadmap step**. A project's plan/spec storage override still applies as-is to standalone, non-roadmap plans and specs written outside a roadmap step context — this precedence rule only carves out roadmap-step artifacts specifically. `references/writing.md` already states that a project's own conventions win over its defaults when they conflict; this section is the explicit exception to that for step-level artifacts.
+The step-folder storage defined above (`docs/<feature-slug>/steps/<step-slug>/...`; the step design is git-tracked until close-out or cleanup, step plans stay local) takes precedence over any project-level general storage override for `writing-plans`/`brainstorming` (e.g. "save plans/specs to the project root, delete after implementation") **for any artifact that belongs to a roadmap step**. A project's plan/spec storage override still applies as-is to standalone, non-roadmap plans and specs written outside a roadmap step context — this precedence rule only carves out roadmap-step artifacts specifically. `references/writing.md` already states that a project's own conventions win over its defaults when they conflict; this section is the explicit exception to that for step-level artifacts.
 
 ## No PRD documents
 
@@ -86,7 +87,7 @@ The state file `docs/<feature-slug>/roadmap-state.json`, the `(depends: ...)` / 
 
 ## Commit policy
 
-Roadmap, spec and plan files are committed by the same rules as other changes (`rules/base/git-and-commits.md`), together with the work they belong to.
+Roadmap, state and step designs are committed by the same rules as other changes (`rules/base/git-and-commits.md`), together with the step's work: every non-ignored change under this roadmap's `docs/<feature-slug>/` belongs to that commit. Step plans and test plans are never committed.
 
 ## When a roadmap is fully checked off
 

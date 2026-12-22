@@ -13,6 +13,7 @@ export interface Stage {
   reason?: string
   evidence?: string
   hash?: string
+  removed?: string
 }
 
 export interface Disagreement { stage: DocumentStageName; target: string; note: string }

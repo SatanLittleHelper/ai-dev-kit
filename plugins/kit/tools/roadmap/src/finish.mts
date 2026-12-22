@@ -53,6 +53,8 @@ function treeFiles(git: Git, commit: string, dir: string): Map<string, { mode: s
   }))
 }
 
+export const stepDocument = /^steps\/([^/]+)\/[^/]+\.md$/
+
 export function workingFiles(root: string, dir: string) {
   const files: string[] = []
   const dirs: string[] = []
@@ -149,6 +151,8 @@ export function finishRoadmap(root: string, slug: string, options: FinishOptions
     const removable: string[] = []
     for (const path of files) {
       const entry = tree.get(path)
+      // Локальные планы шагов git не видит: они остаются на месте и удалению роадмапа не мешают.
+      if (!entry && stepDocument.test(path.slice(dir.length + 1)) && git('check-ignore', '-q', '--', path).code === 0) continue
       if (!knownArtifact(path.slice(dir.length + 1)) || !entry || !matchesTree({ root, path, git, entry })) {
         failures.push(`Посторонний или изменённый файл: ${path}.`)
       } else {

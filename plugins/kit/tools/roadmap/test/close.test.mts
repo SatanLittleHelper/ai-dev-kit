@@ -435,3 +435,55 @@ test('I-last: не последний шаг роадмап не удаляет'
   assert.equal(result.removed, undefined)
   assert.equal(existsSync(join(root, 'docs/rm/roadmap-state.json')), true)
 })
+
+const SPEC = 'docs/rm/steps/b1/2026-12-02-b1-design.md'
+const OTHER_SPEC = 'docs/rm/steps/b2/2026-12-02-b2-design.md'
+
+test('I-last: спеки удаляемого роадмапа архивируются, и flow done pr проходит без восстановления файлов', () => {
+  const { root } = closeRepo()
+  withB2Closed(root)
+  realFlowTask(root)
+  const result = closeStep(root, 'B1', { roadmap: 'rm', run: processRunner(process.env) })
+  assert.equal(result.result, 'ok')
+  assert.equal(existsSync(join(root, 'docs/rm')), false)
+  for (const [copy, text] of [[`${ARCHIVE}/2026-12-02-b1-design.md`, '# Дизайн\n'], ['tmp/archive/rm/b2/2026-12-02-b2-design.md', '# Дизайн B2\n']]) {
+    assert.equal(read(root, copy), text)
+    assert.equal(read(root, `${copy}.sha256`).trim(), sha(text))
+    assert.ok(result.archive.includes(copy), copy)
+  }
+  const after = flowDonePr(root, 'KEY-7', { count: 0 })
+  assert.equal(after.result, 'ok', after.reason)
+})
+
+test('I-last: удалённая спека без верной архивной копии по-прежнему останавливает flow', () => {
+  const { root } = closeRepo()
+  withB2Closed(root)
+  realFlowTask(root)
+  assert.equal(closeStep(root, 'B1', { roadmap: 'rm', run: processRunner(process.env) }).result, 'ok')
+  write(root, `${ARCHIVE}/2026-12-02-b1-design.md`, 'другое')
+  const after = flowDonePr(root, 'KEY-7', { count: 0 })
+  assert.equal(after.result, 'blocked')
+  assert.match(after.reason ?? '', /spec/)
+})
+
+test('I-last: конфликт в архиве спеки — отказ до любых изменений', () => {
+  const { root, hashes } = closeRepo()
+  withB2Closed(root)
+  write(root, 'tmp/archive/rm/b2/2026-12-02-b2-design.md', 'чужая копия')
+  const before = snapshot(root)
+  const result = closed(root, hashes)
+  assert.equal(result.result, 'blocked')
+  assert.match(result.reason ?? '', /2026-12-02-b2-design\.md/)
+  assert.equal(snapshot(root), before)
+  assert.equal(existsSync(join(root, SPEC)) && existsSync(join(root, OTHER_SPEC)), true)
+})
+
+test('I-last: локальный план другого шага архивируется и не мешает удалить роадмап', () => {
+  const { root, hashes } = closeRepo()
+  withB2Closed(root)
+  write(root, 'docs/rm/steps/b2/2026-12-02-b2.md', 'план B2')
+  const result = closed(root, hashes)
+  assert.equal(result.result, 'ok')
+  assert.equal(existsSync(join(root, 'docs/rm')), false)
+  assert.equal(read(root, 'tmp/archive/rm/b2/2026-12-02-b2.md'), 'план B2')
+})

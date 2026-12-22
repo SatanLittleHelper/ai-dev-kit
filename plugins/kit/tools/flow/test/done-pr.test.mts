@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { getStatus, startTask } from '../src/flow.mts'
+import { timeOf } from '../src/time.mts'
 import { doneStage } from '../src/done.mts'
 import type { PrInfo, PrLookup } from '../src/pr.mts'
 import { begin, closeThrough, expectBlocked, expectOk, initTestRepository, readStateFile, seed, stageOf, tempRoot } from './support.mts'
@@ -123,4 +126,80 @@ test('F1 U27: для задачи без трекера Jira не вызывае
   expectOk(done(root, id, URL, lookup(pr()).run, jira))
 
   assert.deepEqual(jira.calls, [])
+})
+
+const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+
+function patchState(root: string, id: string, change: (state: ReturnType<typeof readStateFile>) => void): void {
+  const state = readStateFile(root, id)
+  change(state)
+  writeFileSync(join(root, 'tmp', 'flow', `${id}.json`), JSON.stringify(state))
+}
+
+const documentsOf = (root: string, id: string): string[] =>
+  readStateFile(root, id).stages.filter(stage => ['spec', 'test-plan', 'plan'].includes(stage.name)).map(stage => resolve(root, stage.evidence!))
+
+test('U2: задача со старым путём спеки дорабатывается без переноса', () => {
+  const { root, id } = atPr(false)
+  const old = 'docs/superpowers/specs/x-design.md'
+  mkdirSync(join(root, 'docs/superpowers/specs'), { recursive: true })
+  writeFileSync(join(root, old), 'спека')
+  patchState(root, id, state => { Object.assign(stageOf(state, 'spec')!, { evidence: old, hash: sha('спека') }) })
+
+  expectOk(done(root, id, URL, lookup(pr()).run))
+
+  assert.equal(stageOf(readStateFile(root, id), 'spec')?.evidence, old)
+})
+
+test('U3, U4: done pr удаляет документы, задача остаётся целой', () => {
+  const { root, id } = atPr(false)
+  const documents = documentsOf(root, id)
+
+  expectOk(done(root, id, URL, lookup(pr()).run))
+
+  assert.equal(documents.length, 3)
+  for (const path of documents) assert.equal(existsSync(path), false, path)
+  expectOk(getStatus({ root, id }))
+  assert.doesNotMatch(JSON.stringify(timeOf({ root, id })), /удалён|не зарегистрирована/)
+})
+
+test('U5: отказ подтверждения PR ничего не удаляет', () => {
+  const { root, id } = atPr(false)
+  expectBlocked(done(root, id, URL, lookup({ error: 'PR не найден' }).run))
+  for (const path of documentsOf(root, id)) assert.equal(existsSync(path), true, path)
+})
+
+test('U6: расхождение блокирует done pr и файл остаётся', () => {
+  const { root, id } = atPr(false)
+  const [spec] = documentsOf(root, id)
+  writeFileSync(spec, 'правка')
+  expectBlocked(done(root, id, URL, lookup(pr()).run))
+  assert.equal(readFileSync(spec, 'utf8'), 'правка')
+})
+
+test('U7: у шага роадмапа и у диагноза документы остаются', () => {
+  const step = atPr(false)
+  patchState(step.root, step.id, state => { state.stepDir = 'docs/feat/steps/a' })
+  const kept = documentsOf(step.root, step.id)
+  expectOk(done(step.root, step.id, URL, lookup(pr()).run))
+  for (const path of kept) assert.equal(existsSync(path), true, path)
+
+  const root = atPr(false).root
+  expectOk(startTask({ root, id: 'B1', noTracker: true, type: 'bug' }))
+  const diagnosis = join(root, 'diagnosis.md')
+  writeFileSync(diagnosis, 'диагноз')
+  patchState(root, 'B1', state => {
+    for (const stage of state.stages) if (stage.name !== 'pr') stage.status = 'done'
+    Object.assign(stageOf(state, 'diagnosis')!, { evidence: diagnosis, hash: sha('диагноз') })
+  })
+  expectOk(done(root, 'B1', URL, lookup(pr()).run))
+  assert.equal(existsSync(diagnosis), true)
+})
+
+test('документ пропущенной стадии с approved: done pr не удаляет', () => {
+  const { root, id } = atPr(false)
+  const [spec] = documentsOf(root, id)
+  patchState(root, id, state => { stageOf(state, 'spec')!.status = 'skipped' })
+  expectOk(done(root, id, URL, lookup(pr()).run))
+  assert.equal(existsSync(spec), true)
 })

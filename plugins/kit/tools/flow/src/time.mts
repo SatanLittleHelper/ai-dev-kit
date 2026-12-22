@@ -23,7 +23,7 @@ function closeReadiness(root: string, state: TaskState): TimeTask {
     const key = KEYS[stage.name as keyof typeof KEYS]
     if (key) documents[key] = { path: stage.evidence, hash: stage.hash }
     const current = fileHash(root, stage.evidence)
-    if (current === stage.hash || (current === null && isToleratedMissing(state, stage.name))) continue
+    if (current === stage.hash || (current === null && isToleratedMissing(root, state, stage.name))) continue
     reason ??= current === null ? `документ ${stage.name} удалён` : `документ ${stage.name} изменён после согласования`
   }
   return { id: state.id, found: true as const, closeReady: reason === undefined, ...(reason ? { reason } : {}), documents }

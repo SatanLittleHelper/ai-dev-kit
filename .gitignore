@@ -10,3 +10,5 @@ tests/fixtures/lint-consumer/node_modules/
 .claude/dev-conventions.local.json
 .sidecar-implement/
 .sidecar/
+docs/*/steps/*/*.md
+!docs/*/steps/*/*-design.md

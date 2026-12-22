@@ -1,4 +1,6 @@
-import { existsSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { assertInside, isInside } from './archive.mts'
 import { agentKind, sessionPrompt } from './launch-agent.mts'
 import { gitBackend, installedAgents, orcaAvailable, orcaBackend } from './launch-backend.mts'
 import type { Backend, Created, WorktreeRequest } from './launch-backend.mts'
@@ -9,6 +11,7 @@ import type { Launch } from './launches.mts'
 import { parseRoadmap } from './parse.mts'
 import { shellArg } from './pick.mts'
 import { gitRef } from './source.mts'
+import { parseStateText } from './state.mts'
 import { statusOf } from './status.mts'
 import type { StepStatus } from './status.mts'
 import { findOverlaps } from './touches.mts'
@@ -48,6 +51,32 @@ export interface LaunchedStep {
 type LaunchResponse = CommandResponse<{ backend: 'orca' | 'git'; dryRun: boolean; steps: LaunchedStep[]; overlaps: Overlap[]; warnings?: string[] }>
 
 interface Planned { id: string; ticket?: string; branch: string; ticketFromLaunch: boolean; touches: string[] }
+
+// Планы шагов не попадают в git, поэтому новый worktree получает их копией из текущего дерева.
+function copyLocalPlans(run: Runner, root: string, worktree: string, roadmap: string, id: string): string[] {
+  const state = join(root, 'docs', roadmap, 'roadmap-state.json')
+  const parsed = existsSync(state) ? parseStateText(readFileSync(state, 'utf8')) : undefined
+  const step = parsed?.kind === 'ok' ? parsed.state.steps.find(candidate => candidate.id === id) : undefined
+  if (!step?.stepFolder) return []
+
+  const folder = resolve(root, step.stepFolder)
+  return [step.planPath, step.testPlanPath].flatMap(path => {
+    if (!path) return []
+    const source = resolve(root, path)
+    const info = lstatSync(source, { throwIfNoEntry: false })
+    if (!info) return []
+    if (!isInside(folder, source) || !info.isFile()) return [`Шаг ${id}: ${path} не скопирован, это не обычный файл в папке шага.`]
+    // Неигнорируемая копия сделала бы дерево «грязным», и pick в новой сессии отказал бы.
+    if (run('git', ['check-ignore', '-q', '--', path], { cwd: worktree }).code !== 0) {
+      return [`Шаг ${id}: ${path} не скопирован: в базовой ветке он не в .gitignore. Добавьте строки установщика кита и смержите их.`]
+    }
+    const target = join(worktree, path)
+    assertInside(worktree, dirname(target))
+    mkdirSync(dirname(target), { recursive: true })
+    copyFileSync(source, target)
+    return []
+  })
+}
 
 function reasonFor(step: StepStatus | undefined, id: string): string | undefined {
   if (!step) return `Шаг ${id}: не найден.`
@@ -152,12 +181,14 @@ export function launchSteps(root: string, options: LaunchOptions): LaunchRespons
     type Entry = { request: WorktreeRequest; result: Created }
     const created: Entry[] = []
     const published: string[] = []
+    const warnings: string[] = []
     const file = launchesFile(run, root)
     try {
       for (const request of requests) {
         const result = createStep(backend, request)
         created.push({ request, result })
         verify(request, result)
+        warnings.push(...copyLocalPlans(run, root, result.path, roadmap, request.id))
       }
       const launchedAt = new Date().toISOString()
       const entries: Launch[] = created.map(({ request, result }) => ({ roadmap, id: request.id, branch: result.branch, path: result.path, backend: backend.name, launchedAt }))
@@ -183,7 +214,7 @@ export function launchSteps(root: string, options: LaunchOptions): LaunchRespons
         ...leftovers,
       ].join('\n'))
     }
-    return ok({ backend: backend.name, dryRun: false, steps: created.map(({ request, result }) => describe(request, { ...result, session: sessions.get(request.id) })), overlaps })
+    return ok({ backend: backend.name, dryRun: false, steps: created.map(({ request, result }) => describe(request, { ...result, session: sessions.get(request.id) })), overlaps, ...(warnings.length ? { warnings } : {}) })
   } catch (error) {
     return blocked(errorMessage(error))
   }

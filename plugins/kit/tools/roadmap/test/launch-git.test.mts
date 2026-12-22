@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative as pathRelative } from 'node:path'
 import { test } from 'node:test'
 import { run as runCli } from '../cli/run.mts'
 import { launchSteps } from '../src/launch.mts'
 import type { LaunchOptions } from '../src/launch.mts'
 import { launchesFile, readLaunches } from '../src/launches.mts'
-import { git, launchRepo, launchRunner, tempDir } from './support.mts'
+import { commitAll, git, launchRepo, launchRunner, pushAll, tempDir } from './support.mts'
 import type { RunnerCall } from './support.mts'
 
 const launch = (work: string, ids: string[], options: Partial<LaunchOptions> = {}, runner = launchRunner()) =>
@@ -140,4 +140,53 @@ test('PL-U42: перед созданием выполняется git fetch, в
   assert.ok(fetchAt >= 0 && fetchAt < firstAdd)
   assert.ok(added(calls).every(call => call.args.includes('refs/remotes/origin/trunk')))
   assert.deepEqual(calls.filter(call => call.command === 'git' && ['checkout', 'merge', 'reset', 'switch'].includes(call.args[0])), [])
+})
+
+function withPlans(planPath: string | null, testPlanPath: string | null, ignored = true): string {
+  const { work } = launchRepo([{ id: '1' }])
+  const file = join(work, 'docs/rm/roadmap-state.json')
+  const state = JSON.parse(readFileSync(file, 'utf8'))
+  Object.assign(state.steps[0], { stepFolder: 'docs/rm/steps/a/', planPath, testPlanPath })
+  writeFileSync(file, JSON.stringify(state))
+  if (ignored) writeFileSync(join(work, '.gitignore'), 'docs/*/steps/*/*.md\n')
+  commitAll(work, 'plans')
+  pushAll(work)
+  mkdirSync(join(work, 'docs/rm/steps/a'), { recursive: true })
+  return work
+}
+
+test('I5: локальные план и тест-план есть в новом worktree', () => {
+  const work = withPlans('docs/rm/steps/a/plan.md', 'docs/rm/steps/a/tests.md')
+  writeFileSync(join(work, 'docs/rm/steps/a/plan.md'), 'план')
+  writeFileSync(join(work, 'docs/rm/steps/a/tests.md'), 'тесты')
+  assert.equal(launch(work, ['1']).res.result, 'ok')
+  assert.equal(readFileSync(join(sibling(work, '1'), 'docs/rm/steps/a/plan.md'), 'utf8'), 'план')
+  assert.equal(readFileSync(join(sibling(work, '1'), 'docs/rm/steps/a/tests.md'), 'utf8'), 'тесты')
+})
+
+test('I6: без файлов планов launch проходит', () => {
+  for (const path of [null, 'docs/rm/steps/a/plan.md']) {
+    const work = withPlans(path, null)
+    assert.equal(launch(work, ['1']).res.result, 'ok')
+  }
+})
+
+test('U11: путь вне папки шага и ссылка не копируются', () => {
+  const work = withPlans('outside.md', 'docs/rm/steps/a/link.md')
+  writeFileSync(join(work, 'outside.md'), 'x')
+  symlinkSync(join(work, 'outside.md'), join(work, 'docs/rm/steps/a/link.md'))
+  const { res } = launch(work, ['1'])
+  assert.equal(res.result, 'ok')
+  assert.equal(existsSync(join(sibling(work, '1'), 'outside.md')), false)
+  assert.equal(existsSync(join(sibling(work, '1'), 'docs/rm/steps/a/link.md')), false)
+  assert.equal(res.result === 'ok' && res.warnings?.length, 2)
+})
+
+test('план не копируется, если в базовой ветке он не игнорируется', () => {
+  const work = withPlans('docs/rm/steps/a/plan.md', null, false)
+  writeFileSync(join(work, 'docs/rm/steps/a/plan.md'), 'план')
+  const { res } = launch(work, ['1'])
+  assert.equal(res.result, 'ok')
+  assert.equal(existsSync(join(sibling(work, '1'), 'docs/rm/steps/a/plan.md')), false)
+  assert.match(res.result === 'ok' ? res.warnings?.join() ?? '' : '', /gitignore/)
 })
