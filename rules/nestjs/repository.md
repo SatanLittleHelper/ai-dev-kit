@@ -14,7 +14,7 @@ The base class uses **property injection** (`@Inject()` on a field), not constru
 
 Type the repository's row-mapping input with the ORM's own generated model type (e.g. `import type { users } from '@prisma/client'`) — never a hand-written structural interface duplicating the schema by hand; it silently drifts when the schema changes.
 
-**Repository write-params derived from the shared request contract:** when a repository method's parameters overlap heavily with an existing shared request interface (from wherever the project keeps cross-cutting contracts — a shared lib, `contracts/`, etc.) minus a few server-derived fields (e.g. `userId` from the auth context) or fields owned by a sibling repository (e.g. a nested collection written through its own `replaceAll`), derive the params type via `Omit<>` intersection instead of re-declaring every field by hand. See `rules/nestjs/repository.examples.md` → "Repository write-params derived from a shared request contract".
+**Repository write-params derived from the shared request contract:** when a repository method's parameters overlap heavily with an existing shared request interface (from wherever the project keeps cross-cutting contracts — a shared lib, `contracts/`, etc.) minus a few server-derived fields (e.g. `userId` from the auth context) or fields owned by a sibling repository (e.g. a nested collection written through its own `replaceAll`), derive the params type via `interface ... extends Omit<>` instead of re-declaring every field by hand. See `rules/nestjs/repository.examples.md` → "Repository write-params derived from a shared request contract".
 
 This keeps the repository-layer params type structurally locked to the shared request contract — a field added, renamed, or removed there surfaces as a compile error here instead of silently drifting out of sync.
 
@@ -40,7 +40,7 @@ This applies to Prisma specifically — verify the same guarantee before relying
 | ------------------------------------------------------------------- | -------------------------------------------------------------- |
 | Service calls `PrismaService`/`TransactionHost`/ORM client directly | Add a `*.repository.ts`, move the query there                  |
 | Hand-written interface mirroring an ORM row shape                   | Import the ORM's generated model type instead                  |
-| Repository params type hand-duplicates fields from an existing shared request contract | Derive via `Omit<SharedRequest, 'fieldsOwnedElsewhere'> & { serverDerivedField }` |
+| Repository params type hand-duplicates fields from an existing shared request contract | Derive via `interface Params extends Omit<SharedRequest, 'fieldsOwnedElsewhere'> { serverDerivedField }` |
 | `...(value ? { column: value } : {})` for an optional Prisma filter | Pass `{ column: value }` directly — Prisma ignores `undefined` |
 | Repeating the `txHost` constructor param + `client` getter in every repository | Extend the shared `PrismaTransactionalRepository` base class instead |
 | Service does `const row = await repo.find…(); if (!row) throw new NotFoundException(…)` | Add a `get*` method that throws from the repository; the service just awaits it |
