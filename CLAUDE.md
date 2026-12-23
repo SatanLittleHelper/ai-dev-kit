@@ -20,7 +20,7 @@ Personal dev-conventions repo (`ai-dev-kit`), consumed by other projects three d
 
 - `plugins/kit/tools/figma/` — CLI навыка `reading-figma`: макеты Figma через REST API с кэшем в `tmp/figma/` основного чекаута; токен из `FIGMA_TOKEN`. Node 24, без зависимостей.
 
-There is no application build or lint step here — the repo is markdown content, bash and Node scripts (`setup.sh`, `rules/build-agents-md.sh`, `rules/hooks/*`, `mods/*.sh`, `mods/*.js`, `defaults/install-dev-conventions.sh`) and the mods in `mods/`. The scripts have tests (`node --test`, see Commands). A mod's tests run with `claude plugin test mods/<name>`; validate with `claude plugin validate mods/<name>` and `claude plugin validate .` (marketplace).
+There is no application build or lint step here — the repo is markdown content, bash and Node scripts (`setup.sh`, `rules/build-agents-md.sh`, `rules/hooks/*`, `mods/*.sh`, `mods/*.js`, `defaults/install-dev-conventions.sh`) and the mods in `mods/`. The scripts have tests (`node --test`, see Commands). A Claude Code plugin's hook tests run with `claude plugin test <dir>` (`plugins/kit`, `mods/quick-actions`); validate with `claude plugin validate <dir>` and `claude plugin validate .` (marketplace). The OpenCode mods are covered by `mods/*.test.mjs`. A new test file or plugin must be added to `.github/workflows/test.yml`, otherwise `tests/ci-coverage.test.mjs` fails.
 
 ## Architecture: rules vs skills
 
@@ -45,10 +45,14 @@ Regenerate a consuming project's Codex `AGENTS.md` block from the current always
 bash .claude/ai-dev-kit/rules/build-agents-md.sh
 ```
 
-Check the plugin layout and marketplaces, and run every test of the kit's scripts:
+Check the plugin layout and marketplaces, and run the tests of the kit's scripts (the per-tool groups are listed below):
 ```bash
-node --test 'tests/*.test.mjs' 'mods/*.test.mjs' 'rules/hooks/*.test.mjs' 'defaults/*.test.cjs'
-claude plugin validate . && claude plugin validate plugins/kit
+npm install --prefix tests/fixtures/lint-consumer --no-package-lock
+node --test 'tests/*.test.mjs' 'mods/*.test.mjs' 'rules/hooks/*.test.mjs' 'defaults/*.test.cjs' 'dependencies/*.test.cjs'
+node --test 'plugins/kit/tools/kit/test/*.test.mts' 'plugins/kit/tools/sidecar/test/*.test.mts'
+node plugins/kit/tools/kit/cli/main.mts registry validate
+claude plugin validate . && claude plugin validate plugins/kit && claude plugin validate mods/quick-actions
+claude plugin test plugins/kit && claude plugin test mods/quick-actions
 ```
 
 Тесты Forgejo и PR-flow. После изменения `plugins/kit/tools/pr-flow/src/instructions.ts` выполните `generate`.

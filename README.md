@@ -76,7 +76,7 @@ kit status    # что и куда доставлено (записанное с
 /plugin install quick-actions --marketplace SatanLittleHelper/ai-dev-kit
 ```
 
-**Правило проекта:** единственный источник состава — реестр `registry/components.json`; `.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json`, `opencode.jsonc` и строка `BASE_PLUGINS` в `setup.sh` генерируются (`kit generate`) и сторожатся паритет-гейтом (`kit registry validate`). Новую запись добавляйте в реестр, а не в манифесты. Проверки: `claude plugin validate mods/<name>`, `claude plugin validate .`, `claude plugin test mods/<name>`.
+**Правило проекта:** единственный источник состава — реестр `registry/components.json`; `.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json`, `opencode.jsonc` и строка `BASE_PLUGINS` в `setup.sh` генерируются (`kit generate`) и сторожатся паритет-гейтом (`kit registry validate`). Новую запись добавляйте в реестр, а не в манифесты. Проверки (те же, что в CI): `kit registry validate`, `claude plugin validate .`, `claude plugin validate plugins/kit`, `claude plugin validate mods/quick-actions`, `claude plugin test plugins/kit`, `claude plugin test mods/quick-actions`.
 
 ### PR-flow
 
