@@ -50,6 +50,7 @@ kit status    # что и куда доставлено (записанное с
 
 | Скилл | Что делает |
 |---|---|
+| `plugins/kit/skills/ci-audit` | Показывает, что CI проекта проверяет на PR, чего не проверяет и что не подтверждено; ничего не меняет без согласия |
 | `plugins/kit/skills/jira-writer` | Готовит русскоязычные черновики Jira-задач в Jira Wiki Markup (название, описание, критерии приёмки) для ручной вставки или создания задачи через `jira` CLI (Playwright, локальный профиль браузера, пробный запуск `--dry-run`); `jira draft lint` и `jira draft split` проверяют и разбирают черновик; комментирует и правит заголовок/описание существующих задач (`jira comment`, `jira edit`); черновик согласуется через Plannotator без Plan Mode |
 | `plugins/kit/skills/roadmap` | Всё, что касается роадмапов — создание, продолжение, взятие чекпоинта, пакетная валидация шагов (см. `skills/roadmap/SKILL.md` и `skills/roadmap/references/`) |
 | `plugins/kit/skills/scaffolding-nestjs-app` | Скаффолдинг нового NestJS-приложения по личным конвенциям |

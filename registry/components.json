@@ -110,6 +110,11 @@
       "source": "./plugins/kit/skills/pr-flow"
     },
     {
+      "id": "ci-audit",
+      "kind": "skill",
+      "source": "./plugins/kit/skills/ci-audit"
+    },
+    {
       "id": "doc-review",
       "kind": "skill",
       "source": "./plugins/kit/skills/doc-review"
