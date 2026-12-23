@@ -30,6 +30,22 @@ test('обычный объект описывается интерфейсом,
   assert.equal((await lint(code, rule)).length, 0);
 });
 
+test('пересечение с объектным литералом описывается интерфейсом', async () => {
+  const rule = 'kit/no-object-intersection';
+  const code = 'type Row = Base & { id: number };\ntype Draft = { name: string } & Base;\ntype Reloadable = Resource<unknown> & { reload(): boolean };';
+  assert.equal((await lint(code, rule)).length, 3);
+});
+
+test('generic-композиции, пересечения ссылок и объединения допустимы', async () => {
+  const code = "type WithId<T> = T & { id: number };\ntype Both = Left & Right;\ntype Status = 'draft' | 'submitted';\ninterface User extends Base { id: number }";
+  assert.equal((await lint(code, 'kit/no-object-intersection')).length, 0);
+});
+
+test('пересечения, которые нельзя выразить интерфейсом, допустимы', async () => {
+  const code = 'type Id = string & { __brand: true };\ntype Amount = number & { readonly unit: string };\ntype Text = string & {};\ntype Either = (Left | Right) & { id: number };';
+  assert.equal((await lint(code, 'kit/no-object-intersection')).length, 0);
+});
+
 test('запрещает подавления TypeScript', async () => {
   const code = '// @ts-nocheck\n// @ts-ignore\nconst a = 1;\n// @ts-expect-error\nconst b = 2;';
   assert.equal((await lint(code, '@typescript-eslint/ban-ts-comment')).length, 3);

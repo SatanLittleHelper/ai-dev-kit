@@ -15,6 +15,7 @@ export function typescript(root, options) {
     rules: {
       'prefer-const': 'error',
       'kit/max-params': 'error',
+      'kit/no-object-intersection': 'error',
       '@typescript-eslint/no-non-null-assertion': 'error',
       '@typescript-eslint/consistent-type-definitions': ['error', 'interface'],
       '@typescript-eslint/naming-convention': ['error', {
