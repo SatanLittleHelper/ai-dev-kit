@@ -141,7 +141,9 @@
   let currentDescription = description
   newElement('h2', { id: 'summary-val', textContent: summary }, document.body)
   const comments = newElement('div', { id: 'comments' }, document.body)
-  savedComments.forEach(text => newElement('div', { className: 'activity-comment', textContent: text }, comments))
+  // Как настоящая Jira: на странице комментарий отрисован, символов разметки в тексте нет.
+  const render = text => text.replace(/\{\{(.*?)\}\}/g, '$1').replace(/\*([^*\n]+)\*/g, '$1').replace(/^h\d\.\s*/gm, '')
+  savedComments.forEach(text => newElement('div', { className: 'activity-comment', textContent: render(text) }, comments))
   const showError = text => newElement('div', { className: 'aui-message-error', textContent: text }, document.body).setAttribute('role', 'alert')
   const post = async body => {
     const result = await fetch(location.pathname, { method: 'POST', body: JSON.stringify(body) })
@@ -154,7 +156,7 @@
     newElement('button', { id: 'issue-comment-add-submit', type: 'button', textContent: 'Add' }, form).addEventListener('click', async () => {
       const { ok, data } = await post({ comment: field.value })
       if (!ok) return showError(data.error)
-      newElement('div', { className: 'activity-comment', textContent: field.value }, comments)
+      newElement('div', { className: 'activity-comment', textContent: render(field.value) }, comments)
       form.remove()
     })
   })

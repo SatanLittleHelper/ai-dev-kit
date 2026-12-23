@@ -73,7 +73,6 @@ export const commentSel = {
   field: (page: Page): Locator => page.locator('#addcomment textarea#comment'),
   textTab: (page: Page): Locator => page.locator('#addcomment [data-mode="source"] button'),
   submit: (page: Page): Locator => page.locator('#addcomment #issue-comment-add-submit'),
-  comments: (page: Page): Locator => page.locator('.activity-comment'),
 }
 
 // Селекторы страницы родительской карточки: действие создания подзадачи и поля её формы.
