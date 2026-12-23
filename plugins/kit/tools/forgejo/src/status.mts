@@ -16,6 +16,7 @@ export interface PrData {
   general: Comment[]
   ci: CiStatus
   latestCommitAt: string
+  requiredApprovals?: number
 }
 
 export interface IntakeItem {
@@ -91,13 +92,13 @@ function myLastWordPending(data: PrData): boolean {
   return live(data).threads.some(thread => !thread.resolved && Date.parse(lastOf(thread).createdAt) > head && same(lastOf(thread).author, data.me))
 }
 
-export async function loadPr(provider: ForgeProvider, number: number, pull?: PullRequest): Promise<PrData> {
+export async function loadPr(provider: ForgeProvider, number: number, pull?: PullRequest, requiredApprovals = 1): Promise<PrData> {
   const [loaded, me, reviews, discussion] = await Promise.all([pull ?? provider.getPull(number), provider.currentUser(), provider.listReviews(number), provider.listThreads(number)])
   // Даты коммитов нужны только живым PR; закрытые не грузим, а сбой запроса деградируем в '' (fail-safe в myLastWordPending).
   const [ci, latestCommitAt] = loaded.state === 'open'
     ? await Promise.all([provider.getCiStatus(loaded.headSha), provider.listCommitDates(number).catch(() => '')])
     : [{ state: 'none' as const, failed: [] }, '']
-  return { pull: loaded, me, reviews, threads: discussion.threads, general: discussion.general, ci, latestCommitAt }
+  return { pull: loaded, me, reviews, threads: discussion.threads, general: discussion.general, ci, latestCommitAt, requiredApprovals }
 }
 
 export function intakeItems(data: PrData): IntakeItem[] {
@@ -148,6 +149,7 @@ export function scenarioOf(data: PrData): Scenario {
   const { reviews, threads } = live(data)
   const last = latestMine(reviews, data.me)
   if (!last) return 'review'
+  if (approversOf(data).some(author => same(author, data.me))) return 'wait-author'
   if (last.state === 'approved' && !last.dismissed) return 'wait-author'
   if (last.dismissed) return 'recheck'
   if (last.commitSha !== data.pull.headSha) return myLastWordPending(data) ? 'wait-author' : 'recheck'
@@ -162,8 +164,35 @@ function activeReviews(data: PrData): Review[] {
   return [...latest.values()].filter(review => !review.dismissed)
 }
 
-function approvalsOf(data: PrData): number {
-  return activeReviews(data).filter(review => review.state === 'approved' && !same(review.author, data.pull.author)).length
+// Замечания ревьюера: его тред, запрос изменений или комментарий-ревью с текстом, кроме чистой сводки бота.
+function hasRemarks(data: PrData, author: string): boolean {
+  const { reviews, threads } = live(data)
+  return threads.some(thread => same(thread.comments[0].author, author)) ||
+    reviews.some(review => same(review.author, author) && (review.state === 'changes' || (review.state === 'comment' && review.body.trim() !== '' && !CLEAN_SUMMARY.test(review.body))))
+}
+
+// Forgejo сбрасывает апрув после новых коммитов, даже если это правки по чужим замечаниям. Такой апрув остаётся в силе,
+// пока у апрувера нет своих открытых тредов. Содержимое новых коммитов не проверяется.
+function survivesDismissal(data: PrData, approval: Review): boolean {
+  if (approval.commitSha === data.pull.headSha) return false
+  const { reviews, threads } = live(data)
+  if (threads.some(thread => !thread.resolved && same(thread.comments[0].author, approval.author))) return false
+  return [...reviews, ...threads.map(thread => thread.comments[0])]
+    .some(({ author }) => !same(author, approval.author) && !same(author, data.pull.author) && hasRemarks(data, author))
+}
+
+// Авторы действующих апрувов: решает последний вердикт ревьюера (approve или запрос изменений), комментарии после него не в счёт.
+function approversOf(data: PrData): string[] {
+  const latest = new Map<string, Review>()
+  const verdicts = live(data).reviews.filter(review => review.state === 'approved' || review.state === 'changes')
+  for (const review of [...verdicts].sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt))) latest.set(review.author.toLowerCase(), review)
+  return [...latest.values()]
+    .filter(review => review.state === 'approved' && !same(review.author, data.pull.author) && (!review.dismissed || survivesDismissal(data, review)))
+    .map(review => review.author)
+}
+
+function enoughApprovals(data: PrData): boolean {
+  return approversOf(data).length >= (data.requiredApprovals ?? 1)
 }
 
 // Родитель в стеке — открытый PR из ветки этого же репозитория, чья head-ветка равна base этого PR. PR из форков родителями не считаются.
@@ -197,10 +226,10 @@ export function stackDescendantsOf(pull: PullRequest, pulls: readonly PullReques
   return [...found.values()].filter(sameTask).map(other => other.number).sort((a, b) => a - b)
 }
 
-// Одобрен, CI не красный, без конфликта и без запроса изменений; открытые диалоги здесь не учитываются.
+// Апрувов не меньше порога, CI не красный, без конфликта и без запроса изменений; открытые диалоги здесь не учитываются.
 function approvedAndClean(data: PrData): boolean {
   const active = activeReviews(data)
-  return !data.pull.conflicted && data.ci.state !== 'failure' && active.some(review => review.state === 'approved' && !same(review.author, data.pull.author)) && !active.some(review => review.state === 'changes')
+  return !data.pull.conflicted && data.ci.state !== 'failure' && enoughApprovals(data) && !active.some(review => review.state === 'changes')
 }
 
 function readyToMerge(data: PrData): boolean {
@@ -235,22 +264,24 @@ export function statusOf(data: PrData, scenario: Scenario): Status {
   if (readyToMerge(data)) return READY
   // Свой PR уже одобрен, но слиянию мешают открытые диалоги: закрыть их может только сам автор вручную, ревьюеры тут ни при чём.
   if (scenario === 'none-own' && approvedAndClean(data)) return RESOLVE
-  return scenario === 'wait-author' ? 'ждём автора' : 'ждём ревью'
+  // Мой апрув есть, но порог не набран и изменений никто не просил — ждём не автора, а второго ревьюера.
+  const shortOfApprovals = !enoughApprovals(data) && approversOf(data).some(author => same(author, data.me)) && !activeReviews(data).some(review => review.state === 'changes')
+  return scenario === 'wait-author' && !shortOfApprovals ? 'ждём автора' : 'ждём ревью'
 }
 
-export async function pullRows(provider: ForgeProvider, now: number = Date.now()): Promise<{ rows: ListRow[]; truncated: boolean }> {
+export async function pullRows(provider: ForgeProvider, now: number = Date.now(), requiredApprovals = 1): Promise<{ rows: ListRow[]; truncated: boolean }> {
   const pulls = await provider.listPulls('open')
   const rows: ListRow[] = []
   for (let at = 0; at < pulls.length; at += PULL_CONCURRENCY) {
     const batch = await Promise.all(pulls.slice(at, at + PULL_CONCURRENCY).map(async pull => {
-      const data = await loadPr(provider, pull.number, pull)
+      const data = await loadPr(provider, pull.number, pull, requiredApprovals)
       const scenario = scenarioOf(data)
       const status = statusOf(data, scenario)
       const stackParent = stackParentOf(pull, pulls)
       return {
         number: pull.number, title: pull.title, author: pull.author, isOwn: same(pull.author, data.me), headRef: pull.headRef, scenario, status,
         conflicted: pull.conflicted, ci: data.ci.state, failedChecks: data.ci.failed, url: pull.url, activity: activityOf(pull.updatedAt, now),
-        baseRef: pull.baseRef, approvals: approvalsOf(data), stackParent,
+        baseRef: pull.baseRef, approvals: approversOf(data).length, stackParent,
       }
     }))
     rows.push(...batch)
@@ -325,8 +356,8 @@ export function actionOf(scenario: Scenario, status: Status, isOwn: boolean, sta
   return 'overview'
 }
 
-export async function routeOf(provider: ForgeProvider, number: number, options: { reviewSession?: boolean } = {}): Promise<Route> {
-  const [data, pulls] = await Promise.all([loadPr(provider, number), provider.listPulls('open')])
+export async function routeOf(provider: ForgeProvider, number: number, options: { reviewSession?: boolean; requiredApprovals?: number } = {}): Promise<Route> {
+  const [data, pulls] = await Promise.all([loadPr(provider, number, undefined, options.requiredApprovals), provider.listPulls('open')])
   const scenario = scenarioOf(data)
   const status = statusOf(data, scenario)
   const isOwn = same(data.pull.author, data.me)

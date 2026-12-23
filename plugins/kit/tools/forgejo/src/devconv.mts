@@ -16,3 +16,12 @@ export function readDevConventions(read: ConfigReader): Record<string, unknown> 
     }
   }, {})
 }
+
+// Сколько апрувов нужно PR для «готов к слиянию». Неверное значение — ошибка: молчаливая единица ослабила бы порог.
+export function readRequiredApprovals(read: ConfigReader): number {
+  const review = readDevConventions(read).review
+  const value = isObject(review) ? review.requiredApprovals : undefined
+  if (value === undefined) return 1
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) throw new Error(`review.requiredApprovals в dev-conventions: нужно целое число от 1, получено ${JSON.stringify(value)}`)
+  return value
+}
