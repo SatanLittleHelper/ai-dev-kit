@@ -146,7 +146,10 @@ export function writeBaseline(appDir: string, { name, nx, versioning, guards, lo
   for (const file of ['app.module.ts', 'app.controller.ts', 'app.service.ts']) {
     write(`${file}.tmpl`, `${moduleDir}/${file}`)
   }
-  if (guards === 'local') write('process-guards.ts.tmpl', 'src/common/process-guards/index.ts')
+  if (guards === 'local') {
+    write('process-guards.ts.tmpl', 'src/common/process-guards/index.ts')
+    write('process-guards.types.ts.tmpl', 'src/common/process-guards/process-guards.types.ts')
+  }
   if (logger === 'local') for (const file of LOGGER_FILES) write(`logger/${file}.ts`, `src/common/logger/${file}.ts`)
   if (response === 'local') for (const file of RESPONSE_FILES) write(`response/${file}.ts`, `src/common/response/${file}.ts`)
 }

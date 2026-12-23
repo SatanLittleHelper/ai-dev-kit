@@ -1,14 +1,8 @@
-import { DynamicModule, Module, type ModuleMetadata } from '@nestjs/common';
-import { LoggerModule, type LoggerModuleAsyncParams } from 'nestjs-pino';
+import { DynamicModule, Module } from '@nestjs/common';
+import { LoggerModule } from 'nestjs-pino';
 import { buildPinoParams } from './pino-config.helpers.js';
 import { loadPinoConfig } from './pino-config.loader.js';
-import type { AppLoggerOptions } from './pino-config.types.js';
-
-export interface AppLoggerForRootAsyncOptions<TDeps extends readonly unknown[] = readonly unknown[]> {
-  useFactory: (...args: [...TDeps]) => AppLoggerOptions | Promise<AppLoggerOptions>;
-  inject: LoggerModuleAsyncParams['inject'];
-  imports?: NonNullable<ModuleMetadata['imports']>;
-}
+import type { AppLoggerForRootAsyncOptions, AppLoggerOptions } from './pino-config.types.js';
 
 @Module({})
 export class AppLoggerModule {

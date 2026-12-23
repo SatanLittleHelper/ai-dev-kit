@@ -16,7 +16,7 @@ Baseline testing (an agent asked to add a DB lookup + outbound webhook call, no 
 | Logging | `PinoLogger.error(err, message)`, debug-log every branch | `logging.md` |
 | M2M auth (no OAuth) | Bearer guard registered as `APP_GUARD` | `guard.md` |
 | AppModule DI test | Dynamic import after `process.env` set, real DI graph, no mocking | `module.md` |
-| Cross-field validation gotcha | Never stack a cross-field decorator on an `@IsOptional()`/`@ValidateIf()` property | `validation.md` |
+| Validation: where to check, cross-field gotcha | Check in the DTO wherever it can, else in the database; never stack a cross-field decorator on an `@IsOptional()`/`@ValidateIf()` property | `validation.md` |
 | Flyway migrations | `V<N>__desc.sql`/`R__desc.sql` naming, `common/` vs. env-specific split, column conventions (snake_case, `BIGSERIAL`, `TIMESTAMPTZ`, explicit `ON DELETE`) | `flyway.md` |
 | Prisma workflow, `PrismaService`, transactions across repositories | DB-first via Flyway + `db pull`; two transaction variants (direct `$transaction` vs. `nestjs-cls` AsyncLocalStorage) — check which the project uses | `prisma.md` |
 | Swagger response DTOs | If `main.ts` wires up `SwaggerModule`, every controller method returns a response DTO **class**, never a bare shared interface — the CLI plugin can't introspect erased interfaces | `swagger.md` |
