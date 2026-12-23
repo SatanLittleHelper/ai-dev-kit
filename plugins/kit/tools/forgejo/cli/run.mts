@@ -12,6 +12,7 @@ import { CliError, parseDraft, parsePullDraft, parseReplies } from './draft.mts'
 import { digestOf, renderPreview } from './preview.mts'
 import type { Payload } from './preview.mts'
 import { isFeatureOn } from '../src/features.mts'
+import { readRequiredApprovals } from '../src/devconv.mts'
 import { sessionCommand } from './session.mts'
 
 const USAGE_CODE = 2
@@ -169,22 +170,22 @@ async function execute(argv: string[], io: Io): Promise<void> {
   if (command === 'threads') return print(io, await provider.listThreads(number))
   if (command === 'feedback') return print(io, intakeItems(await loadPr(provider, number)))
   if (command === 'dashboard') {
-    const { rows, truncated } = await pullRows(provider)
+    const { rows, truncated } = await pullRows(provider, Date.now(), readRequiredApprovals(io.readFile))
     const result = { ...groupRows(rows), truncated }
     const format = args.flags.format ?? 'markdown'
     if (format !== 'markdown' && format !== 'json') throw usageError('--format: markdown или json')
-    return format === 'json' ? print(io, result) : io.out(renderDashboard(result))
+    return format === 'json' ? print(io, result) : io.out(renderDashboard(result, readRequiredApprovals(io.readFile)))
   }
   // TODO(remove-flag): features.forgejoPrReview — убрать флаг после отладки
-  if (command === 'route') return print(io, await routeOf(provider, number, { reviewSession: isFeatureOn(io.readFile) }))
+  if (command === 'route') return print(io, await routeOf(provider, number, { reviewSession: isFeatureOn(io.readFile), requiredApprovals: readRequiredApprovals(io.readFile) }))
   if (command === 'context') return print(io, await buildContext(provider, number, io))
   if (command === 'plan') return print(io, await planCommand(provider, number, args, io))
   if (command === 'next') {
-    const [route, discussion, pull] = await Promise.all([routeOf(provider, number), provider.listThreads(number), provider.getPull(number)])
+    const [route, discussion, pull] = await Promise.all([routeOf(provider, number, { requiredApprovals: readRequiredApprovals(io.readFile) }), provider.listThreads(number), provider.getPull(number)])
     return print(io, nextOf(route, pull.title, discussion.threads, localState(io, pull.headRef)))
   }
   if (command === 'overview') {
-    const [data, files, route] = await Promise.all([loadPr(provider, number), provider.listPullFiles(number), routeOf(provider, number)])
+    const [data, files, route] = await Promise.all([loadPr(provider, number), provider.listPullFiles(number), routeOf(provider, number, { requiredApprovals: readRequiredApprovals(io.readFile) })])
     return io.out(renderOverview(data, files, data.reviews, { threads: data.threads, general: data.general }, route.isOwn && route.status === 'ждём ревью'))
   }
   if (command === 'merge') {
@@ -192,7 +193,7 @@ async function execute(argv: string[], io: Io): Promise<void> {
     if (noApproval && !(await provider.isRepoAdmin())) {
       throw new CliError('флаг --no-approval доступен только владельцу репозитория', FAILURE_CODE)
     }
-    const route = await routeOf(provider, number)
+    const route = await routeOf(provider, number, { requiredApprovals: readRequiredApprovals(io.readFile) })
     if (noApproval ? !route.mergeableWithoutApproval : route.action !== 'merge') {
       const reason = route.stackParent !== null && (noApproval || route.action === 'merge-blocked') ? `сначала влейте #${route.stackParent}` : `статус «${route.status}»`
       throw new CliError(`PR ${number} нельзя влить сейчас: ${reason}`, FAILURE_CODE)

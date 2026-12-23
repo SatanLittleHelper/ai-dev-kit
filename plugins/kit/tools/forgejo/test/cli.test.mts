@@ -334,3 +334,14 @@ test('U54b: --head-sha входит в отпечаток; смена head по�
   assert.match(moved.err.join('\n'), /head PR изменился/)
   assert.equal(moved.fake.published.length, 0)
 })
+
+test('A13: порог из dev-conventions действует в dashboard, route и merge', async () => {
+  const h = harness({ pulls: [pull({ number: 42, author: 'me' })], reviews: { 42: [review({ author: 'alice' })] } }, { '.claude/dev-conventions.json': '{"review":{"requiredApprovals":2}}' })
+  assert.equal(await h.exec('pr', 'dashboard'), 0)
+  assert.match(h.out.join('\n'), /ждём ревью.*1\/2 ✅/)
+  h.out.length = 0
+  assert.equal(await h.exec('pr', 'route', '42'), 0)
+  assert.equal(JSON.parse(h.out.join('\n')).action, 'overview')
+  assert.equal(await h.exec('pr', 'merge', '42', '--confirm'), 1)
+  assert.deepEqual(h.fake.merged, [])
+})

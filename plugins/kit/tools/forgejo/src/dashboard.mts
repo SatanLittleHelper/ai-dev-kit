@@ -32,12 +32,17 @@ function statusCell(row: ListRow): string {
   return `${STATUS_ICONS[row.status]} ${row.status}${row.isOwn ? ' (мой)' : ''}${row.conflicted ? ' · конфликт' : ''}${row.stackParent !== null ? ` · после #${row.stackParent}` : ''}`
 }
 
-function rowLine(row: ListRow): string {
+function approvalsCell(approvals: number, required: number): string {
+  if (approvals === 0) return '—'
+  return required > 1 ? `${approvals}/${required} ✅` : `${approvals} ✅`
+}
+
+function rowLine(row: ListRow, required: number): string {
   const cells = [
     `[#${row.number}](${row.url})`,
     statusCell(row),
     CI_ICONS[row.ci],
-    row.approvals > 0 ? `${row.approvals} ✅` : '—',
+    approvalsCell(row.approvals, required),
     `\`${row.headRef}\` → \`${row.baseRef}\``,
     row.isOwn ? 'вы' : row.author,
     row.title,
@@ -52,18 +57,18 @@ function failedLine(rows: readonly ListRow[]): string | null {
   return `Упавшие проверки: ${failed.map(row => `#${row.number} — ${row.failedChecks.join(', ')}`).join('; ')}`
 }
 
-function group(title: string, rows: readonly ListRow[]): string {
-  const lines = [`${title} (${rows.length})`, '', HEADER, ...rows.map(rowLine)]
+function group(title: string, rows: readonly ListRow[], required: number): string {
+  const lines = [`${title} (${rows.length})`, '', HEADER, ...rows.map(row => rowLine(row, required))]
   const failed = failedLine(rows)
   if (failed) lines.push('', failed)
   return lines.join('\n')
 }
 
 // Дашборд — детерминированный markdown: порядок строк и формат полностью задаёт CLI, агент только показывает вывод.
-export function renderDashboard(result: DashboardResult): string {
+export function renderDashboard(result: DashboardResult, requiredApprovals = 1): string {
   const blocks: string[] = []
-  if (result.due.length > 0) blocks.push(group('Требует вашего действия', result.due))
-  if (result.waiting.length > 0) blocks.push(group('Ждёт других', result.waiting))
+  if (result.due.length > 0) blocks.push(group('Требует вашего действия', result.due, requiredApprovals))
+  if (result.waiting.length > 0) blocks.push(group('Ждёт других', result.waiting, requiredApprovals))
   if (blocks.length === 0) blocks.push('Открытых PR нет.')
   if (result.truncated) blocks.push(TRUNCATED_NOTE)
   return blocks.join('\n\n')
