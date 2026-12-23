@@ -33,6 +33,8 @@ export function lintMarkup(text: string, firstLine = 1): LintError[] {
     }
     if (/^h2\./.test(line)) errors.push({ rule: 'heading-h2', line: number, message: 'Заголовок h2. не используется: тело начинается с h3.' })
     if (/^\s*-\s+/.test(line)) errors.push({ rule: 'bullet-marker', line: number, message: 'Маркер списка — «*», а не «-».' })
+    // «** текст» — вложенный пункт списка, поэтому после «**» не должно быть пробела.
+    if (/\*\*[^\s*][^*]*\*\*/.test(line)) errors.push({ rule: 'markdown-bold', line: number, message: 'Жирный в Jira — одна звёздочка: *текст*, а не **текст**.' })
     for (const match of line.matchAll(/\{\{(.*?)\}\}/g)) {
       if (!/^[\p{L}\p{N}_()]+$/u.test(match[1])) {
         errors.push({ rule: 'inline-code', line: number, message: `В {{${match[1]}}} точки, двоеточия, пробелы и <> Jira не отрисует: запишите простым текстом.` })

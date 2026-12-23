@@ -37,6 +37,25 @@ test('CM1 I1: комментарий добавлен', async () => {
   assert.deepEqual(fake.state.issues[0].comments, [BODY])
 })
 
+test('CM1 I9: разметка и несколько строк — публикация подтверждается', async () => {
+  issue()
+  const body = 'h3. Итог\n*Что исправлено.* Метод {{getAddresses()}} проверен.\n\nВторой абзац'
+  const response = await sandbox(fake, { body }).run(COMMENT)
+
+  assert.equal(response.code, 0, response.stderr)
+  assert.equal(JSON.parse(response.stdout).result, 'commented')
+  assert.equal(fake.state.commentSaves, 1)
+})
+
+test('CM1 I10: такой же комментарий уже был, новый не сохранился — код 5', async () => {
+  issue()
+  fake.state.issues[0].comments = [BODY]
+  fake.state.writeMode = 'noReply'
+  const response = await sandbox(fake, { body: BODY }).run(COMMENT)
+
+  assert.equal(response.code, 5, response.stderr)
+})
+
 test('CM1 I2: --dry-run заполняет форму, но не добавляет', async () => {
   issue()
   const response = await sandbox(fake, { body: BODY }).run([...COMMENT, '--dry-run'])

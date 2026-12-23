@@ -92,3 +92,8 @@ test('L14: assertNoLintErrors бросает CliError с кодом 1', () => {
   assert.throws(() => assertNoLintErrors(lintMarkup('- x'), 'Тело'), (error: unknown) => error instanceof CliError && error.code === 1 && /bullet-marker/.test(error.message))
   assert.doesNotThrow(() => assertNoLintErrors([], 'Тело'))
 })
+
+test('L15: Markdown-жирный **...** — ошибка, вложенный пункт «**» — нет', () => {
+  assert.deepEqual(rules(lintMarkup('**Что исправлено.** Повторная отправка')), ['markdown-bold'])
+  assert.deepEqual(lintMarkup('* пункт\n** вложенный *жирный* пункт\n*жирный*'), [])
+})

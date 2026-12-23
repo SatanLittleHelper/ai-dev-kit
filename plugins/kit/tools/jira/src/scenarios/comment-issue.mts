@@ -3,8 +3,12 @@ import { visibleError } from '../browser.mts'
 import { issueUrl } from '../config.mts'
 import type { JiraConfig } from '../config.mts'
 import { CliError, firstLine, unknownState, step } from '../errors.mts'
+import { readFields } from '../issue-rest.mts'
 import { commentSel as sel, transitionSel } from '../selectors.mts'
 import { readIssue } from './transition-issue.mts'
+
+const POLL_MS = 500
+const normalize = (value: string): string => value.replace(/\r\n/g, '\n').trim()
 
 interface CommentRequest {
   key: string
@@ -40,24 +44,31 @@ export async function commentIssue(page: Page, request: CommentRequest): Promise
     return { key, url, result: 'dry-run' }
   }
 
-  // Количество совпадающих комментариев позволяет подтвердить новую запись после перезагрузки.
-  const matching = () => sel.comments(page).filter({ hasText: body })
-  const before = await matching().count()
+  // Страница показывает отрисованную разметку, поэтому публикацию подтверждает только исходный текст из REST.
+  const matching = async (): Promise<number> => {
+    const { comment } = await readFields(page, { baseUrl: config.baseUrl, key, timeoutMs: request.timeoutMs }, ['comment'])
+    return (comment?.comments ?? []).filter(entry => normalize(entry.body) === normalize(body)).length
+  }
+  const before = await matching()
   let clickError: unknown
   try { await sel.submit(page).click() } catch (error) { clickError = error }
-  let waitError = ''
-  if (!clickError) {
-    try { await matching().nth(before).or(transitionSel.error(page)).first().waitFor() }
-    catch (error) { waitError = firstLine(error) }
-  }
-  const observation = await visibleError(transitionSel.error(page))
   let verified = false
   let verificationError = ''
-  try { await readIssue(page, url, key); verified = await matching().count() > before }
-  catch (error) { verificationError = error instanceof CliError ? error.message : firstLine(error) }
+  const deadline = Date.now() + request.timeoutMs
+  for (;;) {
+    // Ошибку формы смотрим до чтения: после неё хватает одной проверки.
+    const rejected = await transitionSel.error(page).first().isVisible()
+    try {
+      verified = await matching() > before
+      verificationError = ''
+    } catch (error) { verificationError = error instanceof CliError ? error.message : firstLine(error) }
+    if (verified || rejected || clickError || Date.now() >= deadline) break
+    await page.waitForTimeout(POLL_MS)
+  }
   if (!verified) {
-    const detail = observation.text || observation.failure || (clickError ? firstLine(clickError) : waitError || 'публикация не подтверждена')
-    const verification = verificationError ? ` Проверка карточки: ${verificationError}.` : ''
+    const observation = await visibleError(transitionSel.error(page))
+    const detail = observation.text || observation.failure || (clickError ? firstLine(clickError) : 'публикация не подтверждена')
+    const verification = verificationError ? ` Проверка комментариев: ${verificationError}.` : ''
     throw unknownState(`Комментарий к ${key}: ${detail}.${verification}`, clickError ? 'submit' : 'confirmation')
   }
   return { key, url, result: 'commented' }

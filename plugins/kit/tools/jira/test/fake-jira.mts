@@ -258,7 +258,7 @@ export async function startFakeJira(): Promise<FakeJira> {
           return
         }
         if ('comment' in body) {
-          issue.comments = [...(issue.comments ?? []), body.comment]
+          issue.comments = [...(issue.comments ?? []), body.comment.replace(/\n/g, '\r\n')]
         } else {
           issue.summary = body.edit.summary
           issue.description = body.edit.description
