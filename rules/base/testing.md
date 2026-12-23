@@ -20,6 +20,18 @@ A UI-kit library never gets unit tests for components. Its behavior (clicks, inp
 
 Skipped layers must still be covered indirectly where their behavior affects a tested caller. The exclusions above are specific; other decision points default to unit tests.
 
+## File Names
+
+A test file name ends with `.spec.ts`; the kind of the test goes before it, separated by a dot. Never join the kind with a hyphen (`-spec.ts`): tools that find tests by `.spec.` do not recognize such files.
+
+| Kind | File name |
+|---|---|
+| Unit | `<name>.spec.ts` |
+| Integration | `<name>.integration.spec.ts` |
+| Backend e2e | `<name>.e2e.spec.ts` |
+
+The unit runner config excludes the integration and e2e patterns, since its own `*.spec.ts` glob matches them.
+
 ## Coverage
 
 Cover the happy path and every meaningful failure, validation, fallback, timeout, upstream-error, non-`Error` rejection, or unexpected-result branch present in the code. A `try/catch`, null-check, or conditional early return normally means at least two cases.
