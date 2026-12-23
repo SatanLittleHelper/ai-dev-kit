@@ -1,3 +1,12 @@
+import type { ModuleMetadata } from '@nestjs/common';
+import type { LoggerModuleAsyncParams } from 'nestjs-pino';
+
+export interface AppLoggerForRootAsyncOptions<TDeps extends readonly unknown[] = readonly unknown[]> {
+  useFactory: (...args: [...TDeps]) => AppLoggerOptions | Promise<AppLoggerOptions>;
+  inject: LoggerModuleAsyncParams['inject'];
+  imports?: NonNullable<ModuleMetadata['imports']>;
+}
+
 export interface AppLoggerOptions {
   level: string;
   pretty: boolean;

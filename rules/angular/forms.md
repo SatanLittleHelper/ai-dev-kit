@@ -34,21 +34,24 @@ readonly personForm = form(this.model, (path) => {
 });
 ```
 
-**Once the model object literal or the schema function body exceeds 5 lines, extract them out of the component** — the model's shape into `*.model.ts`, the schema function into `*.schema.ts`, both imported back into the component. A component file mixing a growing form model/schema inline with its own class body makes both harder to scan and impossible to reuse from a sibling component:
+**Once the model object literal or the schema function body exceeds 5 lines, extract them out of the component** — the model's shape into `*.types.ts`, its initial value into `*.model.ts`, the schema function into `*.schema.ts`, both imported back into the component. A component file mixing a growing form model/schema inline with its own class body makes both harder to scan and impossible to reuse from a sibling component:
 
 ```typescript
-// person.model.ts
+// person.types.ts
 export interface PersonModel {
   lastName: string;
   firstName: string;
   citizenship: string;
 }
 
+// person.model.ts
+import type { PersonModel } from './person.types';
+
 export const initialPersonModel: PersonModel = { lastName: '', firstName: '', citizenship: '' };
 
 // person.schema.ts
 import { required, minLength } from '@angular/forms/signals';
-import type { PersonModel } from './person.model';
+import type { PersonModel } from './person.types';
 
 export function personSchema(path: FieldPath<PersonModel>) {
   required(path.lastName, { message: 'Укажите фамилию' });
@@ -137,4 +140,4 @@ This does not remove the double invocation (it's inherent to how `FieldTree` is 
 | A custom control implementing `ControlValueAccessor` for a Signal Forms project | Implement `FormValueControl`/`FormCheckboxControl` instead — reach for the `signals/compat` bridge only for third-party CVAs that can't be changed |
 | A control taking a home-grown `errorMessage` string input | Declare the `FormUiControl` inputs (`errors`, `touched`, etc.) so `FormField` can write into them |
 | `[data]="field()().value()"` (or similar) written directly in a template | Wrap the read in a `computed()` in the component and bind the computed's single call in the template |
-| Model object literal or schema function body over 5 lines, left inline in the component | Extract to `*.model.ts` / `*.schema.ts` |
+| Model object literal or schema function body over 5 lines, left inline in the component | Extract to `*.types.ts` / `*.model.ts` / `*.schema.ts` |

@@ -179,22 +179,22 @@ For a large multi-section form:
 application/
 ├── application.component.ts
 ├── application.component.html
-├── application-form.model.ts
+├── application-form.types.ts
 ├── application-form.schema.ts
 ├── application-form.mapper.ts
 ├── application-form.initial.ts
 └── sections/
     ├── personal/
     │   ├── personal.component.ts
-    │   ├── personal.model.ts
+    │   ├── personal.types.ts
     │   └── personal.schema.ts
     ├── contacts/
     │   ├── contacts.component.ts
-    │   ├── contacts.model.ts
+    │   ├── contacts.types.ts
     │   └── contacts.schema.ts
     └── education/
         ├── education.component.ts
-        ├── education.model.ts
+        ├── education.types.ts
         └── education.schema.ts
 ```
 
