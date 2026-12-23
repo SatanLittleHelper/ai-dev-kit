@@ -9,7 +9,7 @@ description: >-
 
 # Forgejo PR Feedback
 
-Turns review comments, CI failures and conflicts on the user's own PR into an approved plan, then executes it: code fixes in the working tree and replies in the PR (CI failures get fixes only, no replies). Nothing is changed or posted before the plan is approved in Plannotator. For someone else's PR the skill only shows an overview and changes nothing.
+Turns review comments, CI failures and conflicts on the user's own PR into an approved plan, then executes it: code fixes in the working tree, then simplify and a diff review in Plannotator, then replies in the PR (CI failures get fixes only, no replies). Nothing is changed or posted before the plan is approved in Plannotator. For someone else's PR the skill only shows an overview and changes nothing.
 
 ## Preconditions
 
@@ -120,7 +120,17 @@ Open the plan for approval with the `plannotator-annotate` skill (tool `plannota
 
 If the conflict item is approved, do it first. Before merging check that `git branch --show-current` equals `headRef` (in the worktree if one was created); never merge into another branch. Then `git merge --no-commit --no-ff origin/<baseRef>`, resolve the conflicted files as approved, `git add` them, check that no markers are left (`git diff --check`, grep for `<<<<<<<`). Leave the merge uncommitted (`MERGE_HEAD` stays); the user commits it. Then apply the other items on top of the merged code. Resolution that differs from the plan, or a file the plan did not list → stop and ask.
 
-Make the changes of items with `valid` (comments and CI items) and of `todo` items with `how: now` or `how: code` in the working tree. Items with `how: pr` are not touched here: after these changes follow «Separate PR» in `references/deferred.md`, then step 6. Do not touch anything outside the approved plan. Show a short summary of the changes. **Do not commit or push** (this includes the merge commit): ask the user separately and follow the project's own rules for commits. Step 7 always follows, also when the only approved item was the conflict one and step 6 has nothing to post: the merge is left uncommitted and unpushed, so the server state still shows `конфликт`; say that.
+Make the changes of items with `valid` (comments and CI items) and of `todo` items with `how: now` or `how: code` in the working tree. Items with `how: pr` are not touched here: after these changes go through step 5a, then follow «Separate PR» in `references/deferred.md`, then step 6. Do not touch anything outside the approved plan. Show a short summary of the changes. **Do not commit or push** (this includes the merge commit): ask the user separately and follow the project's own rules for commits. Then step 5a. Step 7 always follows, also when the only approved item was the conflict one and step 6 has nothing to post: the merge is left uncommitted and unpushed, so the server state still shows `конфликт`; say that.
+
+## 5a. Simplify and show the diff
+
+Required whenever step 5 changed the working tree; no changes (replies only) → step 6. Do not offer to post anything until the diff is `approved`.
+
+1. Simplify **only what step 5 changed** (the fixes and resolved conflicts), not the whole branch: pass the list of those files and say that the scope is the uncommitted changes. Claude Code: the native `/simplify`. Codex and OpenCode: the `simplify` skill of this kit, with `--base HEAD` for its `scope` command. After a merge `scope` also lists the files that came from the base branch; leave them alone.
+2. Open the uncommitted diff: `plannotator review --diff-type uncommitted --gate --json` in the background. Use the CLI even when the `plannotator` tool is available: the tool cannot select the uncommitted view and may show the whole branch. After a merge, say before opening that the diff also contains the changes of the base branch. Wait for the final decision; an empty output or a polling timeout is not a result.
+   - `annotated` → fix as annotated and open the diff again; do not run simplify a second time.
+   - `approved` → continue with the step that follows in step 5.
+   - anything else → post nothing and do not offer to; leave the changes in the working tree, say so, then step 7.
 
 ## 6. Post the replies
 
@@ -132,7 +142,7 @@ Make the changes of items with `valid` (comments and CI items) and of `todo` ite
 
 ## 7. What next
 
-Run it after step 5 or 6 and after any other completed work (including a merge): the state of the PR changed.
+Run it after step 5, 5a or 6 and after any other completed work (including a merge): the state of the PR changed.
 
 `pr next <N>` re-reads the server state and the local one (uncommitted and unpushed changes) and prints `{ status, action, advice, unresolved, say, link }`. Say the lines of `say` to the user in Russian as they are, then act by `advice`:
 
