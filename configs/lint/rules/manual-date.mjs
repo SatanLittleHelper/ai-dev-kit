@@ -1,4 +1,4 @@
-const DATE_PARTS = new Set(['getDate', 'getMonth', 'getUTCDate', 'getUTCDay', 'getUTCMonth', 'getUTCFullYear', 'getUTCHours', 'getUTCMinutes', 'getUTCSeconds', 'getUTCMilliseconds']);
+const DATE_PARTS = new Set(['getDate', 'getMonth', 'getFullYear', 'getHours', 'getMinutes', 'getSeconds', 'getUTCDate', 'getUTCDay', 'getUTCMonth', 'getUTCFullYear', 'getUTCHours', 'getUTCMinutes', 'getUTCSeconds', 'getUTCMilliseconds']);
 const STRING_CUTS = new Set(['slice', 'split', 'substring']);
 
 const methodName = node => node.type === 'CallExpression' && node.callee.type === 'MemberExpression' ? node.callee.property.name : undefined;

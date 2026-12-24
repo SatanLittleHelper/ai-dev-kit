@@ -139,3 +139,19 @@ test('integration-spec — тоже тест, новые правила его �
     assert.equal(await count(code, rule, 'src/row.repository.integration-spec.ts'), 0, rule);
   }
 });
+
+test('год, часы, минуты и секунды по локальной зоне — тоже ручная работа с датой', async () => {
+  for (const code of ['new Date().getFullYear();', 'date.getHours();', 'date.getMinutes();', 'date.getSeconds();']) {
+    assert.equal(await count(code, 'kit/no-manual-date'), 1, code);
+  }
+});
+
+test('$index внутри выражения track тоже запрещён', async () => {
+  const rule = 'kit/no-template-index';
+  for (const track of ['row.id ?? $index', 'row.id || $index', "row.name + '-' + $index", 'key(row, $index)']) {
+    const code = `@for (row of rows(); track ${track}) { <span></span> }`;
+    assert.equal(await count(code, rule, 'src/app.html'), 1, code);
+  }
+  const code = '@for (row of rows(); track row.$indexKey) { <span></span> }';
+  assert.equal(await count(code, rule, 'src/app.html'), 0, code);
+});

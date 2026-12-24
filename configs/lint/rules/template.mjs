@@ -1,5 +1,7 @@
 const FORM_BINDINGS = new Set(['formField', 'field', 'formControl', 'formControlName', 'formGroup', 'formGroupName']);
 const DEFAULT_INDEX_NAMES = ['$index', 'index', 'i'];
+// В track псевдонимы из let ещё не видны, поэтому индекс доступен только как $index.
+const TRACK_INDEX = /(?<![\w$.])\$index(?![\w$])/;
 const MAX_CLASS_BINDINGS = 3;
 
 const location = (context, span) => context.sourceCode.parserServices.convertNodeSourceSpanToLoc(span);
@@ -24,7 +26,7 @@ export const templateIndex = {
     return {
       ForLoopBlock(node) {
         collect(node.contextVariables);
-        if (node.trackBy?.source?.trim() === '$index') report(node.sourceSpan);
+        if (TRACK_INDEX.test(node.trackBy?.source ?? '')) report(node.sourceSpan);
       },
       Template(node) { collect(node.variables); },
       BoundAttribute(node) {
