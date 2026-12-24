@@ -1,4 +1,6 @@
 export interface PullRequest {
+  createdAt?: string
+  mergedAt?: string
   number: number
   title: string
   body?: string
@@ -108,6 +110,8 @@ export class OutdatedBranchError extends Error {}
 export interface ReviewHistory { reviews: Review[]; threads: Thread[]; general: Comment[]; status: 'complete' | 'partial' | 'unavailable'; errors: string[] }
 
 export interface ForgeProvider {
+  listRecentPulls(): Promise<PullRequest[]>
+  listCommits(number: number): Promise<{ author: string; date: string }[]>
   listReviewHistory(number: number): Promise<ReviewHistory>
   currentUser(): Promise<string>
   listPulls(state: 'open' | 'closed'): Promise<PullRequest[]>

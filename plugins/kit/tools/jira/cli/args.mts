@@ -1,11 +1,13 @@
 import { CliError, EXIT, technicalCode } from '../src/errors.mts'
 import { isIssueKey } from '../src/issue-key.mts'
+import type { Part } from '../src/worklog/entries.mts'
 
 export const USAGE = `Использование:
   login
   status
   create --title-file <файл> --body-file <файл> [--type <тип>] [--project <код>] [--assignee me|<логин>] [--parent <KEY-N>] [--sprint <имя>] [--dry-run | --no-dry-run]
   transition <ключ> [--to in-progress|review|testing | --status "<название статуса>"] [--assignee <email> | --assignee-reporter | --assignee-self] [--dry-run | --no-dry-run]
+  worklog <ключ> [--timeline <файл>] [--dev-minutes N] [--rework-minutes N] [--waiting-minutes N] [--confirm] [--dry-run | --no-dry-run]
   after-merge --head-ref <ветка> [--title <заголовок PR>] [--stack-open <N,N|"">] [--tester-email <email>] [--no-assignee] [--dry-run | --no-dry-run]
   get <ключ> [--with-description] [--with-attachments] [--with-subtasks] [--with-comments]
   comment <ключ> --body-file <файл> [--dry-run | --no-dry-run]
@@ -340,4 +342,20 @@ export function parseBatchArgs(argv: string[]): BatchArgs {
     return { action, id, ...(manifest ? { manifest, confirm } : {}), ...(dryRun !== undefined ? { dryRun } : {}) }
   }
   throw usageError('batch принимает inspect, create, status, reconcile или resume.')
+}
+
+const MINUTE_FLAGS = { 'dev-minutes': 'development', 'rework-minutes': 'rework', 'waiting-minutes': 'waiting' } as const
+
+export function parseWorklogArgs(argv: string[]): { key: string; timeline?: string; confirm: boolean; dryRun?: boolean; overrides: Partial<Record<Part, number>> } {
+  const [key, ...flags] = argv
+  const issueKey = requireIssueKey(key)
+  const { values, dryRun } = collectFlags(flags.filter(flag => flag !== '--confirm'), ['timeline', ...Object.keys(MINUTE_FLAGS)])
+  const overrides: Partial<Record<Part, number>> = {}
+  for (const [name, part] of Object.entries(MINUTE_FLAGS)) {
+    const value = values[name]
+    if (value === undefined) continue
+    if (!/^\d+$/.test(value)) throw usageError(`--${name} принимает целое число минут`)
+    overrides[part] = Number(value)
+  }
+  return { key: issueKey, timeline: values.timeline, confirm: flags.includes('--confirm'), dryRun, overrides }
 }

@@ -6,8 +6,8 @@ import { AGENTS, isObject, type Agent } from './types.mts'
 export const SUBMODULE = '.claude/ai-dev-kit'
 export const MARKETPLACE = 'ai-dev-kit'
 
-const PROJECT_FILE = '.claude/dev-conventions.json'
-const LOCAL_FILE = '.claude/dev-conventions.local.json'
+export const PROJECT_FILE = '.claude/dev-conventions.json'
+export const LOCAL_FILE = '.claude/dev-conventions.local.json'
 
 export class UpdateBlocked extends Error {}
 
@@ -47,7 +47,7 @@ export function readText(root: string, path: string): string {
   return existsSync(file) ? readFileSync(file, 'utf8') : ''
 }
 
-function readObject(root: string, path: string): Record<string, unknown> {
+export function readObject(root: string, path: string): Record<string, unknown> {
   const text = readText(root, path)
   if (!text.trim()) return {}
   let value: unknown
@@ -108,11 +108,15 @@ export function selectAgentsForInstall(root: string, argument: string | undefine
   return ctx.tty ? ctx.prompt([...AGENTS]) : 'needs-input'
 }
 
+export function writeProject(root: string, config: Record<string, unknown>): void {
+  mkdirSync(join(root, '.claude'), { recursive: true })
+  writeFileSync(join(root, PROJECT_FILE), `${JSON.stringify(config, null, 2)}\n`)
+}
+
 export function saveAgents(root: string, agents: Agent[]): void {
   const config = readObject(root, PROJECT_FILE)
   config.kit = { ...(isObject(config.kit) ? config.kit : {}), agents }
-  mkdirSync(join(root, '.claude'), { recursive: true })
-  writeFileSync(join(root, PROJECT_FILE), `${JSON.stringify(config, null, 2)}\n`)
+  writeProject(root, config)
 }
 
 export function marketplaceNames(root: string): string[] {

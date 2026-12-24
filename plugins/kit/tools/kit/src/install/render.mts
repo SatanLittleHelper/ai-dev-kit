@@ -1,3 +1,4 @@
+import { renderJiraQuestion } from '../jira-choice.mts'
 import type { Agent } from '../types.mts'
 import type { InstallReport } from './install.mts'
 
@@ -28,5 +29,6 @@ export function renderInstallText(report: InstallReport): string {
   const fixes = [...new Set((report.issues ?? []).map(issue => issue.fix))]
   if (fixes.length) lines.push('после исправления причины повторите:', ...fixes.map(fix => `  ${fix}`))
   if (report.restartAgents?.length) lines.push(`перезапустите: ${report.restartAgents.join(', ')}`)
+  if (report.jira) lines.push(...renderJiraQuestion(report.jira))
   return `${lines.join('\n')}\n`
 }

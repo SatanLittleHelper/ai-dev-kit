@@ -9,6 +9,7 @@ export interface FakeData {
   ci?: Record<string, CiStatus>
   reviews?: Record<number, Review[]>
   threads?: Record<number, { threads: Thread[]; general: Comment[] }>
+  commitList?: Record<number, { author: string; date: string }[]>
   commits?: Record<number, string>
   diffs?: Record<number, string>
   publishReviewError?: Error
@@ -36,6 +37,8 @@ export function fakeProvider(data: FakeData): FakeProvider {
     currentUser: async () => data.me,
     isRepoAdmin: async () => data.admin ?? false,
     hasProtectedFiles: async () => data.protectedFiles ?? false,
+    listRecentPulls: async () => data.pulls,
+    listCommits: async number => data.commitList?.[number] ?? [],
     listPulls: async state => data.pulls.filter(item => item.state === state),
     findOpenPull: async head => data.pulls.find(item => item.state === 'open' && item.headRef === head) ?? null,
     createPull: async () => ({ number: 1, url: 'fake://1' }),

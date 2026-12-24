@@ -203,7 +203,7 @@ export function stackParentOf(pull: PullRequest, pulls: readonly PullRequest[]):
 const ISSUE_KEY_IN_TEXT = /(?<![A-Z0-9_])[A-Z][A-Z0-9_]*-\d+(?![A-Z0-9_])/g
 
 // Ключи задач (ABC-123) в ветке и заголовке PR; формат тот же, что в tools/jira/src/issue-key.mts.
-function issueKeysOf(pull: PullRequest): string[] {
+export function issueKeysOf(pull: PullRequest): string[] {
   return [pull.headRef, pull.title].flatMap(text => text.match(ISSUE_KEY_IN_TEXT) ?? [])
 }
 

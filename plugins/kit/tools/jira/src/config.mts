@@ -46,6 +46,7 @@ export function loadMergedConfig(cwd: string, readFile: (path: string) => string
 
 export function loadConfig(cwd: string, readFile: (path: string) => string): JiraConfig {
   const json = loadMergedConfig(cwd, readFile) as { ticketPrefix?: unknown; jira?: {
+    enabled?: unknown
     baseUrl?: unknown
     defaultIssueType?: unknown
     dryRun?: unknown
@@ -56,6 +57,7 @@ export function loadConfig(cwd: string, readFile: (path: string) => string): Jir
   if (json === null) {
     throw new CliError(`Не найден ${join(cwd, CONFIG_FILE)}: запустите команду из корня проекта.`, EXIT.FAILURE, 'config')
   }
+  if (json.jira?.enabled === false) throw new CliError('Jira в проекте выключена: jira.enabled: false в .claude/dev-conventions.json (или .local).', EXIT.FAILURE, 'config')
   const baseUrl = text(json.jira?.baseUrl)
   if (!baseUrl) throw new CliError('Не задан jira.baseUrl в .claude/dev-conventions.json (или .local).', EXIT.FAILURE, 'config')
   let url: URL

@@ -1,7 +1,7 @@
 export type Command =
-  | 'help' | 'setup' | 'install' | 'status' | 'registry-validate' | 'adapters' | 'generate' | 'update' | 'doctor'
+  | 'help' | 'setup' | 'install' | 'status' | 'registry-validate' | 'adapters' | 'generate' | 'update' | 'doctor' | 'jira'
 export type ParsedArgs =
-  | { ok: true; command: Command; text: boolean; check: boolean; repoRoot?: string; agents?: string; fromSha?: string; preview?: boolean; rollback?: boolean }
+  | { ok: true; command: Command; text: boolean; check: boolean; repoRoot?: string; agents?: string; fromSha?: string; preview?: boolean; rollback?: boolean; answer?: string; url?: string; prefix?: string }
   | { ok: false; message: string }
 
 export function helpTree(): string {
@@ -23,6 +23,8 @@ export function helpTree(): string {
     '  update [--agents <claude,codex,opencode>] [--preview] [--rollback] [--text]',
     '      обновление кита в проекте; вопрос об агентах не задаёт; --preview показывает изменения без применения; --rollback возвращает версию до последнего обновления',
     '      (коды: 0 — обновлено, 1 — шаг упал, 2 — обновление невозможно или нужен выбор агентов)',
+    '  jira <no|yes|worklog> [--url <адрес>] [--prefix <префикс>]',
+    '      нужна ли Jira в проекте и списывать ли в неё время (коды: 0 — записано, 2 — не записано)',
     '  adapters [--text] [--repo-root <path>]',
     '      каталог адаптеров реестра',
     '  registry validate [--text] [--repo-root <path>]',
@@ -47,6 +49,15 @@ export function parseArgs(argv: string[]): ParsedArgs {
     || argv[0] === 'generate' || argv[0] === 'update' || argv[0] === 'doctor') {
     command = argv[0]
     from = 1
+  } else if (argv[0] === 'jira') {
+    const [, answer, ...rest] = argv
+    const flags: Record<string, string> = {}
+    for (let i = 0; i < rest.length; i += 2) {
+      if (!['--url', '--prefix'].includes(rest[i]) || !rest[i + 1]) return { ok: false, message: `неизвестный или пустой флаг ${rest[i]}\n\n${helpTree()}` }
+      flags[rest[i].slice(2)] = rest[i + 1]
+    }
+    if (!answer) return { ok: false, message: `jira требует ответ no, yes или worklog\n\n${helpTree()}` }
+    return { ok: true, command: 'jira', text: false, check: false, answer, ...flags }
   } else {
     return { ok: false, message: `неизвестная команда «${argv[0]}»\n\n${helpTree()}` }
   }

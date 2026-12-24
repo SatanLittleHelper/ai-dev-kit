@@ -25,3 +25,8 @@ export function readRequiredApprovals(read: ConfigReader): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) throw new Error(`review.requiredApprovals в dev-conventions: нужно целое число от 1, получено ${JSON.stringify(value)}`)
   return value
 }
+
+export function isWorklogOn(read: ConfigReader): boolean {
+  const jira = readDevConventions(read).jira
+  return isObject(jira) && jira.enabled !== false && isObject(jira.worklog) && jira.worklog.enabled === true
+}
