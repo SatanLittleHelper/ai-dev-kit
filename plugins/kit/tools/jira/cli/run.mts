@@ -14,7 +14,11 @@ import type { PlaywrightModule } from '../src/profile.mts'
 import { createIssue } from '../src/scenarios/create-issue.mts'
 import { transitionIssue } from '../src/scenarios/transition-issue.mts'
 import { getIssue } from '../src/scenarios/get-issue.mts'
-import { parseDraftArgs, parseCommentArgs, parseEditArgs, parseAfterMergeArgs, parseCreateArgs, parseTransitionArgs, parseGetArgs, parseBatchArgs, usageError } from './args.mts'
+import { planWorklog } from '../src/worklog/entries.mts'
+import type { Timeline } from '../src/worklog/entries.mts'
+import { loadWorklogConfig } from '../src/worklog/config.mts'
+import { addWorklog, readWorklogComments } from '../src/worklog/rest.mts'
+import { parseDraftArgs, parseCommentArgs, parseEditArgs, parseAfterMergeArgs, parseCreateArgs, parseTransitionArgs, parseGetArgs, parseBatchArgs, parseWorklogArgs, usageError } from './args.mts'
 
 import { runBatch } from './batch.mts'
 
@@ -257,6 +261,40 @@ async function edit(rest: string[], io: Io): Promise<number> {
   return 0
 }
 
+function readTimeline(io: Io, path: string, key: string): Timeline {
+  let value: Timeline
+  try { value = JSON.parse(readText(io, path)) as Timeline }
+  catch (error) { throw error instanceof CliError ? error : new CliError(`${path} — невалидный JSON.`, EXIT.FAILURE, 'parse') }
+  if (value?.key !== key || !Array.isArray(value.pulls) || !Array.isArray(value.open)) {
+    throw new CliError(`${path} не похож на timeline задачи ${key}.`, EXIT.FAILURE, 'parse')
+  }
+  return value
+}
+
+async function worklog(rest: string[], io: Io): Promise<number> {
+  const args = parseWorklogArgs(rest)
+  const settings = loadWorklogConfig(loadMergedConfig(io.cwd, io.readFile))
+  const print = (value: unknown): number => { io.out(JSON.stringify(value)); return 0 }
+  if (!settings.enabled) return print({ result: 'skipped', reason: 'disabled' })
+  if (!args.timeline) return print({ result: 'needs-timeline' })
+  const timeline = readTimeline(io, args.timeline, args.key)
+  if (timeline.open.length) return print({ result: 'skipped', reason: 'stack-open', open: timeline.open })
+  if (!timeline.pulls.length) return print({ result: 'skipped', reason: 'no-pulls' })
+  const config = loadConfig(io.cwd, io.readFile)
+  const dryRun = resolveDryRun(args.dryRun, config)
+  return withProfile(io, config, (pw, home) => withSession(pw, profilePath(home, config.host), true, async page => {
+    page.setDefaultTimeout(timeoutMs(io))
+    await openJira(page, config.baseUrl)
+    const request = { baseUrl: config.baseUrl, key: args.key, timeoutMs: timeoutMs(io) }
+    const existing = await readWorklogComments(page, request)
+    const plan = planWorklog({ timeline, existing, calendar: settings.calendar, overrides: args.overrides })
+    if (!args.confirm) return print({ result: 'preview', key: args.key, ...plan })
+    if (dryRun) return print({ result: 'done', status: 'dry-run', key: args.key, ...plan })
+    for (const entry of plan.entries) await addWorklog(page, request, entry)
+    return print({ result: 'done', status: 'written', key: args.key, ...plan })
+  }))
+}
+
 export async function run(argv: string[], io: Io): Promise<number> {
   try {
     const [command, ...rest] = argv
@@ -264,6 +302,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
       withProfile(io, config, (pw, home) => withSession(pw, profilePath(home, config.host), true, action)))
     if (command === 'create') return await create(rest, io)
     if (command === 'transition') return await transition(rest, io)
+    if (command === 'worklog') return await worklog(rest, io)
     if (command === 'after-merge') return await afterMerge(rest, io)
     if (command === 'get') return await get(rest, io)
     if (command === 'draft') return draft(rest, io)

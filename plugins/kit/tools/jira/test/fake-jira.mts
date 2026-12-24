@@ -25,6 +25,7 @@ interface FakeIssue {
 // url задаётся, когда вложение должно ссылаться не на саму тестовую Jira.
 interface FakeAttachment { id: string; filename: string; mimeType: string; body: string; url?: string; status?: number }
 export interface FakeState {
+  worklogs: { key: string; comment: string; timeSpentSeconds: number; started: string }[]
   homeStatus: number
   loggedIn: boolean
   currentUser: FakeUser
@@ -82,6 +83,7 @@ export interface FakeJira {
 const ivanov: FakeUser = { login: 'ivanov', name: 'Иван Иванов', email: 'ivanov@example.com' }
 
 const defaultState = (): FakeState => ({
+  worklogs: [],
   homeStatus: 200,
   loggedIn: true,
   currentUser: ivanov,
@@ -155,6 +157,18 @@ export async function startFakeJira(): Promise<FakeJira> {
       if (state.homeStatus !== 200) { send(res, state.homeStatus, 'text/html', 'Unavailable'); return }
       const data = JSON.stringify(state).replace(/</g, '\\u003c')
       send(res, 200, 'text/html', (state.flavor === 'server' ? SERVER_APP_HTML : APP_HTML).replace('__DATA__', () => data))
+      return
+    }
+    const worklog = url.pathname.match(/^\/rest\/api\/2\/issue\/([A-Z0-9_]+-\d+)\/worklog$/)
+    if (worklog && req.method === 'GET') {
+      const worklogs = state.worklogs.filter(item => item.key === worklog[1])
+      send(res, 200, 'application/json', JSON.stringify({ worklogs, total: worklogs.length }))
+      return
+    }
+    if (worklog && req.method === 'POST') {
+      if (state.writeMode === 'rejected' || req.headers['x-atlassian-token'] !== 'no-check') { send(res, 403, 'application/json', '{}'); return }
+      state.worklogs.push({ key: worklog[1], ...JSON.parse(await readBody(req)) })
+      send(res, 201, 'application/json', '{}')
       return
     }
     const rest = url.pathname.match(/^\/rest\/api\/2\/issue\/([A-Z0-9_]+-\d+)$/)

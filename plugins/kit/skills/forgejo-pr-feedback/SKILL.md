@@ -4,12 +4,15 @@ description: >-
   Use for a Forgejo/Gitea pull request by number: handle review comments, CI failures and conflicts on the user's own PR,
   or show an overview of someone else's. «разбери замечания по PR 42», «ответь на замечания», «разбери CI»,
   "address review comments", a bare PR number («297», «#297») right after the `forgejo-pr-dashboard` table.
+  Also use to log task time to Jira: «спиши время по ABC-123», "log time".
   Never commits or pushes by itself.
 ---
 
 # Forgejo PR Feedback
 
 Turns review comments, CI failures and conflicts on the user's own PR into an approved plan, then executes it: code fixes in the working tree, then simplify and a diff review in Plannotator, then replies in the PR (CI failures get fixes only, no replies). Nothing is changed or posted before the plan is approved in Plannotator. For someone else's PR the skill only shows an overview and changes nothing.
+
+A request to log time for a task → references/worklog.md and nothing else.
 
 ## Preconditions
 

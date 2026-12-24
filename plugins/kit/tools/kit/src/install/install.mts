@@ -9,13 +9,14 @@ import {
   selectPlugins, validateAgentConfig,
 } from '../update-config.mts'
 import { QUESTION, type Runner } from '../update.mts'
+import { jiraQuestion, saveJira, type JiraQuestion, type JiraReply } from '../jira-choice.mts'
 import { applyArtifacts, type ApplyResult } from './apply.mts'
 import { KIT_CLI, confirmInstall, type InstallComponent } from './confirm.mts'
 import { connectLintConfigs, lintNotes } from '../lint-configs/connect.mts'
 import { renderInstallText } from './render.mts'
 
 export type InstallOptions = { cwd: string; text: boolean; agents?: string }
-export type InstallContext = { tty: boolean; prompt: (agents: Agent[]) => Agent[] }
+export type InstallContext = { tty: boolean; prompt: (agents: Agent[]) => Agent[]; promptJira?: (question: JiraQuestion) => JiraReply | null }
 export type InstallStep = { id: string; status: 'ok' | 'failed' | 'skipped'; reason?: string; notes?: string[] }
 export type InstallReport = {
   result: 'ok' | 'failed' | 'blocked' | 'needs-input'
@@ -29,6 +30,7 @@ export type InstallReport = {
   componentsNote?: string
   issues?: { step: string; reason?: string; fix: string }[]
   restartAgents?: Agent[]
+  jira?: JiraQuestion
 }
 
 const CODES = { ok: 0, failed: 1, blocked: 2, 'needs-input': 2 } as const
@@ -199,6 +201,19 @@ export function install(
         componentsNote = `подтверждение не выполнено: ${(error as Error).message}`
       }
     }
+    // вопрос о Jira не блокирует установку: без терминала или при негодном ответе остаётся напоминанием
+    let jira = aborted ? null : jiraQuestion(root)
+    if (jira && ctx.tty && ctx.promptJira) {
+      const reply = ctx.promptJira(jira)
+      if (reply) {
+        try {
+          saveJira(root, reply)
+          jira = null
+        } catch (error) {
+          if (!(error instanceof UpdateBlocked)) throw error
+        }
+      }
+    }
     const ran = (id: string) => steps.some(step => step.id === id && step.status === 'ok')
     // без CLI установщик только пишет конфиг: перезапускать нечего
     const restartAgents = selected.filter(agent => ran(`${agent}-plugins`) && runner.has(agent))
@@ -214,6 +229,7 @@ export function install(
       ...(componentsNote ? { componentsNote } : {}),
       issues,
       restartAgents,
+      ...(jira ? { jira } : {}),
     })
   } catch (error) {
     // Контракт: установка не началась — код 2 с читаемой причиной, а не стек-трейс.

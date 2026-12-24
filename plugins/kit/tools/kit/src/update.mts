@@ -5,6 +5,7 @@ import {
   MARKETPLACE, STACK_PLUGINS, SUBMODULE, UpdateBlocked, channelPluginIds, channelStates, claudePlugins, codexPlugins, kitMissingDiagnosis,
   marketplaceNames, readText, resolveAgents, saveAgents, selectPlugins, usesPrettier, validateAgentConfig,
 } from './update-config.mts'
+import { jiraQuestion, renderJiraQuestion, type JiraQuestion } from './jira-choice.mts'
 import { AGENTS, type Agent } from './types.mts'
 import { KIT_CLI } from './install/confirm.mts'
 import { componentRows, remainingActions, type ComponentRow, type Ran } from './update-components.mts'
@@ -40,6 +41,7 @@ export type UpdateReport = {
   workflow?: NonNullable<PreviewReport['workflow']>
   remaining?: string[]
   restartAgents?: Agent[]
+  jira?: JiraQuestion
 }
 type Plan = {
   id: string
@@ -260,7 +262,9 @@ function apply(root: string, agents: Agent[], before: string, after: string, run
   const status = runner.run('git', ['status', '--short'], root).stdout
   const components = componentRows(root, agents, runner, steps, ran)
   const restartAgents = agents.filter(agent => agent !== 'opencode' && components.some(row => row.channel === agent && row.status === 'updated'))
+  const jira = jiraQuestion(root)
   return report(steps.some(step => step.status === 'failed') ? 'failed' : 'ok', {
+    ...(jira ? { jira } : {}),
     submodule: { before, after },
     steps,
     addedPlugins: channelPluginIds(root, agents).filter(id => !known.includes(id)),
@@ -297,6 +301,7 @@ export function renderUpdateText(r: UpdateReport): string {
   if (r.addedPlugins.length) lines.push(`добавлены плагины: ${r.addedPlugins.join(', ')}`)
   if (r.changedFiles.length) lines.push('изменённые файлы:', ...r.changedFiles)
   if (r.restartAgents?.length) lines.push(`перезапустите: ${r.restartAgents.join(', ')}`)
+  if (r.jira) lines.push(...renderJiraQuestion(r.jira))
   return `${lines.join('\n')}\n`
 }
 

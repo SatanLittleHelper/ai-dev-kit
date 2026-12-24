@@ -5,7 +5,7 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 
 interface ProjectJson {
   ticketPrefix?: unknown
-  jira?: { baseUrl?: unknown; testerEmail?: unknown }
+  jira?: { enabled?: unknown; baseUrl?: unknown; testerEmail?: unknown }
 }
 
 export type Plan =
@@ -32,7 +32,7 @@ export function findIssueKey(texts: readonly string[], ticketPrefix?: string): s
 }
 
 export function planAfterMerge(json: ProjectJson, input: AfterMergeInput): Plan {
-  if (!text(json.jira?.baseUrl)) return { result: 'skipped', reason: 'no-jira' }
+  if (json.jira?.enabled === false || !text(json.jira?.baseUrl)) return { result: 'skipped', reason: 'no-jira' }
   const key = findIssueKey([input.headRef, input.title], text(json.ticketPrefix))
   if (!key) return { result: 'skipped', reason: 'no-key' }
   // Задача уходит в тестирование только после слияния последнего PR стека.

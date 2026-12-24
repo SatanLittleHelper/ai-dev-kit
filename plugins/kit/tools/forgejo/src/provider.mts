@@ -25,6 +25,8 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
 
   const rawReviews = (number: number) => paged<RawReview>(`${repoPath}/pulls/${number}/reviews`)
 
+  const rawCommits = (number: number) => paged<{ author: { login: string } | null; commit: { committer: { date: string } } }>(`${repoPath}/pulls/${number}/commits`)
+
   const currentUser = (): Promise<string> => (me.value ??= call('GET', '/user').then(user => (user as { login: string }).login).catch(error => {
     me.value = undefined
     throw error
@@ -48,6 +50,17 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
   return {
     currentUser,
     isRepoAdmin,
+    listRecentPulls: async () => {
+      const found: RawPull[] = []
+      for (let page = 1; page <= 4; page++) {
+        const items = (await call('GET', `${repoPath}/pulls?state=all&sort=recentupdate&page=${page}&limit=${PAGE_LIMIT}`)) as RawPull[]
+        found.push(...items)
+        if (items.length < PAGE_LIMIT) break
+      }
+      return found.map(toPull)
+    },
+    listCommits: async number => (await rawCommits(number))
+      .map(item => ({ author: login(item.author), date: item.commit.committer.date })),
     listPulls: async state => ((await call('GET', `${repoPath}/pulls?state=${state}&page=1&limit=${PAGE_LIMIT}`)) as RawPull[]).map(toPull),
     findOpenPull: async head => {
       const name = `${deps.repo.owner}/${deps.repo.repo}`.toLowerCase()
@@ -80,7 +93,7 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
     getPullDiff: async number => text(`${repoPath}/pulls/${number}.diff`),
     // Дата самого свежего коммита PR (committer date): обновление ветки — любое, включая merge из base.
     listCommitDates: async number => {
-      const commits = await paged<{ commit: { committer: { date: string } } }>(`${repoPath}/pulls/${number}/commits`)
+      const commits = await rawCommits(number)
       const dates = commits.map(commit => commit.commit.committer.date).filter(date => !Number.isNaN(Date.parse(date)))
       return dates.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? ''
     },

@@ -79,7 +79,7 @@ let template: string | undefined
 export function kitCopyProject(files: Record<string, string> = {}): string {
   const root = temp()
   for (const path of ['setup.sh', 'mods', 'rules', 'registry', '.claude-plugin', 'dependencies', 'defaults',
-    'plugins/kit/skills', 'plugins/kit/tools/kit', 'plugins/kit/tools/pr-flow']) {
+    'plugins/kit/skills', 'plugins/kit/tools/kit', 'plugins/kit/tools/pr-flow', 'plugins/kit/tools/shared']) {
     cpSync(join(REPO_ROOT, path), join(root, KIT, path), { recursive: true })
   }
   mkdirSync(join(root, '.git'))

@@ -12,18 +12,23 @@ import { CliError, parseDraft, parsePullDraft, parseReplies } from './draft.mts'
 import { digestOf, renderPreview } from './preview.mts'
 import type { Payload } from './preview.mts'
 import { isFeatureOn } from '../src/features.mts'
-import { readRequiredApprovals } from '../src/devconv.mts'
+import { isWorklogOn, readRequiredApprovals } from '../src/devconv.mts'
+import { addMark, marksReader } from '../src/activity.mts'
+import { buildTimeline } from '../src/timeline.mts'
 import { sessionCommand } from './session.mts'
 
 const USAGE_CODE = 2
 const UNKNOWN_STATUS_CODE = 3
 const FAILURE_CODE = 1
+// Команды разбора своего PR: их вызовы — отметки времени для worklog.
+const MARKED: readonly string[] = ['route', 'context', 'plan', 'next', 'feedback', 'threads', 'ci', 'reply']
 const MERGE_METHODS: readonly MergeMethod[] = ['merge', 'squash', 'rebase']
 const isMergeMethod = (value: unknown): value is MergeMethod => MERGE_METHODS.includes(value as MergeMethod)
-const VALUE_FLAGS: readonly string[] = ['file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'wait', 'show', 'patch', 'seen', 'carry', 'snapshot', 'title', 'message-file', 'head-sha']
+const VALUE_FLAGS: readonly string[] = ['key', 'file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'wait', 'show', 'patch', 'seen', 'carry', 'snapshot', 'title', 'message-file', 'head-sha']
 const BOOLEAN_FLAGS: readonly string[] = ['confirm', 'no-approval', 'full', 'checkout']
 const USAGE = `Использование:
   whoami
+  pr timeline --key <ключ задачи>
   pr list [--state open|closed]
   pr find --head <ветка>
   pr create --file draft.json [--confirm]
@@ -47,6 +52,7 @@ const USAGE = `Использование:
 Репозиторий — из git remote origin или флагов --host --owner --repo. Токен — переменная FORGEJO_TOKEN или GITEA_TOKEN.`
 
 export interface Io {
+  now?(): Date
   env(name: string): string | undefined
   remoteUrl(): string
   readFile(path: string): string
@@ -127,9 +133,10 @@ async function execute(argv: string[], io: Io): Promise<void> {
   }
 
   const isWhoami = group === 'whoami'
-  const known = ['list', 'find', 'create', 'get', 'files', 'ci', 'reviews', 'threads', 'feedback', 'dashboard', 'route', 'merge', 'review', 'reply', 'context', 'plan', 'next', 'overview']
+  const known = ['list', 'find', 'create', 'get', 'files', 'ci', 'reviews', 'threads', 'feedback', 'dashboard', 'route', 'merge', 'review', 'reply', 'context', 'plan', 'next', 'overview', 'timeline']
   if (!isWhoami && !(group === 'pr' && known.includes(command))) throw usageError('неизвестная команда')
-  const number = ['list', 'find', 'create', 'dashboard'].includes(command) || isWhoami ? 0 : numberArg(target)
+  const number = ['list', 'find', 'create', 'dashboard', 'timeline'].includes(command) || isWhoami ? 0 : numberArg(target)
+  if (command === 'timeline' && typeof args.flags.key !== 'string') throw usageError('нужен --key <ключ задачи>')
   const head = args.flags.head
   if (command === 'find' && (typeof head !== 'string' || !head.trim() || head.startsWith('--'))) {
     throw usageError('нужен --head <ветка>')
@@ -151,6 +158,8 @@ async function execute(argv: string[], io: Io): Promise<void> {
 
   const config = resolveConfig({ flags: repoFlags(args), env: name => io.env(name), remoteUrl: io.remoteUrl() })
   const provider = io.createProvider(config)
+  if (MARKED.includes(command) && isWorklogOn(io.readFile)) addMark(io, number, io.now?.() ?? new Date())
+  if (command === 'timeline') return print(io, await buildTimeline(provider, args.flags.key as string, marksReader(io)))
 
   if (draft && headSha !== undefined && (await provider.getPull(number)).headSha !== headSha) {
     throw new CliError('head PR изменился с момента подготовки ревью: комментарии привязаны к старым строкам. Повторите pr session prepare и ревью на текущей ревизии', USAGE_CODE)
