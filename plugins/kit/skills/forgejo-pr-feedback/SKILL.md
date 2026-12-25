@@ -103,7 +103,7 @@ Write the assessments to `tmp/drafts/forgejo-pr-feedback-<N>-assessments.json`, 
 | `id` | all | the item `id`; `ci:<check name>` for a CI item; `conflict` for the conflict |
 | `class` | items, CI | one of the classes above |
 | `change` | items, CI | what we do, a few words (a table cell) |
-| `fix` | `valid`, `todo` | the exact change (diff or new code); omit with `fixed: true`; for `how: code` it is the TODO comment |
+| `fix` | `valid`, `todo` | the exact change (diff or new code); omit with `fixed: true`; for `how: code` it is the TODO comment. A diff or code in the file's language goes bare; code in another language, or text mixed with code, takes its own fenced blocks with a language |
 | `why` | items, CI | one line citing what you read (`file:line`) |
 | `reply` | items | the text that will be posted (exact) |
 | `how` | `todo` | the chosen way: `now`, `pr` or `code` |
