@@ -1,17 +1,11 @@
+import type { Activity } from '../../../shared/activity.mts'
 import { dayKey, minutesOf, pad, segments, subtract, union, workingMinutes } from './time.mts'
 import type { Span, WorkCalendar } from './time.mts'
 
 export type Part = 'development' | 'rework' | 'waiting'
-export interface TimelinePull { number: number; createdAt: string; mergedAt: string; events: string[] }
+export interface TimelinePull { number: number; createdAt: string; mergedAt: string; events: string[]; commits: { sha: string; date: string }[] | null }
 export interface Timeline { key: string; pulls: TimelinePull[]; open: number[] }
 export interface Entry { part: Part; minutes: number; started: string; comment: string }
-export interface PlanInput {
-  timeline: Timeline
-  existing: string[]
-  calendar: WorkCalendar
-  overrides: Partial<Record<Part, number>>
-}
-
 const LABELS: Record<Part, string> = { development: 'разработка', rework: 'разбор замечаний', waiting: 'ожидание ревью' }
 
 // Jira принимает только такой вид даты: без «Z» и без двоеточия в смещении.
@@ -22,42 +16,80 @@ export function jiraDate(iso: string): string {
   return `${dayKey(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.000${zone}`
 }
 
-// Комментарии уже сделанных записей этой части.
-const written = (existing: string[], key: string, part: Part): string[] => existing.filter(comment => comment.startsWith(`kit: ${key}, ${LABELS[part]}`))
+const COMMIT_GAP = 2 * 60 * 60_000
+const LEAD_IN = 30
 
-const pullsIn = (comments: string[]): Set<number> => new Set(comments.flatMap(comment => Array.from(comment.matchAll(/#(\d+)/g), match => Number(match[1]))))
-
-function computed(part: 'rework' | 'waiting', pulls: TimelinePull[], calendar: WorkCalendar): number {
-  const rework = union(pulls.flatMap(pull => segments(pull.events)))
-  if (part === 'rework') return minutesOf(rework)
-  const open = pulls.map((pull): Span => [Date.parse(pull.createdAt), Date.parse(pull.mergedAt)])
-  return workingMinutes(subtract(open, rework), calendar)
+export interface PlanInput {
+  timeline: Timeline
+  activity: Activity
+  existing: string[]
+  calendar: WorkCalendar
+  overrides: Partial<Record<Part, number>>
 }
 
-export function planWorklog({ timeline, existing, calendar, overrides }: PlanInput): { entries: Entry[]; recorded: Part[]; missing: Part[] } {
+// Граница из самой поздней записи части: раньше неё работа уже учтена.
+const boundaryOf = (existing: string[], key: string, part: Part): number => Math.max(0, ...existing
+  .filter(comment => comment.startsWith(`kit: ${key}, ${LABELS[part]}, до `))
+  .map(comment => Date.parse(comment.split(', до ')[1]))
+  .filter(Number.isFinite))
+
+const clip = (spans: Span[], from: number, to: number): Span[] => union(spans).map(([a, b]): Span => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b > a)
+
+const commitDates = (pulls: TimelinePull[]): number[] => [...new Map(pulls.flatMap(pull => pull.commits ?? []).map(commit => [commit.sha, Date.parse(commit.date)])).values()]
+  .sort((a, b) => a - b)
+
+function estimateOf(pulls: TimelinePull[], after: number): number | null {
+  if (pulls.some(pull => pull.commits === null)) return null
+  const dates = commitDates(pulls).filter(date => date > after)
+  if (!dates.length) return null
+  const groups: Span[] = []
+  for (const date of dates) {
+    const last = groups.at(-1)
+    if (last && date - last[1] <= COMMIT_GAP) last[1] = date
+    else groups.push([date, date])
+  }
+  return minutesOf(groups) + groups.length * LEAD_IN
+}
+
+export function planWorklog({ timeline, activity, existing, calendar, overrides }: PlanInput) {
   const { key, pulls } = timeline
+  const until = Math.max(...pulls.map(pull => Date.parse(pull.mergedAt)))
+  const windows = pulls.map((pull): Span => [Date.parse(pull.createdAt), Date.parse(pull.mergedAt)])
+  const inPulls = subtract(activity.spans, subtract(activity.spans, windows))
+  const rework = union([...inPulls, ...pulls.flatMap(pull => segments(pull.events))])
+  const since = (part: Part) => boundaryOf(existing, key, part)
+
+  const estimate = estimateOf(pulls, since('development'))
+  const counted = minutesOf(clip(subtract(activity.spans, windows), since('development'), until))
+  const values: Record<Part, number> = {
+    development: counted || (estimate ?? 0),
+    rework: minutesOf(clip(rework, since('rework'), until)),
+    waiting: workingMinutes(subtract(clip(windows, since('waiting'), until), rework), calendar),
+  }
+  const sources = { development: counted ? 'метки' : 'оценка', rework: 'метки и события ревью', waiting: 'события ревью' }
+
+  // Обе первые даты берутся по всей задаче, иначе их нельзя сравнивать.
+  const firstCommit = commitDates(pulls)[0]
+  const warnings = [
+    ...(counted ? [] : ['по меткам разработка равна нулю']),
+    ...(firstCommit !== undefined && (activity.firstMark === undefined || activity.firstMark > firstCommit) ? ['первая метка позже первого коммита'] : []),
+    ...(activity.unread ? ['у сессии не прочитался ни один источник'] : []),
+    ...(activity.broken ? ['в хранилище есть нечитаемые строки'] : []),
+  ]
+
   const entries: Entry[] = []
   const recorded: Part[] = []
   const missing: Part[] = []
-  const first = pulls.map(pull => pull.createdAt).sort()[0]
-
+  const started = pulls.map(pull => pull.createdAt).sort()[0]
   for (const part of ['development', 'rework', 'waiting'] as const) {
-    const own = written(existing, key, part)
-    const logged = pullsIn(own)
-    const fresh = pulls.filter(pull => !logged.has(pull.number))
-    if (part === 'development' ? own.length > 0 : fresh.length === 0) {
+    if (since(part) >= until) {
       recorded.push(part)
       continue
     }
-    const minutes = part === 'development' ? overrides.development : overrides[part] ?? computed(part, fresh, calendar)
-    if (minutes === undefined) {
-      missing.push(part)
-      continue
-    }
-    if (minutes < 1) continue
-    const suffix = part === 'development' ? '' : `, PR ${fresh.map(pull => `#${pull.number}`).join(',')}`
-    entries.push({ part, minutes, started: jiraDate(first), comment: `kit: ${key}, ${LABELS[part]}${suffix}` })
+    const minutes = overrides[part] ?? values[part]
+    if (minutes >= 1) entries.push({ part, minutes, started: jiraDate(started), comment: `kit: ${key}, ${LABELS[part]}, до ${new Date(until).toISOString()}` })
+    else if (part === 'development') missing.push(part)
   }
-
-  return { entries, recorded, missing }
+  const note = 'Оценка по коммитам приблизительная: может и занижать, и завышать. Полнота учёта не гарантирована.'
+  return { entries, recorded, missing, sources, estimate, note, warnings, firstMark: activity.firstMark, firstCommit }
 }

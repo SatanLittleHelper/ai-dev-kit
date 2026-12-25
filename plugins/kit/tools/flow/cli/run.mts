@@ -30,9 +30,11 @@ import { repositoryRoot } from '../src/root.mts'
 import type { FlowOutput, FlowResponse } from '../src/types.mts'
 import { parseArgs } from './args.mts'
 import type { ParsedArgs } from './args.mts'
+import { keyFromText } from '../../shared/activity.mts'
 
 export interface Io {
   cwd: string
+  mark?(key: string): void
   prLookup?: PrLookup
   now?(): Date
   out(text: string): void
@@ -141,6 +143,14 @@ export function run(argv: string[], io: Io): number {
   }
   takeRoadmapWarnings()
   const response = execute(args, io, io.now?.() ?? new Date())
+  if (io.mark && ['start', 'next', 'submit', 'done'].includes(args.command ?? '') && response.result !== 'blocked') {
+    const task = (response as { task?: unknown }).task
+    const git = io.git ?? defaultGit(io.cwd)
+    let branch = ''
+    try { branch = git(['symbolic-ref', '--short', 'HEAD']) } catch {}
+    const key = keyFromText(typeof task === 'string' ? task : args.task ?? '') ?? keyFromText(branch)
+    if (key) io.mark(key)
+  }
   const warnings = takeRoadmapWarnings()
   const output: FlowOutput = warnings.length ? { ...response, warnings } : response
   io.out(args.text ? renderText(output) : renderJson(output))

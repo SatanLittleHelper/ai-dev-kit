@@ -11,7 +11,7 @@ const iso = (hour: number): string => new Date(2026, 11, 24, hour).toISOString()
 function box(open: number[] = [], jira: Record<string, unknown> = enabled) {
   const result = sandbox(fake, { jira })
   writeFileSync(join(result.cwd, 'timeline.json'), JSON.stringify({
-    key: 'ABC-1', open, pulls: [{ number: 3, createdAt: iso(10), mergedAt: iso(16), events: [] }],
+    key: 'ABC-1', open, pulls: [{ number: 3, createdAt: iso(10), mergedAt: iso(16), events: [], commits: [{ sha: 'a', date: iso(9) }] }],
   }))
   return result
 }
@@ -49,4 +49,10 @@ test('jira.dryRun не даёт писать, отказ Jira — ненулев
   const rejected = await box().run([...BASE, '--confirm'])
   assert.notEqual(rejected.code, 0)
   assert.match(rejected.stderr, /HTTP 403\. .*Нет права списывать время/)
+})
+
+test('без --dev-minutes разработка берётся из оценки и помечается', async () => {
+  const preview = JSON.parse((await box().run(['worklog', 'ABC-1', '--timeline', 'timeline.json'])).stdout)
+  assert.equal(preview.sources.development, 'оценка')
+  assert.equal(preview.entries[0].minutes, 30)
 })

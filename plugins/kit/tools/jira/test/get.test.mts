@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parseGetArgs } from '../cli/args.mts'
 import { CliError } from '../src/errors.mts'
-import { sandbox, useFakeJira } from './support.mts'
+import { CREATE, sandbox, useFakeJira } from './support.mts'
 
 const fake = useFakeJira()
 const KEY = 'ABC-42'
@@ -167,3 +167,37 @@ test('G5 I2: без комментариев — пустой список', asy
 test('G5 I3: Jira отдала не все комментарии — есть пометка', async () => {
   assert.equal((await getComments(['Первый'], 5)).commentsTruncated, true)
 })
+
+const existing = () => { fake.state.issues.push({ key: KEY, project: 'ABC', type: 'Task', summary: 'Задача', description: '', status: 'Open' }) }
+const commands: { name: string; args: string[]; prepare(): void }[] = [
+  { name: 'get', args: ['get', KEY], prepare: () => { existing(); fake.state.transitionLayout = 'menu' } },
+  { name: 'comment', args: ['comment', KEY, '--body-file', 'b.txt'], prepare: existing },
+  { name: 'edit', args: ['edit', KEY, '--title-file', 't.txt', '--no-dry-run'], prepare: existing },
+  {
+    name: 'transition',
+    args: ['transition', KEY, '--to', 'review', '--no-dry-run'],
+    prepare: () => {
+      existing()
+      fake.state.transitionLayout = 'menu'
+      fake.state.transitionOptions = [{ label: 'На ревью', destination: 'Ревью' }]
+    },
+  },
+  { name: 'create', args: [...CREATE, '--type', 'Task'], prepare: () => {} },
+]
+
+for (const { name, args, prepare } of commands) {
+  test(`${name} ставит метку, а сбой хранилища не меняет результат`, async () => {
+    const target = sandbox(fake)
+    prepare()
+    const ok = await target.run(args, { CLAUDE_CODE_SESSION_ID: 's1' })
+    assert.equal(ok.code, 0, ok.stderr)
+    assert.equal(existsSync(join(target.activity, 'claude-s1.jsonl')), true)
+
+    fake.reset()
+    prepare()
+    const blocked = join(target.cwd, 'file')
+    writeFileSync(blocked, '')
+    const failed = await target.run(args, { CLAUDE_CODE_SESSION_ID: 's1', KIT_ACTIVITY_DIR: blocked })
+    assert.deepEqual([failed.code, failed.stdout], [ok.code, ok.stdout])
+  })
+}

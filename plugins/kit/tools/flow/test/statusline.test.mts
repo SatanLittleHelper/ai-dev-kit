@@ -110,7 +110,7 @@ test('E1: контракт процесса — без цвета, без пер
   const root = gitRepo()
   put(root, 'F1', { done: 2 })
 
-  const result = spawnSync(process.execPath, [CLI, 'statusline'], { cwd: root, encoding: 'utf8' })
+  const result = spawnSync(process.execPath, [CLI, 'statusline'], { cwd: root, env: { ...process.env, KIT_ACTIVITY_DIR: join(root, 'activity') }, encoding: 'utf8' })
 
   assert.equal(result.stdout, 'F1 spec 2/11')
   assert.equal(result.stderr, '')

@@ -39,7 +39,7 @@ test('без причины или при существующем докуме�
 test('CLI подтверждает удаление с указанным путём и причиной', () => {
   const root = tempRoot(); initTestRepository(root)
   const cli = fileURLToPath(new URL('../cli/main.mts', import.meta.url))
-  const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' })
+  const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: root, env: { ...process.env, KIT_ACTIVITY_DIR: join(root, 'activity') }, encoding: 'utf8' })
   assert.equal(run('start', 'A1', '--no-tracker').status, 0)
   mkdirSync(join(root, 'docs')); writeFileSync(join(root, 'docs', 'spec.md'), 'согласовано')
   assert.equal(run('skip', 'spec', '--reason', 'approved: docs/spec.md').status, 0)

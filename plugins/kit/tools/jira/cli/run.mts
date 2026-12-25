@@ -14,6 +14,7 @@ import type { PlaywrightModule } from '../src/profile.mts'
 import { createIssue } from '../src/scenarios/create-issue.mts'
 import { transitionIssue } from '../src/scenarios/transition-issue.mts'
 import { getIssue } from '../src/scenarios/get-issue.mts'
+import type { Activity } from '../../shared/activity.mts'
 import { planWorklog } from '../src/worklog/entries.mts'
 import type { Timeline } from '../src/worklog/entries.mts'
 import { loadWorklogConfig } from '../src/worklog/config.mts'
@@ -26,6 +27,8 @@ const DEFAULT_TIMEOUT_MS = 30_000
 
 export interface Io {
   cwd: string
+  mark?(key: string): void
+  activity?(key: string): Activity
   env: NodeJS.ProcessEnv
   readFile(path: string): string
   writeFile(path: string, content: string): void
@@ -89,6 +92,7 @@ async function create(rest: string[], io: Io): Promise<number> {
       }
       const result = await createIssue(page, { baseUrl: config.baseUrl, timeoutMs: timeoutMs(io), progress: io.err, pause }, request)
       io.out(JSON.stringify(result))
+    if ('key' in result && typeof result.key === 'string') io.mark?.(result.key)
       return 0
     })
   })
@@ -125,6 +129,7 @@ async function transition(rest: string[], io: Io): Promise<number> {
       pause: closed ? () => closed : undefined,
     })
     io.out(JSON.stringify(result))
+    io.mark?.(args.key)
     return 0
   }))
 }
@@ -183,6 +188,7 @@ async function get(rest: string[], io: Io): Promise<number> {
   return withProfile(io, config, (pw, home) => withSession(pw, profilePath(home, config.host), true, async page => {
     const result = await getIssue(page, { key: args.key, config, timeoutMs: timeoutMs(io), withDescription: args.withDescription, withSubtasks: args.withSubtasks, withComments: args.withComments, attachmentsCwd: args.withAttachments ? io.cwd : undefined })
     io.out(JSON.stringify(result))
+    io.mark?.(args.key)
     return 0
   }))
 }
@@ -245,6 +251,7 @@ async function comment(rest: string[], io: Io): Promise<number> {
     key: args.key, body: args.body, config, dryRun, timeoutMs: timeoutMs(io), pause,
   }))
   io.out(JSON.stringify(result))
+    io.mark?.(args.key)
   return 0
 }
 
@@ -258,6 +265,7 @@ async function edit(rest: string[], io: Io): Promise<number> {
     key: args.key, title: args.title, body: args.body, config, dryRun, timeoutMs: timeoutMs(io), pause,
   }))
   io.out(JSON.stringify(result))
+    io.mark?.(args.key)
   return 0
 }
 
@@ -287,7 +295,8 @@ async function worklog(rest: string[], io: Io): Promise<number> {
     await openJira(page, config.baseUrl)
     const request = { baseUrl: config.baseUrl, key: args.key, timeoutMs: timeoutMs(io) }
     const existing = await readWorklogComments(page, request)
-    const plan = planWorklog({ timeline, existing, calendar: settings.calendar, overrides: args.overrides })
+    const activity = io.activity?.(args.key) ?? { spans: [], unread: false, broken: false }
+    const plan = planWorklog({ timeline, activity, existing, calendar: settings.calendar, overrides: args.overrides })
     if (!args.confirm) return print({ result: 'preview', key: args.key, ...plan })
     if (dryRun) return print({ result: 'done', status: 'dry-run', key: args.key, ...plan })
     for (const entry of plan.entries) await addWorklog(page, request, entry)

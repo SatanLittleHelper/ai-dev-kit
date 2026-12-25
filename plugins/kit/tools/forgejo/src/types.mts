@@ -111,7 +111,7 @@ export interface ReviewHistory { reviews: Review[]; threads: Thread[]; general: 
 
 export interface ForgeProvider {
   listRecentPulls(): Promise<PullRequest[]>
-  listCommits(number: number): Promise<{ author: string; date: string }[]>
+  listCommits(number: number): Promise<{ sha: string; author: string; date: string }[]>
   listReviewHistory(number: number): Promise<ReviewHistory>
   currentUser(): Promise<string>
   listPulls(state: 'open' | 'closed'): Promise<PullRequest[]>
