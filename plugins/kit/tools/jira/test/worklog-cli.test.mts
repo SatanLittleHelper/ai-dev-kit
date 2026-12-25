@@ -48,5 +48,5 @@ test('jira.dryRun не даёт писать, отказ Jira — ненулев
   fake.state.writeMode = 'rejected'
   const rejected = await box().run([...BASE, '--confirm'])
   assert.notEqual(rejected.code, 0)
-  assert.match(rejected.stderr, /HTTP 403/)
+  assert.match(rejected.stderr, /HTTP 403\. .*Нет права списывать время/)
 })
