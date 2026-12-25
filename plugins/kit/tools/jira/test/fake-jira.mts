@@ -166,7 +166,9 @@ export async function startFakeJira(): Promise<FakeJira> {
       return
     }
     if (worklog && req.method === 'POST') {
-      if (state.writeMode === 'rejected' || req.headers['x-atlassian-token'] !== 'no-check') { send(res, 403, 'application/json', '{}'); return }
+      // Настоящая Jira отклоняет запись из браузерной сессии без Origin даже с X-Atlassian-Token.
+      if (req.headers.origin !== `http://${req.headers.host}`) { send(res, 403, 'text/plain', 'XSRF check failed'); return }
+      if (state.writeMode === 'rejected' || req.headers['x-atlassian-token'] !== 'no-check') { send(res, 403, 'application/json', '{"errorMessages":["Нет права списывать время"]}'); return }
       state.worklogs.push({ key: worklog[1], ...JSON.parse(await readBody(req)) })
       send(res, 201, 'application/json', '{}')
       return

@@ -3,6 +3,8 @@ import { CliError, EXIT, step } from '../errors.mts'
 import type { IssueRequest } from '../issue-rest.mts'
 import type { Entry } from './entries.mts'
 
+const ERROR_BODY_LIMIT = 300
+
 const url = ({ baseUrl, key }: IssueRequest): string => `${baseUrl}/rest/api/2/issue/${key}/worklog`
 
 export function readWorklogComments(page: Page, request: IssueRequest): Promise<string[]> {
@@ -20,9 +22,13 @@ export function addWorklog(page: Page, request: IssueRequest, entry: Entry): Pro
   return step('write', 'Запись', `worklog задачи ${request.key}`, async () => {
     const response = await page.request.post(url(request), {
       timeout: request.timeoutMs,
-      headers: { 'X-Atlassian-Token': 'no-check' },
+      // Без Origin Jira считает запрос из браузерной сессии межсайтовым и отвечает «XSRF check failed».
+      headers: { 'X-Atlassian-Token': 'no-check', Origin: new URL(request.baseUrl).origin },
       data: { comment: entry.comment, started: entry.started, timeSpentSeconds: entry.minutes * 60 },
     })
-    if (!response.ok()) throw new CliError(`Запись worklog задачи ${request.key}: HTTP ${response.status()}.`, EXIT.FAILURE, 'write')
+    if (!response.ok()) {
+      const reason = (await response.text()).trim().slice(0, ERROR_BODY_LIMIT)
+      throw new CliError(`Запись worklog задачи ${request.key}: HTTP ${response.status()}. ${reason}`, EXIT.FAILURE, 'write')
+    }
   })
 }
