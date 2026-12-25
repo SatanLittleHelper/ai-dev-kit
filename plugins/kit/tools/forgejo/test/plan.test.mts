@@ -156,6 +156,25 @@ test('pr plan: todo с how now и code идут в «Правим код», pr �
   assert.match(plan, /## Отдельным PR \(1\)[\s\S]*\*\*Правка:\*\*\n```diff/)
 })
 
+const planWith = async (assessment: object) => {
+  const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([assessment, ASSESSMENTS[1]]) })
+  assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json', '--out', '/tmp/f.md'), 0)
+  return h.written['/tmp/f.md']
+}
+
+test('pr plan: правка подсвечивается по содержимому — diff, код на языке файла или markdown агента', async () => {
+  const cases: Array<[object, string]> = [
+    [{ ...ASSESSMENTS[0], fix: '-const a = 1\n+const a = 2' }, '```diff\n-const a = 1\n+const a = 2\n```'],
+    [{ ...ASSESSMENTS[0], fix: '// a.ts\nconst a = 2' }, '```ts\n// a.ts\nconst a = 2\n```'],
+    [{ ...ASSESSMENTS[0], fix: '```html\n<a></a>\n```\nи тест' }, '```html\n<a></a>\n```\nи тест'],
+    [todo('pr', '- вынести helper\n- добавить тест'), '- вынести helper\n- добавить тест'],
+  ]
+  for (const [assessment, expected] of cases) {
+    const plan = await planWith(assessment)
+    assert.ok(plan.includes(`**Правка:**\n${expected}\n\n**Почему:**`), plan)
+  }
+})
+
 test('pr plan: CI и конфликт получают свои карточки без «Ответ»', async () => {
   const data: Partial<FakeData> = { pulls: [pull({ number: 42, author: 'me', conflicted: true })], ci: { h2: { state: 'failure', failed: ['lint'] } } }
   const git = (args: string[]) => (args[0] === 'merge-tree' ? { code: 1, stdout: 'tree1\n\nsrc/a.ts\n' } : args[0] === 'show' ? { code: 0, stdout: 'x' } : { code: 0, stdout: 'feature' })

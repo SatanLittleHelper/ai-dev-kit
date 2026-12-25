@@ -164,6 +164,14 @@ const fence = (lang: string, body: string): string => '```' + lang + '\n' + body
 const placeOf = (item: ItemContext): string => (item.kind === 'thread' && item.path !== null ? `${item.path}:${item.position ?? '?'}` : 'общий')
 const langOf = (path: string | null): string => (path?.split('.').pop() ?? '').replace(/^(mts|cts)$/, 'ts')
 
+// Подсветка зависит от языка блока, а агент присылает в fix и diff, и готовый код, и markdown со своими блоками.
+function fixBlock(fix: string, lang: string, prose = false): string {
+  if (/^\s*(```|~~~)/m.test(fix)) return fix
+  // «- текст» с одним пробелом — пункт списка, а не удалённая строка.
+  if (/^(@@|\+|-(?! [^ ]))/m.test(fix)) return fence('diff', fix)
+  return prose ? fix : fence(lang, fix)
+}
+
 function commentGroup(assessment: Assessment): Group {
   if (assessment.class === 'valid' && !assessment.fixed) return 'code'
   if (assessment.class === 'todo') return assessment.how === 'pr' ? 'separate' : 'code'
@@ -186,7 +194,7 @@ function commentCard(index: number, item: ItemContext, assessment: Assessment): 
   const code = codeBlock(item)
   if (code) parts.push(code)
   if (assessment.class === 'valid' && assessment.fixed) parts.push('**Правка:** не требуется')
-  else if (commentGroup(assessment) !== 'reply') parts.push(`**Правка:**\n${fence('diff', assessment.fix ?? '')}`)
+  else if (commentGroup(assessment) !== 'reply') parts.push(`**Правка:**\n${fixBlock(assessment.fix ?? '', item.kind === 'thread' ? langOf(item.path) : '', assessment.how === 'pr')}`)
   parts.push(`**Почему:** ${assessment.why}\n**Ответ:** ${assessment.reply}`)
   return parts.join('\n\n')
 }
@@ -194,7 +202,7 @@ function commentCard(index: number, item: ItemContext, assessment: Assessment): 
 function ciCard(name: string, assessment: Assessment): string {
   const parts = [`### CI · ${name} · \`${assessment.class}\``, `**Что упало:** ${assessment.failed}`]
   if (assessment.class === 'flaky') parts.push('**Правка:** перезапустить CI')
-  else if (assessment.class === 'valid') parts.push(`**Правка:**\n${fence('diff', assessment.fix ?? '')}`)
+  else if (assessment.class === 'valid') parts.push(`**Правка:**\n${fixBlock(assessment.fix ?? '', '')}`)
   parts.push(`**Почему:** ${assessment.why}`)
   return parts.join('\n\n')
 }
