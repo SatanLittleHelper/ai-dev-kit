@@ -4,6 +4,10 @@
 
 Do not declare a `let` and assign it later, including across `try/catch`. Extract the operation into a function and assign its result to a `const`. A `let` is acceptable for a genuinely loop-scoped or incremented value.
 
+## `switch` for Branching on One Value
+
+Branching on the values of a single field (status, code, kind) with 2+ branches is written as `switch`, not a chain of `if`s. A single guard clause stays an `if`.
+
 ## Constants: Name Only What Needs a Name
 
 Production code only: test code may use magic numbers and short literals freely.
