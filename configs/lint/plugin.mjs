@@ -7,5 +7,6 @@ import manualDate from './rules/manual-date.mjs';
 import { templateIndex, maxClassBindings } from './rules/template.mjs';
 import objectIntersection from './rules/object-intersection.mjs';
 import { signalIo, externalFiles } from './rules/angular.mjs';
+import preferSwitch from './rules/prefer-switch.mjs';
 
-export default { rules: { 'max-params': maxParams, 'constants-only': constants, 'no-object-intersection': objectIntersection, 'no-raw-cron': cron, 'signal-io': signalIo, 'external-component-files': externalFiles, 'types-file-only': typesFile, 'no-reexport': reexport, 'no-manual-date': manualDate, 'no-template-index': templateIndex, 'max-class-bindings': maxClassBindings } };
+export default { rules: { 'max-params': maxParams, 'constants-only': constants, 'no-object-intersection': objectIntersection, 'no-raw-cron': cron, 'signal-io': signalIo, 'external-component-files': externalFiles, 'types-file-only': typesFile, 'no-reexport': reexport, 'no-manual-date': manualDate, 'no-template-index': templateIndex, 'max-class-bindings': maxClassBindings, 'prefer-switch': preferSwitch } };

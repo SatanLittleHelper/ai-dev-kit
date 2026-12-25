@@ -6,7 +6,7 @@ Do not declare a `let` and assign it later, including across `try/catch`. Extrac
 
 ## `switch` for Branching on One Value
 
-Branching on the values of a single field (status, code, kind) with 2+ branches is written as `switch`, not a chain of `if`s. A single guard clause stays an `if`.
+Branching on the values of a single field (status, code, kind) with 2+ branches is written as `switch`, not a chain of `if`s. A single guard clause stays an `if`. So do condition checks: `&&`, ranges, `!==`, calls, null checks. `kit/prefer-switch` enforces this.
 
 ## Constants: Name Only What Needs a Name
 

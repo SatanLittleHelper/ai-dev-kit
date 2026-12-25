@@ -155,3 +155,33 @@ test('$index внутри выражения track тоже запрещён', a
   const code = '@for (row of rows(); track row.$indexKey) { <span></span> }';
   assert.equal(await count(code, rule, 'src/app.html'), 0, code);
 });
+
+const SWITCH_RULE = 'kit/prefer-switch';
+
+test('ветвление по значениям одного поля пишется через switch', async () => {
+  const cases = [
+    "function f(s) { if (s === 'a') { return 1; } else if (s === 'b') { return 2; } return 0; }",
+    'function f({ status }) { if (status === Status.Forbidden) return 1; if (status === Status.Unauthorized) return 2; return 0; }',
+    "function f(x) { if (x.kind === KIND_A || x.kind === KIND_B) throw new Error('a'); if (x.kind === -1) return; go(); }",
+    "function f(list) { for (const x of list) { if (x.code === 1) continue; if (2 === x.code) break; } }",
+  ];
+  for (const code of cases) assert.equal(await count(code, SWITCH_RULE), 1, code);
+});
+
+test('проверки условий остаются на if', async () => {
+  const cases = [
+    "function f(s) { if (s === 'a') return 1; return 0; }",
+    "function f(a, b) { if (a === 'x') return 1; if (b === 'y') return 2; return 0; }",
+    "function f(s, ok) { if (s === 'a' && ok) return 1; if (s === 'b') return 2; return 0; }",
+    "function f(n) { if (n > 10) return 1; if (n === 0) return 2; return 0; }",
+    "function f(s) { if (s !== 'a') return 1; if (s !== 'b') return 2; return 0; }",
+    'function f(a, b, c) { if (a === b) return 1; if (a === c) return 2; return 0; }',
+    'function f(a) { if (a === null) return 1; if (a === undefined) return 2; return 0; }',
+    "function f(a) { if (typeof a === 'string') return 1; if (typeof a === 'number') return 2; return 0; }",
+    "function f(a) { if (read(a) === 'x') return 1; if (read(a) === 'y') return 2; return 0; }",
+    "function f(s) { if (s === 'a') log(1); if (s === 'b') log(2); }",
+    "function f(s) { if (s === 'a') return 1; prepare(); if (s === 'b') return 2; return 0; }",
+    "function f(s, ok) { if (s === 'a') return 1; else if (ok) return 2; return 0; }",
+  ];
+  for (const code of cases) assert.equal(await count(code, SWITCH_RULE), 0, code);
+});
