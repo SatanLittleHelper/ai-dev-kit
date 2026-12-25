@@ -10,7 +10,7 @@ description: >-
 
 # Forgejo PR Feedback
 
-Turns review comments, CI failures and conflicts on the user's own PR into an approved plan, then executes it: code fixes in the working tree, then simplify and a diff review in Plannotator, then replies in the PR (CI failures get fixes only, no replies). Nothing is changed or posted before the plan is approved in Plannotator. For someone else's PR the skill only shows an overview and changes nothing.
+Turns review comments, CI failures and conflicts on the user's own PR into an approved plan, then executes it: code fixes in the working tree, then simplify and a diff review in Plannotator, then replies in the PR (CI failures get fixes only, no replies). Replies go into the inline threads only: a general comment under the PR and a review body are read to understand the context, never answered. Nothing is changed or posted before the plan is approved in Plannotator. For someone else's PR the skill only shows an overview and changes nothing.
 
 A request to log time for a task → references/worklog.md and nothing else.
 
@@ -65,13 +65,16 @@ Stacked PRs: once the parent PR is merged, Forgejo itself retargets the PRs stac
 `pr context <N>` returns everything needed for the assessment (no separate `get`/`ci`/`feedback` calls):
 
 - `branch` — the current git branch and whether it equals the PR's `headRef`. The fixes are applied in this working tree, so when `matches` is `false` run `git status --short`: clean → switch yourself (`git fetch origin <headRef>` first if the branch is not local, then `git checkout <headRef>`; re-run `pr context` after switching); uncommitted changes or a blocked switch (the branch is checked out in another worktree) → do not switch in place, ask whether to create a worktree (`git worktree add ../<repo>-pr-<N> <headRef>`); created → do the following steps there; declined → stop.
-- `items` — the unanswered comments: `id`, `kind` (`thread` inline, `issue` general, `review` review body), `threadId`, `path`, `position`, `author`, `quote` (the whole conversation), `stale` (left on an older commit), `disagree` (the user already answered here and the reviewer replied again), `code` (lines around the place, the target marked) and `fileDeleted`.
+- `items` — the unanswered comments: `id`, `kind` (`thread` inline, `issue` general comment under the PR, `review` review body), `contextOnly`, `threadId`, `path`, `position`, `author`, `quote` (the whole conversation), `stale` (left on an older commit), `disagree` (the user already answered here and the reviewer replied again), `code` (lines around the place, the target marked) and `fileDeleted`.
+- `contextOnly: true` (every `issue` and `review` item) — the text is not attached to a line: it is read to understand the picture, it is never assessed and it gets no reply. Work and answers go through the inline `thread` items only.
 - `ci` — `state`, `failed` (check names) and `workflows` (jobs and their `run` commands from the repo's CI config). `pending` → mention that CI is still running.
 - `conflict` — `null`, or the conflicted files with a preview of the hunks.
 
-Nothing in `items`, `ci.failed` and `conflict` → answer «Замечаний нет» and stop.
+Nothing in `items`, `ci.failed` and `conflict` → answer «Замечаний нет» and stop. Only `contextOnly` items and nothing else → there is nothing to assess and nothing to post: tell the user in Russian what the reviewer wrote in that text, say that the general comment is not answered, and ask what to do; then step 7.
 
 ## 3. Assess every item
+
+Assess the `thread` items. The `contextOnly` ones (general comment, review body) are not assessed and not answered: read them to understand what the reviewer cares about, so the picture is complete where the inline comments say little. When such a text states something substantial that no inline comment covers, say it in the chat as a separate point and ask the user what to do with it — the plan and the PR get no reply to that text.
 
 Gather facts, do not guess: read the code at `path` (the working tree is the PR head); every assessment cites what you read (file and what is there). Give each item exactly one class:
 
@@ -100,17 +103,17 @@ Write the assessments to `tmp/drafts/forgejo-pr-feedback-<N>-assessments.json`, 
 
 | Field | For | Meaning |
 |---|---|---|
-| `id` | all | the item `id`; `ci:<check name>` for a CI item; `conflict` for the conflict |
+| `id` | all | the item `id`; `ci:<check name>` for a CI item; `conflict` for the conflict. `contextOnly` items are not in this file at all |
 | `class` | items, CI | one of the classes above |
 | `change` | items, CI | what we do, a few words (a table cell) |
 | `fix` | `valid`, `todo` | the exact change (diff or new code); omit with `fixed: true`; for `how: code` it is the TODO comment. A diff or code in the file's language goes bare; code in another language, or text mixed with code, takes its own fenced blocks with a language |
 | `why` | items, CI | one line citing what you read (`file:line`) |
-| `reply` | items | the text that will be posted (exact) |
+| `reply` | `thread` items | the text that will be posted (exact) |
 | `how` | `todo` | the chosen way: `now`, `pr` or `code` |
 | `failed` | CI | the command that was run and the essence of its output |
 | `resolution` | conflict | per file what to keep and why |
 
-Then `pr plan <N> --file <that file> --out <absolute path>/tmp/drafts/forgejo-pr-feedback-<N>.md`. The CLI lays the document out itself (summary table, groups «Конфликт» / «Правим код» / «Отдельным PR» / «Только ответ» / «CI», a card per item with the whole comment and the code around the place) and refuses with exit code 2 when an item, a failed check or the conflict has no assessment, a class is unknown or a required field is missing: fix the JSON and run it again. Do not write the plan by hand.
+Then `pr plan <N> --file <that file> --out <absolute path>/tmp/drafts/forgejo-pr-feedback-<N>.md`. The CLI lays the document out itself (summary table, groups «Конфликт» / «Правим код» / «Отдельным PR» / «Только ответ» / «CI», a card per item with the whole comment and the code around the place, and the read-only section «Контекст ревью» with the general comments and review bodies) and refuses with exit code 2 when an item, a failed check or the conflict has no assessment, when an assessment names a `contextOnly` item, when a class is unknown or when a required field is missing: fix the JSON and run it again. Do not write the plan by hand.
 
 Open the plan for approval with the `plannotator-annotate` skill (tool `plannotator` with `action: "annotate"`, the absolute path as `target` and **`gate: true`** if available — without `gate: true` there is no Approve button; otherwise `plannotator annotate <absolute path> --gate --json` in the background). Wait for the final decision; an empty output or a polling timeout is not a result.
 
@@ -137,8 +140,8 @@ Required whenever step 5 changed the working tree; no changes (replies only) →
 
 ## 6. Post the replies
 
-1. Write `tmp/drafts/forgejo-pr-feedback-<N>-replies.json`: an array of `{ "threadId", "body" }` for `thread` items; for `issue` and `review` items omit `threadId` and add `"quote"` with the first line of the comment. One reply per approved item, text from the plan. For `how: pr` items append the link of the follow-up PR to the reply text; when that PR was not created, leave their replies out.
-2. Dry run: `pr reply <N> --file <path>` prints the ready-to-show text of every reply and the `--digest`. Whenever you propose to post a comment or reply to the PR, put the **full text of every comment right in the chat message** (copy it from the dry-run output): per reply the place (`path:line` or «общий») and the exact text as a quote block, not shortened, not «см. план». The user must not have to look for the text in the plan, in `tmp/drafts/` or in the CLI output. Then ask the user for confirmation.
+1. Write `tmp/drafts/forgejo-pr-feedback-<N>-replies.json`: an array of `{ "threadId", "body" }` — one entry per approved `thread` item, text from the plan. Every reply needs `threadId`: `pr reply` refuses an entry without it and refuses a `quote` field, because the general comment and the review body stay context and get no answer. For `how: pr` items append the link of the follow-up PR to the reply text; when that PR was not created, leave their replies out.
+2. Dry run: `pr reply <N> --file <path>` prints the ready-to-show text of every reply and the `--digest`. Whenever you propose to post a comment or reply to the PR, put the **full text of every comment right in the chat message** (copy it from the dry-run output): per reply the place (`path:line`) and the exact text as a quote block, not shortened, not «см. план». The user must not have to look for the text in the plan, in `tmp/drafts/` or in the CLI output. Then ask the user for confirmation.
 3. Confirmed → run the same command with `--confirm --digest <hash from the dry run>`. A changed file means a new dry run and a new showing of the text.
 4. Exit code 3 means the post may or may not have gone through: do **not** retry. Run `pr threads <N>`, check which replies are already there and report it.
 5. Delete the files in `tmp/drafts/` created by this skill, then step 7.

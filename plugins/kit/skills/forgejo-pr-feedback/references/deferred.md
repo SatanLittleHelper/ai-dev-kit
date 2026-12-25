@@ -21,7 +21,7 @@ A comment at the place of the remark, in the comment syntax of that file:
 // TODO(pr-42): вынести проверку email в pipe — сейчас она дублируется в create() и update()
 ```
 
-`pr-42` is the PR number. The text says what to do and why, and must be understandable without opening the PR. A general comment with no line goes next to the code it is about; no such place → ask. The reply: «Оставил TODO в `path:line`».
+`pr-42` is the PR number. The text says what to do and why, and must be understandable without opening the PR. A `todo` item is always an inline comment, so the place of the remark is known; the code around it is in the plan card. The reply: «Оставил TODO в `path:line`».
 
 Later, on a request like «исправь TODO из PR 42»: find them with `rg -n 'TODO\(pr-42\)'` (all reviews: `TODO\(pr-`), fix each and delete its comment.
 
