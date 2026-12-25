@@ -62,6 +62,11 @@ A page or state that has a mockup gets a screenshot test next to its behavior e2
 
 - The reference image is committed in a `references/<page>/` folder next to the page's visual spec. A test run never records its own baseline: it proves nothing until a person has compared it with the design.
 - File `*.visual.fast.spec.ts` next to the page's fast spec; one test per mockup state.
+- Screenshots are rendered only in the official Playwright Docker image (`mcr.microsoft.com/playwright:v<installed Playwright version>-noble`), locally and in CI: each OS rasterizes text differently, so a reference recorded on macOS or Windows fails on Linux. Locally only the browser runs in the container (`playwright run-server` inside it, `use.connectOptions` with `exposeNetwork: '<loopback>'` in the config); the runner and the dev server stay on the host. In CI the whole job runs in that image.
+- Launch Chromium with `--font-render-hinting=none`: the default headless Linux hinting spaces letters unevenly and moves line breaks. `run-server` drops client launch args unless it is started with `--unsafe`; publish its port on `127.0.0.1` only.
+- Also turn subpixel antialiasing off with a fontconfig file mounted as `/etc/fonts/local.conf` (`antialias` true, `rgba` none, `lcdfilter` lcdnone), in CI too: without it Linux draws coloured fringes around glyphs that neither the mockup nor macOS has. With both settings a mockup can match in Linux, so compare with the mockup before falling back to an app screenshot.
+- Screenshot specs have their own Playwright config and target, so no other run can compare or record them with a local browser and the rest of the e2e tests need no Docker.
+- Never work around a cross-platform mismatch with per-OS references or a higher tolerance.
 - Viewport equals the mockup size divided by `deviceScaleFactor`; the clock, time zone and fonts are fixed, animations are disabled.
 - The tolerance and the shared snapshot options (`animations: 'disabled'`, `caret: 'hide'`, `scale: 'device'`, `maxDiffPixelRatio: 0.001`, i.e. 0.1%) are set once in `expect.toHaveScreenshot` of the Playwright config; specs call `toHaveScreenshot` with only the reference path, with no tolerance of their own. Never raise it above 0.1% on your own: if the page cannot fit, ask the user.
 - Update a reference only together with a new mockup or through "App screenshot as the reference" below, never to make a red test green.
@@ -77,6 +82,14 @@ A browser and a design tool do not round text the same way, so a correct page ca
 5. Update only the approved specs (`--update-snapshots=all` with their paths), and keep the mockup next to the reference as `<name>.mockup.png`, so the comparison can be repeated.
 
 Every later update of such a reference goes through the same comparison, old reference against new screenshot.
+
+### Running screenshot tests and showing the report
+
+- Run the screenshot target to completion in one call and read its summary. Never start it with `&`, wait with `sleep` and `kill` it: the kill skips Playwright's teardown and leaves the browser container holding its port.
+- Build an HTML report with `PLAYWRIGHT_HTML_OPEN=never` (`--reporter=html`): otherwise a failed run serves the report itself and never exits.
+- Reuse an already running browser server (`reuseExistingServer: true` for its `webServer` entry), so a leftover container cannot fail the next run with "is already used".
+- If a run was interrupted, check for a leftover container and stop the one you started.
+- Before giving the user a report, confirm that it lists the expected tests and failures: a run that failed on startup still writes a report, with a global error and "No tests found". Then serve it with `npx playwright show-report <dir>` in a background call and give the URL.
 
 ## Common Mistakes
 
