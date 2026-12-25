@@ -105,7 +105,7 @@ test('план в объединённом режиме без секции ке
 test('validate через процесс CLI: отказ даёт код 1, успех код 0', () => {
   const root = tempRoot()
   initTestRepository(root)
-  const flow = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: root, encoding: 'utf8' })
+  const flow = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: root, env: { ...process.env, KIT_ACTIVITY_DIR: join(root, 'activity') }, encoding: 'utf8' })
   flow('start', 'A2', '--no-tracker')
 
   const missing = flow('validate', '--task', 'A2')

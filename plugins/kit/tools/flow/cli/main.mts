@@ -5,9 +5,11 @@ import { repositoryRoot } from '../src/root.mts'
 import { releaseOwned } from '../src/waiting.mts'
 import { parseArgs } from './args.mts'
 import { run } from './run.mts'
+import { homedir } from 'node:os'
+import { recordMark } from '../../shared/activity.mts'
 
 export function main(argv = process.argv.slice(2)): number {
-  return run(argv, { cwd: process.cwd(), out: text => process.stdout.write(`${text}\n`), write: text => process.stdout.write(text) })
+  return run(argv, { mark: key => recordMark({ env: process.env, home: homedir(), key, now: new Date() }), cwd: process.cwd(), out: text => process.stdout.write(`${text}\n`), write: text => process.stdout.write(text) })
 }
 
 const SIGNALS = { SIGTERM: 143, SIGINT: 130, SIGHUP: 129 } as const

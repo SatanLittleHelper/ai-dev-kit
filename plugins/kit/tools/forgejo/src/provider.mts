@@ -25,7 +25,7 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
 
   const rawReviews = (number: number) => paged<RawReview>(`${repoPath}/pulls/${number}/reviews`)
 
-  const rawCommits = (number: number) => paged<{ author: { login: string } | null; commit: { committer: { date: string } } }>(`${repoPath}/pulls/${number}/commits`)
+  const rawCommits = (number: number) => paged<{ sha: string; author: { login: string } | null; commit: { committer: { date: string } } }>(`${repoPath}/pulls/${number}/commits`)
 
   const currentUser = (): Promise<string> => (me.value ??= call('GET', '/user').then(user => (user as { login: string }).login).catch(error => {
     me.value = undefined
@@ -60,7 +60,7 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
       return found.map(toPull)
     },
     listCommits: async number => (await rawCommits(number))
-      .map(item => ({ author: login(item.author), date: item.commit.committer.date })),
+      .map(item => ({ sha: item.sha, author: login(item.author), date: item.commit.committer.date })),
     listPulls: async state => ((await call('GET', `${repoPath}/pulls?state=${state}&page=1&limit=${PAGE_LIMIT}`)) as RawPull[]).map(toPull),
     findOpenPull: async head => {
       const name = `${deps.repo.owner}/${deps.repo.repo}`.toLowerCase()

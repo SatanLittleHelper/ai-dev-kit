@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { AGENT_CAPABILITIES } from '../src/agent-capabilities.mts'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -12,7 +13,7 @@ const CLI = fileURLToPath(new URL('../cli/main.mts', import.meta.url))
 const LEGACY_KEYS = ['draftPath', 'instructions', 'language', 'rules', 'rulesDir', 'stacks', 'stage', 'targetPath', 'testPlan']
 
 function next(cwd: string, agent: string): { code: number; json: { stage: string; package: Record<string, unknown> } } {
-  const run = spawnSync(process.execPath, [CLI, 'next', '--task', 'E1', '--agent', agent], { cwd, encoding: 'utf8' })
+  const run = spawnSync(process.execPath, [CLI, 'next', '--task', 'E1', '--agent', agent], { cwd, env: { ...process.env, KIT_ACTIVITY_DIR: join(cwd, 'activity') }, encoding: 'utf8' })
   return { code: run.status ?? -1, json: JSON.parse(run.stdout) }
 }
 

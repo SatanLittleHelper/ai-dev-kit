@@ -6,6 +6,8 @@ import { createForgejo } from '../src/provider.mts'
 import type { Http } from '../src/types.mts'
 import { run } from './run.mts'
 import type { Io } from './run.mts'
+import { homedir } from 'node:os'
+import { recordMark } from '../../shared/activity.mts'
 
 const HTTP_TIMEOUT_MS = 30_000
 const SESSION_TIMEOUT_MS = 10_000
@@ -34,6 +36,7 @@ function remoteUrl(): string {
 
 export function main(argv = process.argv.slice(2), beforeCreate?: Io['beforeCreate']): Promise<number> {
   return run(argv, {
+    mark: key => recordMark({ env: process.env, home: homedir(), key, now: new Date() }),
     env: name => process.env[name],
     remoteUrl,
     readFile: path => readFileSync(path, 'utf8'),

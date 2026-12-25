@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawnSync } from 'node:child_process'
@@ -7,7 +8,7 @@ import { initTestRepository, tempRoot } from './support.mts'
 const CLI = fileURLToPath(new URL('../cli/main.mts', import.meta.url))
 
 function flow(cwd: string, ...args: string[]): { code: number; stdout: string } {
-  const run = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8' })
+  const run = spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...process.env, KIT_ACTIVITY_DIR: join(cwd, 'activity') }, encoding: 'utf8' })
   return { code: run.status ?? -1, stdout: run.stdout }
 }
 

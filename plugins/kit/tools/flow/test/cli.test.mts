@@ -1,10 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { tempRoot, toLegacy } from './support.mts'
+import { tempRoot, toLegacy, begin, initTestRepository, reach, writeEvidence } from './support.mts'
+
+import { run } from '../cli/run.mts'
+import { recordMark } from '../../shared/activity.mts'
+import { seedRules } from './rules-support.mts'
+import { stubRunners } from './runners-support.mts'
 
 const CLI = fileURLToPath(new URL('../cli/main.mts', import.meta.url))
 
@@ -16,7 +21,7 @@ interface Output {
 }
 
 function flow(cwd: string, ...args: string[]): { code: number; json: Output } {
-  const run = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8' })
+  const run = spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...process.env, KIT_ACTIVITY_DIR: join(cwd, 'activity') }, encoding: 'utf8' })
   return { code: run.status ?? -1, json: JSON.parse(run.stdout) }
 }
 
@@ -84,4 +89,66 @@ test('E5: запуск вне git-репозитория', () => {
 
   assert.equal(response.code, 1)
   assert.match(response.json.reason ?? '', /git-репозиторий/)
+})
+
+test('start ставит метку по ключу задачи, иначе по ветке', () => {
+  const marked: string[] = []
+  const io = (cwd: string) => ({ cwd, out: () => {}, mark: (key: string) => { marked.push(key) } })
+  run(['start', 'ABC-1', '--no-tracker'], io(gitRepo()))
+
+  const branch = gitRepo()
+  spawnSync('git', ['checkout', '-b', 'ABC-7'], { cwd: branch })
+  run(['start', 'demo', '--no-tracker'], io(branch))
+
+  assert.deepEqual(marked, ['ABC-1', 'ABC-7'])
+})
+
+test('next ставит метку, отказ команды не ставит', () => {
+  const marked: string[] = []
+  const io = { cwd: gitRepo(), out: () => {}, mark: (key: string) => { marked.push(key) } }
+  seedRules(io.cwd)
+  run(['start', 'ABC-1', '--no-tracker'], io)
+  run(['next', '--task', 'ABC-1'], io)
+  run(['done', 'pr', '--task', 'ABC-1'], io)
+  assert.deepEqual(marked, ['ABC-1', 'ABC-1'])
+})
+
+function onBranch(): string {
+  const root = tempRoot()
+  initTestRepository(root)
+  writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/ABC-7\n')
+  return root
+}
+
+test('успешный done ставит метку, а сбой записи не меняет ответ', () => {
+  const close = (mark: (key: string) => void) => {
+    const root = onBranch()
+    begin(root)
+    reach(root, 'A1', 'simplify')
+    let output = ''
+    const code = run(['done', 'simplify', '--evidence', writeEvidence(root, 'A1', 'simplify'), '--task', 'A1'], { cwd: root, out: text => { output = text }, mark })
+    return [code, JSON.parse(output).current]
+  }
+  const marked: string[] = []
+  const ok = close(key => { marked.push(key) })
+  assert.deepEqual(marked, ['ABC-7'])
+
+  const blocked = join(tempRoot(), 'file')
+  writeFileSync(blocked, '')
+  const failed = close(key => recordMark({ env: { CLAUDE_CODE_SESSION_ID: 's1', KIT_ACTIVITY_DIR: blocked }, home: blocked, key, now: new Date() }))
+  assert.deepEqual(failed, ok)
+})
+
+test('успешный submit ставит метку', () => {
+  const root = onBranch()
+  begin(root, 'A2')
+  seedRules(root)
+  mkdirSync(join(root, 'tmp', 'drafts'), { recursive: true })
+  writeFileSync(join(root, 'tmp', 'drafts', 'a2-design.md'), '# Спецификация\n\nОписание поведения системы для проверки.')
+  const marked: string[] = []
+  const converged = { iter: 1, max: 3, verdict: 'NO_MAJOR_ISSUES', converged: true, blocking: 0, reportPath: 'review.md', atCap: false }
+  const { runners } = stubRunners({ review: [converged] })
+  const code = run(['submit', '--task', 'A2'], { cwd: root, out: () => {}, runners, mark: key => { marked.push(key) } })
+  assert.equal(code, 0)
+  assert.deepEqual(marked, ['ABC-7'])
 })

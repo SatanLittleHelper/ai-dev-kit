@@ -105,8 +105,8 @@ test('E2: stdin не влияет на вывод и не читается', () 
   put(root, 'A1', { done: 2 })
   const stdinJson = JSON.stringify({ workspace: { project_dir: root }, context_window: { used_percentage: 42 } })
 
-  const closed = spawnSync(process.execPath, [CLI, 'statusline'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 })
-  const piped = spawnSync(process.execPath, [CLI, 'statusline'], { cwd: root, encoding: 'utf8', input: stdinJson, timeout: 15_000 })
+  const closed = spawnSync(process.execPath, [CLI, 'statusline'], { cwd: root, env: { ...process.env, KIT_ACTIVITY_DIR: join(root, 'activity') }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 })
+  const piped = spawnSync(process.execPath, [CLI, 'statusline'], { cwd: root, env: { ...process.env, KIT_ACTIVITY_DIR: join(root, 'activity') }, encoding: 'utf8', input: stdinJson, timeout: 15_000 })
 
   for (const result of [closed, piped]) {
     assert.deepEqual([result.stdout, result.stderr, result.status, result.signal], ['A1 spec 2/11', '', 0, null])
@@ -154,7 +154,7 @@ globalThis.fetch = (...args) => { note({ kind: 'net', name: 'fetch' }); return n
 syncBuiltinESMExports()
 `)
 
-  const result = spawnSync(process.execPath, ['--import', watcher, CLI, 'statusline'], { cwd: root, encoding: 'utf8', env: { ...process.env, FLOW_WATCH_LOG: log }, timeout: 15_000 })
+  const result = spawnSync(process.execPath, ['--import', watcher, CLI, 'statusline'], { cwd: root, encoding: 'utf8', env: { ...process.env, KIT_ACTIVITY_DIR: join(root, 'activity'), FLOW_WATCH_LOG: log }, timeout: 15_000 })
   const entries: { kind: string; command: string; args: string[] }[] = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : []
   const processes = entries.filter(entry => entry.kind === 'process').map(entry => [entry.command, ...entry.args].join(' '))
 

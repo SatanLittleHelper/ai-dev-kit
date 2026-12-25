@@ -10,7 +10,7 @@ const TOOL_DIR = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
 const CLI = join(TOOL_DIR, 'cli', 'main.mts')
 
 interface CliResult { code: number; stdout: string; stderr: string }
-interface Sandbox { cwd: string; home: string; run(args: string[]): Promise<CliResult> }
+interface Sandbox { cwd: string; home: string; activity: string; run(args: string[], extra?: NodeJS.ProcessEnv): Promise<CliResult> }
 
 // Поднимает поддельную Jira на файл тестов; возвращаемый объект стабилен, а url/state делегируются запущенному серверу.
 export function useFakeJira(): FakeJira {
@@ -42,12 +42,13 @@ export function sandbox(fake: FakeJira, { title = 'Заголовок задач
   }))
   writeFileSync(join(cwd, 't.txt'), title)
   writeFileSync(join(cwd, 'b.txt'), body)
-  const env = { ...process.env, JIRA_HOME: home, JIRA_PLAYWRIGHT_DIR: TOOL_DIR, JIRA_TIMEOUT_MS: '10000', JIRA_HEADLESS: '1' }
+  const env = { ...process.env, JIRA_HOME: home, JIRA_PLAYWRIGHT_DIR: TOOL_DIR, JIRA_TIMEOUT_MS: '10000', JIRA_HEADLESS: '1', KIT_ACTIVITY_DIR: join(root, 'activity') }
   return {
     cwd,
     home,
-    run: args => new Promise(resolve => {
-      const child = spawn(process.execPath, [CLI, ...args], { cwd, env })
+    activity: join(root, 'activity'),
+    run: (args, extra = {}) => new Promise(resolve => {
+      const child = spawn(process.execPath, [CLI, ...args], { cwd, env: { ...env, ...extra } })
       let stdout = ''
       let stderr = ''
       child.stdout.on('data', chunk => { stdout += chunk })

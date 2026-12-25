@@ -1,9 +1,13 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { run } from './run.mts'
+import { homedir } from 'node:os'
+import { recordMark, readActivity } from '../../shared/activity.mts'
 
 export function main(argv = process.argv.slice(2)): Promise<number> {
   return run(argv, {
+    mark: key => recordMark({ env: process.env, home: homedir(), key, now: new Date() }),
+    activity: key => readActivity(homedir(), key, process.env),
     cwd: process.cwd(),
     env: process.env,
     readFile: path => readFileSync(path, 'utf8'),

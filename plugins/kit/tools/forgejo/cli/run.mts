@@ -1,3 +1,4 @@
+import { issueKeysOf } from '../src/status.mts'
 import { resolveConfig, TOKEN_ENV } from '../src/config.mts'
 import type { Config } from '../src/config.mts'
 import { groupRows, intakeItems, loadPr, pullRows, routeOf, stackDescendantsOf } from '../src/status.mts'
@@ -13,9 +14,9 @@ import { digestOf, renderPreview } from './preview.mts'
 import type { Payload } from './preview.mts'
 import { isFeatureOn } from '../src/features.mts'
 import { isWorklogOn, readRequiredApprovals } from '../src/devconv.mts'
-import { addMark, marksReader } from '../src/activity.mts'
 import { buildTimeline } from '../src/timeline.mts'
 import { sessionCommand } from './session.mts'
+import { keyFromText } from '../../shared/activity.mts'
 
 const USAGE_CODE = 2
 const UNKNOWN_STATUS_CODE = 3
@@ -52,6 +53,7 @@ const USAGE = `Использование:
 Репозиторий — из git remote origin или флагов --host --owner --repo. Токен — переменная FORGEJO_TOKEN или GITEA_TOKEN.`
 
 export interface Io {
+  mark?(key: string): void
   now?(): Date
   env(name: string): string | undefined
   remoteUrl(): string
@@ -158,8 +160,13 @@ async function execute(argv: string[], io: Io): Promise<void> {
 
   const config = resolveConfig({ flags: repoFlags(args), env: name => io.env(name), remoteUrl: io.remoteUrl() })
   const provider = io.createProvider(config)
-  if (MARKED.includes(command) && isWorklogOn(io.readFile)) addMark(io, number, io.now?.() ?? new Date())
-  if (command === 'timeline') return print(io, await buildTimeline(provider, args.flags.key as string, marksReader(io)))
+  const draftKey = pullDraft && keyFromText(`${pullDraft.head} ${pullDraft.title}`)
+  if (draftKey) io.mark?.(draftKey)
+  if (io.mark && MARKED.includes(command) && isWorklogOn(io.readFile)) {
+    const [key] = await provider.getPull(number).then(issueKeysOf).catch((): string[] => [])
+    if (key) io.mark(key)
+  }
+  if (command === 'timeline') return print(io, await buildTimeline(provider, args.flags.key as string))
 
   if (draft && headSha !== undefined && (await provider.getPull(number)).headSha !== headSha) {
     throw new CliError('head PR изменился с момента подготовки ревью: комментарии привязаны к старым строкам. Повторите pr session prepare и ревью на текущей ревизии', USAGE_CODE)
