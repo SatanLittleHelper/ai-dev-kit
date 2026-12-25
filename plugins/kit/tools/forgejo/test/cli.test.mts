@@ -9,7 +9,7 @@ import type { FakeData } from './fake.mts'
 import { comment, pull, review, thread } from './helpers.mts'
 
 const DRAFT = { verdict: 'request-changes', body: 'Итог', comments: [{ path: 'src/a.ts', line: 5, body: 'Тут null' }] }
-const REPLIES = [{ threadId: '11:src/a.ts:7', body: 'Исправил' }, { body: 'Общий', quote: 'Когда?' }]
+const REPLIES = [{ threadId: '11:src/a.ts:7', body: 'Исправил' }, { threadId: '12:src/b.ts:3', body: 'Принято' }]
 const reviewDigest = () => digestOf(42, { action: 'review', draft: DRAFT as never })
 const replyDigest = () => digestOf(42, { action: 'reply', replies: parseReplies(JSON.stringify(REPLIES)) })
 
@@ -145,7 +145,15 @@ test('U55: pr reply без --confirm — dry-run, с --confirm — публик�
 })
 
 test('U56: невалидный файл ответов отклоняется кодом 2', async () => {
-  const cases: Array<[string, string]> = [['{"body":"x"}', 'массив'], ['[]', 'массив'], ['[{"threadId":"11:a.ts:1"}]', 'body']]
+  const cases: Array<[string, string]> = [
+    ['{"body":"x"}', 'массив'],
+    ['[]', 'массив'],
+    ['[{"threadId":"11:a.ts:1"}]', 'body'],
+    // Общий комментарий и тело ревью — контекст: реплая без привязки к треду и с цитатой быть не может.
+    ['[{"body":"ок"}]', 'threadId обязателен'],
+    ['[{"threadId":"","body":"ок"}]', 'threadId'],
+    ['[{"threadId":"11:a.ts:1","body":"ок","quote":"Когда?"}]', 'quote не поддерживается'],
+  ]
   for (const [text, fragment] of cases) {
     for (const flags of [[], ['--confirm', '--digest', 'x']]) {
       const h = harness({}, { 'replies.json': text })

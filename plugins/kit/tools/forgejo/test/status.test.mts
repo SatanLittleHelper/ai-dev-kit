@@ -155,6 +155,9 @@ test('U43: общие комментарии и тело ревью учитыв
     at('2026-10-01T12:00:00Z', { id: 'rv3', state: 'approved' }), at('2026-10-01T12:30:00Z', { id: 'rv4', body: '  ' }),
   ]
   assert.deepEqual(intakeItems(own({ threads: [myWord], general, reviews })).map(item => item.id), ['issue/g2', 'review/rv2'])
+  // Оба — непривязанный текст: только контекст, реплая на них нет.
+  assert.deepEqual(intakeItems(own({ threads: [myWord], general, reviews })).map(item => item.contextOnly), [true, true])
+  assert.equal(scenarioOf(own({ threads: [myWord], general, reviews })), 'feedback')
 })
 
 test('U44: сводка ревью-бота «Готово к мержу: 🟢 Да» не считается замечанием, «Нет» — считается', () => {

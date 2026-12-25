@@ -69,8 +69,10 @@ export function parseReplies(text: string): Reply[] {
   if (raw.length === 0) return fail('ответы: массив пуст')
   return raw.map((item, index) => {
     if (!isObject(item) || typeof item.body !== 'string' || item.body === '') return fail(`ответы: [${index}].body должен быть непустой строкой`)
-    if (item.threadId !== undefined && typeof item.threadId !== 'string') return fail(`ответы: [${index}].threadId должен быть строкой`)
-    if (item.quote !== undefined && typeof item.quote !== 'string') return fail(`ответы: [${index}].quote должен быть строкой`)
-    return { body: item.body, ...(item.threadId === undefined ? {} : { threadId: item.threadId }), ...(item.quote === undefined ? {} : { quote: item.quote }) }
+    // Отвечаем только в построчные треды: общий комментарий и тело ревью — контекст, реплая в них нет.
+    if (item.threadId === undefined) return fail(`ответы: [${index}].threadId обязателен — на общий комментарий и тело ревью не отвечаем`)
+    if (typeof item.threadId !== 'string' || item.threadId === '') return fail(`ответы: [${index}].threadId должен быть непустой строкой`)
+    if (item.quote !== undefined) return fail(`ответы: [${index}].quote не поддерживается — общий комментарий остаётся контекстом, цитировать его в ответе не нужно`)
+    return { threadId: item.threadId, body: item.body }
   })
 }

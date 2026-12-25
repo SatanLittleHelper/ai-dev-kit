@@ -67,9 +67,9 @@ export interface PullDraft {
   body: string
 }
 
+// Ответ ревьюеру: только в построчный тред. Общий комментарий и тело ревью — контекст, реплая в них нет.
 export interface Reply {
-  threadId?: string
-  quote?: string
+  threadId: string
   body: string
 }
 

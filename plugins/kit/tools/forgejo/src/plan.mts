@@ -1,3 +1,4 @@
+import { answerableItems, contextOnlyItems } from './status.mts'
 import type { IntakeItem } from './status.mts'
 
 // Детерминированная часть разбора замечаний: контекст для оценки и сборка плана из оценок агента.
@@ -116,16 +117,19 @@ export const previewOf = (text: string): string => text.split('\n').slice(0, CON
 
 export class PlanError extends Error {}
 
-// Каждое замечание, упавшая проверка и конфликт обязаны иметь оценку; лишних id и неизвестных классов быть не может.
+// Каждый элемент разбора, упавшая проверка и конфликт обязаны иметь оценку; лишних id и неизвестных классов быть не может.
+// Непривязанный текст ревьюера (общий комментарий, тело ревью) оценкой не накрывают: он только контекст.
 export function validateAssessments(context: PlanContext, assessments: Assessment[]): Map<string, Assessment> {
   const byId = new Map<string, Assessment>()
   const problems: string[] = []
+  const contextIds = new Set(contextOnlyItems(context.items).map(item => item.id))
   for (const assessment of assessments) {
     if (byId.has(assessment.id)) problems.push(`оценка ${assessment.id} повторяется`)
+    if (contextIds.has(assessment.id)) problems.push(`${assessment.id}: общий комментарий оценивать не нужно — его читают для контекста, ответа он не требует`)
     byId.set(assessment.id, assessment)
   }
   const expected: Array<{ id: string; set: readonly string[] }> = [
-    ...context.items.map(item => ({ id: item.id, set: COMMENT_CLASSES })),
+    ...answerableItems(context.items).map(item => ({ id: item.id, set: COMMENT_CLASSES })),
     ...context.ci.failed.map(name => ({ id: `${CI_PREFIX}${name}`, set: CI_CLASSES })),
     ...(context.conflict ? [{ id: CONFLICT_ID, set: [] }] : []),
   ]
@@ -151,7 +155,7 @@ export function validateAssessments(context: PlanContext, assessments: Assessmen
     }
     if (!isCi && !found.reply?.trim()) problems.push(`${id}: нужно поле reply`)
   }
-  const known = new Set(expected.map(entry => entry.id))
+  const known = new Set([...expected.map(entry => entry.id), ...contextIds])
   for (const id of byId.keys()) if (!known.has(id)) problems.push(`неизвестный id ${id}`)
   if (problems.length > 0) throw new PlanError(problems.join('\n'))
   return byId
@@ -161,7 +165,7 @@ type Group = 'conflict' | 'code' | 'separate' | 'reply' | 'ci'
 
 const quoteOf = (text: string): string => text.split('\n').map(line => `> ${line}`).join('\n')
 const fence = (lang: string, body: string): string => '```' + lang + '\n' + body + '\n```'
-const placeOf = (item: ItemContext): string => (item.kind === 'thread' && item.path !== null ? `${item.path}:${item.position ?? '?'}` : 'общий')
+const placeOf = (item: ItemContext): string => `${item.path ?? '?'}:${item.position ?? '?'}`
 const langOf = (path: string | null): string => (path?.split('.').pop() ?? '').replace(/^(mts|cts)$/, 'ts')
 
 // Подсветка зависит от языка блока, а агент присылает в fix и diff, и готовый код, и markdown со своими блоками.
@@ -179,7 +183,6 @@ function commentGroup(assessment: Assessment): Group {
 }
 
 function codeBlock(item: ItemContext): string {
-  if (item.kind !== 'thread') return ''
   if (item.fileDeleted) return 'файл удалён в этом PR'
   if (!item.code) return ''
   const body = item.code.lines.map(line => `${line.target ? '→' : ' '} ${line.text}`).join('\n')
@@ -187,16 +190,22 @@ function codeBlock(item: ItemContext): string {
 }
 
 function commentCard(index: number, item: ItemContext, assessment: Assessment): string {
-  const heading = item.kind === 'thread' ? `### ${index} · ${placeOf(item)} · @${item.author} · \`${assessment.class}\`` : `### ${index} · общий комментарий · @${item.author} · ${assessment.class}`
-  const parts = [heading]
+  const parts = [`### ${index} · ${placeOf(item)} · @${item.author} · \`${assessment.class}\``]
   if (item.stale) parts.push('_код изменился с момента комментария_')
   parts.push(quoteOf(item.quote))
   const code = codeBlock(item)
   if (code) parts.push(code)
   if (assessment.class === 'valid' && assessment.fixed) parts.push('**Правка:** не требуется')
-  else if (commentGroup(assessment) !== 'reply') parts.push(`**Правка:**\n${fixBlock(assessment.fix ?? '', item.kind === 'thread' ? langOf(item.path) : '', assessment.how === 'pr')}`)
+  else if (commentGroup(assessment) !== 'reply') parts.push(`**Правка:**\n${fixBlock(assessment.fix ?? '', langOf(item.path), assessment.how === 'pr')}`)
   parts.push(`**Почему:** ${assessment.why}\n**Ответ:** ${assessment.reply}`)
   return parts.join('\n\n')
+}
+
+const contextLabel = (item: ItemContext): string => (item.kind === 'issue' ? 'общий комментарий' : 'тело ревью')
+
+// Непривязанный текст ревьюера: карточка без оценки и без «Ответ» — по нему ничего не постим.
+function contextCard(item: ItemContext): string {
+  return [`### ${contextLabel(item)} · @${item.author}`, quoteOf(item.quote), '_Только контекст: разбираем по построчным комментариям, ответа не публикуем._'].join('\n\n')
 }
 
 function ciCard(name: string, assessment: Assessment): string {
@@ -215,6 +224,8 @@ function conflictCard(context: PlanContext, assessment: Assessment): string {
 export function renderPlan(context: PlanContext, assessments: Map<string, Assessment>): string {
   const rows: string[] = []
   const groups: Record<Group, string[]> = { conflict: [], code: [], separate: [], reply: [], ci: [] }
+  const remarks = answerableItems(context.items)
+  const contextOnly = contextOnlyItems(context.items)
   let code = 0
   let separate = 0
   let replyOnly = 0
@@ -226,7 +237,7 @@ export function renderPlan(context: PlanContext, assessments: Map<string, Assess
     groups.conflict.push(conflictCard(context, assessment))
     code++
   }
-  context.items.forEach((item, at) => {
+  remarks.forEach((item, at) => {
     const assessment = assessments.get(item.id) as Assessment
     const group = commentGroup(assessment)
     groups[group].push(commentCard(at + 1, item, assessment))
@@ -244,8 +255,9 @@ export function renderPlan(context: PlanContext, assessments: Map<string, Assess
   }
 
   const ci = context.ci.failed.length > 0 ? ` · ${context.ci.failed.length} CI` : ''
+  const general = contextOnly.length > 0 ? ` · контекст: ${contextOnly.length}` : ''
   const head = [
-    `# PR #${context.number} · ${context.items.length} замечаний${ci}${context.conflict ? ' · конфликт' : ''}`,
+    `# PR #${context.number} · ${remarks.length} замечаний${general}${ci}${context.conflict ? ' · конфликт' : ''}`,
     `Правим код: ${code}${separate > 0 ? ` · Отдельным PR: ${separate}` : ''} · Только ответ: ${replyOnly} · Ничего не меняем: ${nothing}`,
     '',
     '| # | Где | Кто | Класс | Что делаем |',
@@ -254,5 +266,5 @@ export function renderPlan(context: PlanContext, assessments: Map<string, Assess
   ].join('\n')
 
   const section = (title: string, cards: string[]): string => (cards.length === 0 ? '' : `\n\n## ${title} (${cards.length})\n\n${cards.join('\n\n')}`)
-  return `${head}${section('Конфликт', groups.conflict)}${section('Правим код', groups.code)}${section('Отдельным PR', groups.separate)}${section('Только ответ', groups.reply)}${section('CI', groups.ci)}\n`
+  return `${head}${section('Конфликт', groups.conflict)}${section('Правим код', groups.code)}${section('Отдельным PR', groups.separate)}${section('Только ответ', groups.reply)}${section('CI', groups.ci)}${section('Контекст ревью', contextOnly.map(contextCard))}\n`
 }

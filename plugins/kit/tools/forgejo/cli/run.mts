@@ -1,7 +1,7 @@
 import { issueKeysOf } from '../src/status.mts'
 import { resolveConfig, TOKEN_ENV } from '../src/config.mts'
 import type { Config } from '../src/config.mts'
-import { groupRows, intakeItems, loadPr, pullRows, routeOf, stackDescendantsOf } from '../src/status.mts'
+import { answerableItems, contextOnlyItems, groupRows, intakeItems, loadPr, pullRows, routeOf, stackDescendantsOf } from '../src/status.mts'
 import { PlanError, renderPlan, validateAssessments } from '../src/plan.mts'
 import type { Assessment } from '../src/plan.mts'
 import { nextOf, renderOverview } from '../src/next.mts'
@@ -252,7 +252,7 @@ async function planCommand(provider: ForgeProvider, number: number, args: Args, 
   if (typeof out !== 'string') return { plan }
   if (!io.writeFile) throw new CliError('запись файла недоступна', USAGE_CODE)
   io.writeFile(out, plan)
-  return { written: out, items: context.items.length, ci: context.ci.failed.length, conflict: context.conflict !== null, branch: context.branch }
+  return { written: out, items: answerableItems(context.items).length, contextOnly: contextOnlyItems(context.items).length, ci: context.ci.failed.length, conflict: context.conflict !== null, branch: context.branch }
 }
 
 // Отставание от базовой ветки — единственный отказ сервера, который обходим сами: остальные условия к этому моменту уже пройдены.

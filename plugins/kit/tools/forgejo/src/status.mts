@@ -22,6 +22,8 @@ export interface PrData {
 export interface IntakeItem {
   id: string
   kind: 'thread' | 'issue' | 'review'
+  // Общий комментарий и тело ревью не привязаны к строке: их читают для контекста, ответа они не требуют.
+  contextOnly: boolean
   reviewId: string | null
   threadId: string | null
   path: string | null
@@ -115,24 +117,30 @@ export function intakeItems(data: PrData): IntakeItem[] {
     const first = thread.comments[0]
     const commit = first.commitSha ?? ''
     return {
-      id: `${first.reviewId ?? thread.id}/${first.id}`, kind: 'thread', reviewId: first.reviewId ?? null, threadId: thread.id, path: first.path ?? null,
+      id: `${first.reviewId ?? thread.id}/${first.id}`, kind: 'thread', contextOnly: false, reviewId: first.reviewId ?? null, threadId: thread.id, path: first.path ?? null,
       position: first.line ?? null, commitId: commit, author: lastOf(thread).author,
       quote: thread.comments.map(comment => `${comment.author}: ${comment.body}`).join('\n'), stale: commit !== data.pull.headSha,
       disagree: thread.comments.slice(0, -1).some(comment => same(comment.author, me)), at: lastOf(thread).createdAt,
     }
   })
   const issueItems: IntakeItem[] = data.general.filter(comment => !same(comment.author, me) && later(comment.createdAt) && !CLEAN_SUMMARY.test(comment.body)).map(comment => ({
-    id: `issue/${comment.id}`, kind: 'issue', reviewId: null, threadId: null, path: null, position: null, commitId: '',
+    id: `issue/${comment.id}`, kind: 'issue', contextOnly: true, reviewId: null, threadId: null, path: null, position: null, commitId: '',
     author: comment.author, quote: comment.body, stale: false, disagree: false, at: comment.createdAt,
   }))
   const reviewItems: IntakeItem[] = reviews
     .filter(review => (review.state === 'changes' || review.state === 'comment') && review.body.trim() && !same(review.author, me) && later(review.submittedAt))
     .map(review => ({
-      id: `review/${review.id}`, kind: 'review', reviewId: review.id, threadId: null, path: null, position: null, commitId: review.commitSha,
+      id: `review/${review.id}`, kind: 'review', contextOnly: true, reviewId: review.id, threadId: null, path: null, position: null, commitId: review.commitSha,
       author: review.author, quote: review.body, stale: false, disagree: false, at: review.submittedAt,
     }))
   return [...threadItems, ...issueItems, ...reviewItems]
 }
+
+// Замечания, по которым работаем и отвечаем: только построчные треды.
+export const answerableItems = <T extends { contextOnly: boolean }>(items: readonly T[]): T[] => items.filter(item => !item.contextOnly)
+
+// Непривязанный текст ревьюера (общий комментарий под PR, тело ревью): читаем для контекста, не отвечаем.
+export const contextOnlyItems = <T extends { contextOnly: boolean }>(items: readonly T[]): T[] => items.filter(item => item.contextOnly)
 
 function latestMine(reviews: Review[], me: string): Review | undefined {
   return reviews.filter(review => same(review.author, me)).sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt)).at(-1)

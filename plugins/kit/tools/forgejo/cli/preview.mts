@@ -14,7 +14,6 @@ export function digestOf(number: number, payload: Payload): string {
 const quote = (text: string): string => text.split('\n').map(line => `> ${line}`).join('\n')
 
 function placeOf(reply: Reply): string {
-  if (reply.threadId === undefined) return 'общий комментарий'
   const match = THREAD_KEY.exec(reply.threadId)
   return match ? `${match[1]}:${match[2]}` : reply.threadId
 }
@@ -33,8 +32,7 @@ export function renderPreview(number: number, payload: Payload): string {
   } else {
     blocks.push(`Ответы в PR #${number} · всего ${payload.replies.length}`)
     payload.replies.forEach((reply, index) => {
-      const cited = reply.quote === undefined ? '' : `\nНа комментарий:\n${quote(reply.quote)}\nОтвет:`
-      blocks.push(`Ответ ${index + 1} · ${placeOf(reply)}${cited}\n${quote(reply.body)}`)
+      blocks.push(`Ответ ${index + 1} · ${placeOf(reply)}\n${quote(reply.body)}`)
     })
   }
   const digest = digestOf(number, payload)

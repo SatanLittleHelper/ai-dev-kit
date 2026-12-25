@@ -144,15 +144,13 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
     },
     publishReplies: async (number, replies) => {
       const targets = replies.map(reply => {
-        if (reply.threadId === undefined) return { reply, thread: null }
         const thread = parseThreadKey(reply.threadId)
         if (!thread) throw new Error(`неизвестный тред ${reply.threadId}`)
         return { reply, thread }
       })
       for (const [index, { reply, thread }] of targets.entries()) {
         try {
-          if (thread) await call('POST', `${repoPath}/pulls/${number}/reviews/${thread.reviewId}/comments`, { path: thread.path, new_position: thread.line, body: reply.body })
-          else await call('POST', `${repoPath}/issues/${number}/comments`, { body: reply.quote ? `> ${reply.quote}\n\n${reply.body}` : reply.body })
+          await call('POST', `${repoPath}/pulls/${number}/reviews/${thread.reviewId}/comments`, { path: thread.path, new_position: thread.line, body: reply.body })
         } catch (error) {
           const message = `${(error as Error).message}; уже отправлено ${index} из ${replies.length}`
           if ((error as { status?: number }).status === undefined) {

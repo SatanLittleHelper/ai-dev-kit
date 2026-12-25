@@ -63,7 +63,8 @@ test('pr context: замечания с кодом вокруг, ветка ра
   assert.deepEqual(context.branch, { current: 'feature', matches: true })
   const [first, second] = context.items
   assert.deepEqual([first.kind, first.code.from, first.code.to, first.fileDeleted], ['thread', 2, 6, false])
-  assert.deepEqual([second.kind, second.code], ['issue', null])
+  assert.deepEqual([second.kind, second.code, second.contextOnly], ['issue', null, true])
+  assert.equal(first.contextOnly, false)
   assert.equal(context.conflict, null)
 })
 
@@ -85,19 +86,19 @@ test('pr context: удалённый файл помечается, упавши
 
 const ASSESSMENTS = [
   { id: '11/c1', class: 'valid', change: 'проверка на null', fix: '- a\n+ b', why: 'src/a.ts:4 без проверки', reply: 'Исправлено' },
-  { id: 'issue/g1', class: 'question', change: 'ответить', why: 'вопрос о сроках', reply: 'Завтра' },
 ]
 
-test('pr plan: пишет план с группами «Правим код» и «Только ответ» и сводной таблицей', async () => {
+test('pr plan: построчное замечание в работе, общий комментарий — отдельная секция без оценки и ответа', async () => {
   const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify(ASSESSMENTS) })
   assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json', '--out', '/tmp/p.md'), 0)
   const plan = h.written['/tmp/p.md']
-  assert.match(plan, /^# PR #42 · 2 замечаний\nПравим код: 1 · Только ответ: 1 · Ничего не меняем: 0\n/)
+  assert.match(plan, /^# PR #42 · 1 замечаний · контекст: 1\nПравим код: 1 · Только ответ: 0 · Ничего не меняем: 0\n/)
   assert.match(plan, /\| 1 \| src\/a\.ts:4 \| @alice \| valid \| проверка на null \|/)
-  assert.ok(plan.indexOf('## Правим код (1)') < plan.indexOf('## Только ответ (1)'))
+  assert.ok(plan.indexOf('## Правим код (1)') < plan.indexOf('## Контекст ревью (1)'))
   assert.match(plan, /### 1 · src\/a\.ts:4 · @alice · `valid`\n\n> alice: Тут null/)
   assert.match(plan, /Код сейчас \(`src\/a\.ts:2-6`\):\n```ts\n {2}b\n {2}c\n→ d/)
-  assert.match(plan, /### 2 · общий комментарий · @carol · question/)
+  assert.match(plan, /## Контекст ревью \(1\)[\s\S]*### общий комментарий · @carol\n\n> Когда будет готово\?\n\n_Только контекст/)
+  assert.doesNotMatch(plan.split('## Контекст ревью')[1], /\*\*Ответ:\*\*/)
   assert.deepEqual(JSON.parse(h.out.join('\n')).written, '/tmp/p.md')
 })
 
@@ -107,27 +108,31 @@ test('pr plan без --out печатает план в JSON', async () => {
   assert.match(JSON.parse(h.out.join('\n')).plan, /Правим код/)
 })
 
-test('pr plan: пропущенное замечание, неизвестный класс и конфликт без resolution — код 2 со списком проблем', async () => {
+test('pr plan: пропущенное замечание, неизвестный класс, оценка общего комментария и конфликт без resolution — код 2', async () => {
   const data: Partial<FakeData> = { ...withThread, pulls: [pull({ number: 42, author: 'me', conflicted: true })] }
-  const bad = [{ id: '11/c1', class: 'bogus', change: 'x', why: 'y', reply: 'z' }, { id: 'ghost', class: 'valid' }]
+  const bad = [{ id: 'ghost', class: 'valid' }, { id: 'issue/g1', class: 'question', change: 'ответить', why: 'вопрос', reply: 'Завтра' }]
   const h = harness(data, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify(bad) })
   assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json'), 2)
   const message = h.err.join('\n')
-  assert.match(message, /нет оценки для issue\/g1/)
+  assert.match(message, /нет оценки для 11\/c1/)
   assert.match(message, /нет оценки для conflict/)
-  assert.match(message, /класс «bogus»/)
   assert.match(message, /неизвестный id ghost/)
+  assert.match(message, /issue\/g1: общий комментарий оценивать не нужно/)
+  const wrongClass = [{ id: '11/c1', class: 'bogus', change: 'x', why: 'y', reply: 'z' }, { id: 'conflict', class: 'valid', resolution: 'наша' }]
+  const h2 = harness(data, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify(wrongClass) })
+  assert.equal(await h2.exec('pr', 'plan', '42', '--file', 'a.json'), 2)
+  assert.match(h2.err.join('\n'), /класс «bogus»/)
 })
 
 test('pr plan: valid без fix отклоняется, fixed: true разрешает «Правка: не требуется»', async () => {
-  const noFix = [{ ...ASSESSMENTS[0], fix: undefined }, ASSESSMENTS[1]]
+  const noFix = [{ ...ASSESSMENTS[0], fix: undefined }]
   const h1 = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify(noFix) })
   assert.equal(await h1.exec('pr', 'plan', '42', '--file', 'a.json'), 2)
-  const fixed = [{ ...ASSESSMENTS[0], fix: undefined, fixed: true }, ASSESSMENTS[1]]
+  const fixed = [{ ...ASSESSMENTS[0], fix: undefined, fixed: true }]
   const h2 = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify(fixed) })
   assert.equal(await h2.exec('pr', 'plan', '42', '--file', 'a.json', '--out', '/tmp/q.md'), 0)
   assert.match(h2.written['/tmp/q.md'], /\*\*Правка:\*\* не требуется/)
-  assert.match(h2.written['/tmp/q.md'], /Только ответ: 2/)
+  assert.match(h2.written['/tmp/q.md'], /Только ответ: 1/)
 })
 
 const todo = (how: string | undefined, fix: string | undefined = '+ // TODO(pr-42): вынести') =>
@@ -135,7 +140,7 @@ const todo = (how: string | undefined, fix: string | undefined = '+ // TODO(pr-4
 
 test('pr plan: todo без how или fix отклоняется', async () => {
   for (const [bad, message] of [[todo(undefined), /нужно поле how \(now\|pr\|code\)/], [todo('later'), /нужно поле how/], [todo('pr', ''), /для todo нужно поле fix/]] as const) {
-    const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([bad, ASSESSMENTS[1]]) })
+    const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([bad]) })
     assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json'), 2)
     assert.match(h.err.join('\n'), message)
   }
@@ -143,21 +148,21 @@ test('pr plan: todo без how или fix отклоняется', async () => {
 
 test('pr plan: todo с how now и code идут в «Правим код», pr — в «Отдельным PR»', async () => {
   for (const how of ['now', 'code']) {
-    const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([todo(how), ASSESSMENTS[1]]) })
+    const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([todo(how)]) })
     assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json', '--out', '/tmp/t.md'), 0)
-    assert.match(h.written['/tmp/t.md'], /Правим код: 1 · Только ответ: 1/)
+    assert.match(h.written['/tmp/t.md'], /Правим код: 1 · Только ответ: 0/)
     assert.match(h.written['/tmp/t.md'], /## Правим код \(1\)/)
     assert.doesNotMatch(h.written['/tmp/t.md'], /Отдельным PR/)
   }
-  const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([todo('pr'), ASSESSMENTS[1]]) })
+  const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([todo('pr')]) })
   assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json', '--out', '/tmp/s.md'), 0)
   const plan = h.written['/tmp/s.md']
-  assert.match(plan, /Правим код: 0 · Отдельным PR: 1 · Только ответ: 1/)
+  assert.match(plan, /Правим код: 0 · Отдельным PR: 1 · Только ответ: 0/)
   assert.match(plan, /## Отдельным PR \(1\)[\s\S]*\*\*Правка:\*\*\n```diff/)
 })
 
 const planWith = async (assessment: object) => {
-  const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([assessment, ASSESSMENTS[1]]) })
+  const h = harness(withThread, { 'src/a.ts': SOURCE, 'a.json': JSON.stringify([assessment]) })
   assert.equal(await h.exec('pr', 'plan', '42', '--file', 'a.json', '--out', '/tmp/f.md'), 0)
   return h.written['/tmp/f.md']
 }
