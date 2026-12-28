@@ -6,7 +6,7 @@ import type { ListRow } from '../src/status.mts'
 const row = (over: Partial<ListRow> = {}): ListRow => ({
   number: 1, title: 'Заголовок', author: 'bob', isOwn: false, headRef: 'feat', scenario: 'review', status: 'на проверке',
   conflicted: false, ci: 'success', failedChecks: [], url: 'https://git.example.org/o/r/pulls/1', activity: '5 мин',
-  baseRef: 'main', approvals: 0, stackParent: null, ...over,
+  baseRef: 'main', approvals: 0, stackParent: null, updatedAt: '', unlocksMerge: false, ...over,
 })
 
 test('R1: строка таблицы: ссылка, статус, CI, одобрения, ветка, автор, активность', () => {

@@ -52,11 +52,15 @@ export interface ListRow {
   baseRef: string
   approvals: number
   stackParent: number | null
+  updatedAt: string
+  unlocksMerge: boolean
 }
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
+// После такой тишины PR, которому мало одного моего шага, поднимается к тем, где мой шаг открывает слияние.
+const STALE_MS = 2 * DAY_MS
 
 // Короткий возраст последней активности: «5 мин», «3 ч», «2 дн»; без даты — пустая строка.
 export function activityOf(updatedAt: string, now: number): string {
@@ -249,6 +253,22 @@ export function mergeableWithoutApproval(data: PrData, stackParent: number | nul
   return data.pull.state === 'open' && !data.pull.merged && !data.pull.conflicted && data.ci.state !== 'failure' && stackParent === null && !activeReviews(data).some(review => review.state === 'changes')
 }
 
+// Мой шаг открывает слияние: после моего апрува или правки своего PR ждать больше некого.
+// PR с родителем в стеке не в счёт — влить его всё равно нельзя.
+function unlocksMerge(data: PrData, scenario: Scenario, status: Status, stackParent: number | null): boolean {
+  if (stackParent !== null) return false
+  const others = (author: string): boolean => !same(author, data.me)
+  const changesRequested = activeReviews(data).some(review => review.state === 'changes' && others(review.author))
+  if (same(data.pull.author, data.me)) {
+    const myFix = scenario === 'feedback' || scenario === 'conflict' || scenario === 'ci-failed' || status === RESOLVE
+    return myFix && !changesRequested && enoughApprovals(data)
+  }
+  if (scenario !== 'review' && scenario !== 'recheck') return false
+  const openThreads = live(data).threads.some(thread => !thread.resolved && others(thread.comments[0].author))
+  return !data.pull.conflicted && data.ci.state !== 'failure' && !changesRequested && !openThreads &&
+    approversOf(data).filter(others).length + 1 >= (data.requiredApprovals ?? 1)
+}
+
 const READY: Status = 'готов к слиянию'
 const RESOLVE: Status = 'закройте диалоги'
 
@@ -290,19 +310,31 @@ export async function pullRows(provider: ForgeProvider, now: number = Date.now()
         number: pull.number, title: pull.title, author: pull.author, isOwn: same(pull.author, data.me), headRef: pull.headRef, scenario, status,
         conflicted: pull.conflicted, ci: data.ci.state, failedChecks: data.ci.failed, url: pull.url, activity: activityOf(pull.updatedAt, now),
         baseRef: pull.baseRef, approvals: approversOf(data).length, stackParent,
+        updatedAt: pull.updatedAt, unlocksMerge: unlocksMerge(data, scenario, status, stackParent),
       }
     }))
     rows.push(...batch)
   }
-  return { rows: stackOrder(rows), truncated: pulls.length >= PULL_LIMIT }
+  return { rows: stackOrder(rows, now), truncated: pulls.length >= PULL_LIMIT }
 }
 
-// Стек идёт цепочкой от корня к потомкам, а не россыпью: PR, который можно влить только после родителя, не поднимается выше него.
-// Цепочки между собой: сначала с требующими действия, затем с готовыми к слиянию, затем свои, затем по номеру корня.
-function stackOrder(rows: readonly ListRow[]): ListRow[] {
+const idleOf = (row: ListRow, now: number): number => {
+  const at = Date.parse(row.updatedAt)
+  return Number.isNaN(at) ? 0 : now - at
+}
+
+// Ярус строки «требует действия»: слить сейчас, мой шаг открывает слияние (или PR застоялся), остальное.
+function tierOf(row: ListRow, now: number): number {
+  if (row.isOwn && row.status === READY && row.stackParent === null) return 0
+  return row.unlocksMerge || idleOf(row, now) >= STALE_MS ? 1 : 2
+}
+
+// Сначала группа «требует действия», затем «ждёт других». Стек внутри группы идёт цепочкой от корня к потомкам, а не россыпью:
+// PR, который можно влить только после родителя, не поднимается выше него. Цепочка берёт лучший ярус и самую долгую тишину своих PR.
+function stackOrder(rows: readonly ListRow[], now: number): ListRow[] {
   const byNumber = new Map(rows.map(row => [row.number, row]))
   const depth = new Map(rows.map(row => [row.number, depthOf(row, byNumber)]))
-  const rootOf = (row: ListRow): ListRow => {
+  const rootOf = (row: ListRow): number => {
     const seen = new Set<number>([row.number])
     let current = row
     while (current.stackParent !== null) {
@@ -311,23 +343,25 @@ function stackOrder(rows: readonly ListRow[]): ListRow[] {
       seen.add(parent.number)
       current = parent
     }
-    return current
+    return current.number
   }
-  const chains = new Map<number, ListRow[]>()
-  for (const row of rows) {
-    const root = rootOf(row).number
-    chains.set(root, [...(chains.get(root) ?? []), row])
+  const order = (group: readonly ListRow[], tier: (row: ListRow) => number): ListRow[] => {
+    const chains = new Map<number, ListRow[]>()
+    for (const row of group) {
+      const root = rootOf(row)
+      chains.set(root, [...(chains.get(root) ?? []), row])
+    }
+    return [...chains.entries()]
+      .map(([root, members]) => ({
+        root,
+        members: [...members].sort((a, b) => (depth.get(a.number) ?? 0) - (depth.get(b.number) ?? 0) || a.number - b.number),
+        tier: Math.min(...members.map(tier)),
+        idle: Math.max(...members.map(row => idleOf(row, now))),
+      }))
+      .sort((a, b) => a.tier - b.tier || b.idle - a.idle || a.root - b.root)
+      .flatMap(chain => chain.members)
   }
-  const key = (members: readonly ListRow[]) => ({
-    due: members.some(isDue) ? 0 : 1,
-    ready: members.some(row => row.status === READY) ? 0 : 1,
-    own: members.some(row => row.isOwn) ? 0 : 1,
-  })
-  return [...chains.entries()]
-    .map(([root, members]) => ({ root, members: [...members].sort((a, b) => (depth.get(a.number) ?? 0) - (depth.get(b.number) ?? 0) || a.number - b.number), key: key(members) }))
-    .sort((a, b) => a.key.due - b.key.due || a.key.ready - b.key.ready || (a.key.ready === 0 ? 0 : a.key.own - b.key.own) || a.root - b.root)
-    .flatMap(chain => chain.members)
-  return { rows: sorted, truncated: pulls.length >= PULL_LIMIT }
+  return [...order(rows.filter(isDue), row => tierOf(row, now)), ...order(rows.filter(row => !isDue(row)), () => 0)]
 }
 
 // «Требует действия»: сценарий из ACTIONABLE, свой PR с открытыми диалогами при готовом остальном, а также свой PR, который уже можно влить (готов и не стоит на открытом родителе): слить его — действие пользователя.
