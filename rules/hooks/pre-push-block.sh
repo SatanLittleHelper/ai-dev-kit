@@ -38,7 +38,7 @@ else
   [ -z "${flow_refs_file:-}" ] || rm -f "$flow_refs_file"
 fi
 # Не даёт отправить ветку, пока в каком-то спеке из testing.smoke.specs нет теста с тегом @smoke.
-smoke_cli="$(git rev-parse --show-toplevel 2>/dev/null)/.claude/ai-dev-kit/plugins/kit/tools/smoke/cli/main.mts"
+smoke_cli="$(git rev-parse --show-toplevel 2>/dev/null)/.shared-rules/configs/smoke.mjs"
 if [ -f "$smoke_cli" ] && command -v node >/dev/null 2>&1; then
   smoke_code=0
   smoke_out="$(node "$smoke_cli" </dev/null 2>/dev/null)" || smoke_code=$?

@@ -28,7 +28,7 @@ This applies to a project whose page e2e are split between pull requests and a s
 - A pull request runs only that set (`--grep @smoke`); the scheduled run executes everything.
 - The tag goes on an existing behavior test. Do not write a separate smoke test.
 - UI-kit e2e over Storybook are not reduced to a smoke set: they run whole when the kit changes.
-- The project lists its page specs in `testing.smoke.specs` (`testing.smoke.exclude` for screenshot specs). The pre-push hook then rejects a push while a listed spec has no `@smoke` test; CI runs the same check with `node .claude/ai-dev-kit/plugins/kit/tools/smoke/cli/main.mts`.
+- The project lists its page specs in `testing.smoke.specs` (`testing.smoke.exclude` for screenshot specs). The pre-push hook then rejects a push while a listed spec has no `@smoke` test; CI runs the same check with `node .shared-rules/configs/smoke.mjs`; the script is copied into the project with the lint configs, so CI does not need the kit submodule.
 
 ## File Names
 

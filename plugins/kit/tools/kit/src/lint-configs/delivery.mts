@@ -21,8 +21,10 @@ export function prepareDelivery(root: string, kit: string): { files?: Files; err
   const target = join(root, '.shared-rules')
   const files: Files = {}
   collect(join(kit, 'configs/lint'), 'configs/lint', files)
-  const prettier = join(kit, 'configs/prettier.mjs')
-  if (existsSync(prettier)) files['configs/prettier.mjs'] = readFileSync(prettier)
+  for (const name of ['prettier.mjs', 'smoke.mjs']) {
+    const single = join(kit, 'configs', name)
+    if (existsSync(single)) files[`configs/${name}`] = readFileSync(single)
+  }
   if (existsSync(target)) {
     try {
       if (!lstatSync(target).isDirectory()) throw new Error('цель не является каталогом')

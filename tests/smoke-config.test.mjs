@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const CLI = fileURLToPath(new URL('../cli/main.mts', import.meta.url))
+const CLI = fileURLToPath(new URL('../configs/smoke.mjs', import.meta.url))
 const SMOKE = { testing: { smoke: { specs: ['e2e/*.fast.spec.ts'], exclude: ['e2e/*.visual.fast.spec.ts'] } } }
 const TAGGED = "test('a', { tag: '@smoke' }, async () => {})\n"
 const PLAIN = "test('a', async () => {})\n"
 
-function project(files: Record<string, string>, config: object | null = SMOKE): string {
+function project(files, config = SMOKE) {
   const dir = mkdtempSync(join(tmpdir(), 'smoke-'))
   const all = config ? { '.claude/dev-conventions.json': JSON.stringify(config), ...files } : files
 
@@ -23,7 +23,7 @@ function project(files: Record<string, string>, config: object | null = SMOKE): 
   return dir
 }
 
-const run = (cwd: string) => spawnSync(process.execPath, [CLI], { cwd, encoding: 'utf8' })
+const run = (cwd) => spawnSync(process.execPath, [CLI], { cwd, encoding: 'utf8' })
 
 test('U1: без настройки testing.smoke проверка ничего не делает', () => {
   const result = run(project({ 'e2e/a.fast.spec.ts': PLAIN }, null))
