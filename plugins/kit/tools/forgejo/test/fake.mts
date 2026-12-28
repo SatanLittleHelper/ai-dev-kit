@@ -20,6 +20,11 @@ export interface FakeData {
   protectedFiles?: boolean
   publishRepliesError?: Error
   admin?: boolean
+  ciChecks?: Record<string, import('../src/types.mts').CiChecks>
+  runJobs?: Record<number, import('../src/types.mts').CiJob[]>
+  jobSteps?: Record<number, import('../src/types.mts').CiStep[]>
+  stepLogs?: Record<string, string>
+  logError?: Error
 }
 
 export type FakeProvider = ForgeProvider & {
@@ -52,6 +57,13 @@ export function fakeProvider(data: FakeData): FakeProvider {
     },
     listPullFiles: async number => data.files?.[number] ?? [],
     getCiStatus: async sha => data.ci?.[sha] ?? { state: 'none', failed: [] },
+    getCiChecks: async sha => data.ciChecks?.[sha] ?? { state: 'none', checks: [] },
+    listRunJobs: async runNumber => data.runJobs?.[runNumber] ?? [],
+    listJobSteps: async jobId => data.jobSteps?.[jobId] ?? [],
+    getStepLog: async (jobId, step) => {
+      if (data.logError) throw data.logError
+      return data.stepLogs?.[`${jobId}:${step}`] ?? ''
+    },
     getPullDiff: async number => {
       const text = data.diffs?.[number]
       if (text === undefined) throw new Error(`дифф PR ${number} недоступен`)
