@@ -1,11 +1,11 @@
 import { createClient, PAGE_LIMIT } from './client.mts'
 import {
-  EVENTS, REVIEW_STATES, login, parseThreadKey, toCiStatus, toGeneralComment, toPull, toReview, toThreads,
+  EVENTS, REVIEW_STATES, login, parseThreadKey, toCiChecks, toCiStatus, toGeneralComment, toPull, toReview, toThreads,
 } from './mappers.mts'
 import type { RawCombinedStatus, RawIssueComment, RawPull, RawReview, RawReviewComment } from './mappers.mts'
 import { reviewCommentBody } from './review/format.mts'
 import { OutdatedBranchError, PublishUnknownError } from './types.mts'
-import type { ForgeProvider, ProviderDeps, Review } from './types.mts'
+import type { CiJob, CiStep, ForgeProvider, ProviderDeps, Review } from './types.mts'
 
 const RECONCILE_ATTEMPTS = 3
 const RECONCILE_PAUSE_MS = 5000
@@ -90,6 +90,17 @@ export function createForgejo(deps: ProviderDeps): ForgeProvider {
     getPull: async number => toPull((await call('GET', `${repoPath}/pulls/${number}`)) as RawPull),
     listPullFiles: async number => (await paged<{ filename: string }>(`${repoPath}/pulls/${number}/files`)).map(file => file.filename),
     getCiStatus: async sha => toCiStatus((await call('GET', `${repoPath}/commits/${sha}/status`)) as RawCombinedStatus),
+    getCiChecks: async sha => toCiChecks((await call('GET', `${repoPath}/commits/${sha}/status`)) as RawCombinedStatus),
+    listRunJobs: async runNumber => {
+      const found = (await call('GET', `${repoPath}/actions/runs?run_number=${runNumber}`)) as { workflow_runs?: Array<{ id: number; index_in_repo: number }> }
+      const run = found.workflow_runs?.find(item => item.index_in_repo === runNumber)
+      if (!run) return []
+      const jobs = (await call('GET', `${repoPath}/actions/runs/${run.id}/jobs`)) as CiJob[]
+      return jobs.map(({ id, name }) => ({ id, name }))
+    },
+    listJobSteps: async jobId => (((await call('GET', `${repoPath}/actions/jobs/${jobId}`)) as { steps?: CiStep[] }).steps ?? [])
+      .map(({ number, name, status }) => ({ number, name, status })),
+    getStepLog: async (jobId, step) => text(`${repoPath}/actions/jobs/${jobId}/logs?step=${step}`),
     getPullDiff: async number => text(`${repoPath}/pulls/${number}.diff`),
     // Дата самого свежего коммита PR (committer date): обновление ветки — любое, включая merge из base.
     listCommitDates: async number => {

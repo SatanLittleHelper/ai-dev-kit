@@ -1,4 +1,4 @@
-import type { CiStatus, Comment, PullRequest, Review, Thread, Verdict } from './types.mts'
+import type { CiChecks, CiStatus, Comment, PullRequest, Review, Thread, Verdict } from './types.mts'
 
 export const REVIEW_STATES: Record<string, Review['state']> = { APPROVED: 'approved', REQUEST_CHANGES: 'changes', COMMENT: 'comment', PENDING: 'pending' }
 export const EVENTS: Record<Verdict, string> = { approve: 'APPROVED', 'request-changes': 'REQUEST_CHANGES', comment: 'COMMENT' }
@@ -61,7 +61,7 @@ export function toThreads(comments: RawReviewComment[]): Thread[] {
   })
 }
 
-export interface RawCombinedStatus { state: string; total_count?: number; statuses?: Array<{ status: string; context: string }> }
+export interface RawCombinedStatus { state: string; total_count?: number; statuses?: Array<{ status: string; context: string; target_url?: string }> }
 
 const CI_FAILED = ['failure', 'error']
 
@@ -70,4 +70,9 @@ export function toCiStatus(raw: RawCombinedStatus): CiStatus {
   if (failed.length > 0 || CI_FAILED.includes(raw.state)) return { state: 'failure', failed }
   if (!raw.total_count && !raw.statuses?.length) return { state: 'none', failed: [] }
   return { state: raw.state === 'success' ? 'success' : 'pending', failed: [] }
+}
+
+export function toCiChecks(raw: RawCombinedStatus): CiChecks {
+  const checks = (raw.statuses ?? []).filter(item => CI_FAILED.includes(item.status)).map(item => ({ name: item.context, url: item.target_url ?? '' }))
+  return { state: toCiStatus(raw).state, checks }
 }

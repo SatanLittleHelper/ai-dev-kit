@@ -146,3 +146,22 @@ test('история не склеивает замечания к разным 
   const history = await instance.listReviewHistory(42)
   assert.deepEqual(history.threads.map(thread => thread.comments.map(item => item.id)), [['1'], ['2']])
 })
+
+test('CI: статусы с target_url, джобы по номеру run, шаги и лог шага', async () => {
+  const { instance } = provider({
+    [`GET ${API}/commits/abc/status`]: ok(JSON.stringify({ state: 'failure', total_count: 2, statuses: [
+      { status: 'success', context: 'a', target_url: '/team/app/actions/runs/7/jobs/0' },
+      { status: 'failure', context: 'b', target_url: '/team/app/actions/runs/7/jobs/1' },
+    ] })),
+    [`GET ${API}/actions/runs?run_number=7`]: ok('{"workflow_runs":[{"id":70,"index_in_repo":7}]}'),
+    [`GET ${API}/actions/runs/70/jobs`]: ok('[{"id":81,"name":"check"}]'),
+    [`GET ${API}/actions/runs?run_number=8`]: ok('{"workflow_runs":[]}'),
+    [`GET ${API}/actions/jobs/81`]: ok('{"id":81,"steps":[{"number":9,"name":"Test","status":"failure"}]}'),
+    [`GET ${API}/actions/jobs/81/logs?step=9`]: ok('строка лога'),
+  })
+  assert.deepEqual(await instance.getCiChecks('abc'), { state: 'failure', checks: [{ name: 'b', url: '/team/app/actions/runs/7/jobs/1' }] })
+  assert.deepEqual(await instance.listRunJobs(7), [{ id: 81, name: 'check' }])
+  assert.deepEqual(await instance.listRunJobs(8), [])
+  assert.deepEqual(await instance.listJobSteps(81), [{ number: 9, name: 'Test', status: 'failure' }])
+  assert.equal(await instance.getStepLog(81, 9), 'строка лога')
+})

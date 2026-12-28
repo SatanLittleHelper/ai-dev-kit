@@ -5,6 +5,7 @@ import { answerableItems, contextOnlyItems, groupRows, intakeItems, loadPr, pull
 import { PlanError, renderPlan, validateAssessments } from '../src/plan.mts'
 import type { Assessment } from '../src/plan.mts'
 import { nextOf, renderOverview } from '../src/next.mts'
+import { collectCiLog } from '../src/ci-log.mts'
 import { buildContext, localState } from './context.mts'
 import { renderDashboard } from '../src/dashboard.mts'
 import { OutdatedBranchError, PublishUnknownError } from '../src/types.mts'
@@ -22,7 +23,7 @@ const USAGE_CODE = 2
 const UNKNOWN_STATUS_CODE = 3
 const FAILURE_CODE = 1
 // Команды разбора своего PR: их вызовы — отметки времени для worklog.
-const MARKED: readonly string[] = ['route', 'context', 'plan', 'next', 'feedback', 'threads', 'ci', 'reply']
+const MARKED: readonly string[] = ['route', 'context', 'plan', 'next', 'feedback', 'threads', 'ci', 'ci-log', 'reply']
 const MERGE_METHODS: readonly MergeMethod[] = ['merge', 'squash', 'rebase']
 const isMergeMethod = (value: unknown): value is MergeMethod => MERGE_METHODS.includes(value as MergeMethod)
 const VALUE_FLAGS: readonly string[] = ['key', 'file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'show', 'carry', 'title', 'message-file', 'head-sha']
@@ -35,6 +36,7 @@ const USAGE = `Использование:
   pr create --file draft.json [--confirm]
   pr files <N>
   pr get <N> | pr ci <N> | pr reviews <N> | pr threads <N> | pr feedback <N>
+  pr ci-log <N>
   pr dashboard [--format markdown|json]
   pr route <N>
   pr context <N>
@@ -132,7 +134,7 @@ async function execute(argv: string[], io: Io): Promise<void> {
   }
 
   const isWhoami = group === 'whoami'
-  const known = ['list', 'find', 'create', 'get', 'files', 'ci', 'reviews', 'threads', 'feedback', 'dashboard', 'route', 'merge', 'review', 'reply', 'context', 'plan', 'next', 'overview', 'timeline']
+  const known = ['list', 'find', 'create', 'get', 'files', 'ci', 'ci-log', 'reviews', 'threads', 'feedback', 'dashboard', 'route', 'merge', 'review', 'reply', 'context', 'plan', 'next', 'overview', 'timeline']
   if (!isWhoami && !(group === 'pr' && known.includes(command))) throw usageError('неизвестная команда')
   const number = ['list', 'find', 'create', 'dashboard', 'timeline'].includes(command) || isWhoami ? 0 : numberArg(target)
   if (command === 'timeline' && typeof args.flags.key !== 'string') throw usageError('нужен --key <ключ задачи>')
@@ -179,6 +181,16 @@ async function execute(argv: string[], io: Io): Promise<void> {
   if (command === 'get') return print(io, { ...(await provider.getPull(number)), pullRef: provider.pullRef(number) })
   if (command === 'files') return print(io, await provider.listPullFiles(number))
   if (command === 'ci') return print(io, await provider.getCiStatus((await provider.getPull(number)).headSha))
+  if (command === 'ci-log') {
+    const write = io.writeFile
+    if (!write) throw new CliError('запись файла недоступна', USAGE_CODE)
+    const top = io.git?.(['rev-parse', '--show-toplevel'])
+    const dir = `${top?.code === 0 ? top.stdout.trim() : '.'}/tmp/ci/${number}`
+    return print(io, await collectCiLog(provider, number, config.repo, (name, text) => {
+      write(`${dir}/${name}`, text)
+      return `${dir}/${name}`
+    }))
+  }
   if (command === 'reviews') return print(io, await provider.listReviews(number))
   if (command === 'threads') return print(io, await provider.listThreads(number))
   if (command === 'feedback') return print(io, intakeItems(await loadPr(provider, number)))

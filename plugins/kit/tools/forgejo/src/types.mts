@@ -21,6 +21,13 @@ export interface CiStatus {
   failed: string[]
 }
 
+export interface CiChecks {
+  state: CiStatus['state']
+  checks: Array<{ name: string; url: string }>
+}
+export interface CiJob { id: number; name: string }
+export interface CiStep { number: number; name: string; status: string }
+
 export interface Comment {
   id: string
   author: string
@@ -120,6 +127,10 @@ export interface ForgeProvider {
   getPull(number: number): Promise<PullRequest>
   listPullFiles(number: number): Promise<string[]>
   getCiStatus(sha: string): Promise<CiStatus>
+  getCiChecks(sha: string): Promise<CiChecks>
+  listRunJobs(runNumber: number): Promise<CiJob[]>
+  listJobSteps(jobId: number): Promise<CiStep[]>
+  getStepLog(jobId: number, step: number): Promise<string>
   getPullDiff(number: number): Promise<string>
   listCommitDates(number: number): Promise<string>
   listReviews(number: number): Promise<Review[]>
