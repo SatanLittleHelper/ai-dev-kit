@@ -20,6 +20,16 @@ A UI-kit library never gets unit tests for components. Its behavior (clicks, inp
 
 Skipped layers must still be covered indirectly where their behavior affects a tested caller. The exclusions above are specific; other decision points default to unit tests.
 
+## Smoke e2e on pull requests
+
+This applies to a project whose page e2e are split between pull requests and a scheduled run.
+
+- Each fast page spec has one or two tests tagged `{ tag: '@smoke' }`: the page opens with data, and its main action sends the right request.
+- A pull request runs only that set (`--grep @smoke`); the scheduled run executes everything.
+- The tag goes on an existing behavior test. Do not write a separate smoke test.
+- UI-kit e2e over Storybook are not reduced to a smoke set: they run whole when the kit changes.
+- The project lists its page specs in `testing.smoke.specs` (`testing.smoke.exclude` for screenshot specs). The pre-push hook then rejects a push while a listed spec has no `@smoke` test; CI runs the same check with `node .claude/ai-dev-kit/plugins/kit/tools/smoke/cli/main.mts`.
+
 ## File Names
 
 A test file name ends with `.spec.ts`; the kind of the test goes before it, separated by a dot. Never join the kind with a hyphen (`-spec.ts`): tools that find tests by `.spec.` do not recognize such files.

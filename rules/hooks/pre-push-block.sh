@@ -37,4 +37,14 @@ else
   # Не удалось сохранить stdin: проверка пропускается (fail-open). Если сбой случился при записи, а не в mktemp, часть stdin уже прочитана.
   [ -z "${flow_refs_file:-}" ] || rm -f "$flow_refs_file"
 fi
+# Не даёт отправить ветку, пока в каком-то спеке из testing.smoke.specs нет теста с тегом @smoke.
+smoke_cli="$(git rev-parse --show-toplevel 2>/dev/null)/.claude/ai-dev-kit/plugins/kit/tools/smoke/cli/main.mts"
+if [ -f "$smoke_cli" ] && command -v node >/dev/null 2>&1; then
+  smoke_code=0
+  smoke_out="$(node "$smoke_cli" </dev/null 2>/dev/null)" || smoke_code=$?
+  if [ "$smoke_code" -eq 3 ]; then
+    printf '%s\n' "$smoke_out" >&2
+    exit 1
+  fi
+fi
 # <<< ai-dev-kit flow-guard <<<
