@@ -133,8 +133,19 @@ Make the changes of items with `valid` (comments and CI items) and of `todo` ite
 Required whenever step 5 changed the working tree; no changes (replies only) → step 6. Do not offer to post anything until the diff is `approved`.
 
 1. Simplify **only what step 5 changed** (the fixes and resolved conflicts), not the whole branch: pass the list of those files and say that the scope is the uncommitted changes. Claude Code: the native `/simplify`. Codex and OpenCode: the `simplify` skill of this kit, with `--base HEAD` for its `scope` command. After a merge `scope` also lists the files that came from the base branch; leave them alone.
-2. Open the uncommitted diff: `plannotator review --diff-type uncommitted --gate --json` in the background. Use the CLI even when the `plannotator` tool is available: the tool cannot select the uncommitted view and may show the whole branch. After a merge, say before opening that the diff also contains the changes of the base branch. Wait for the final decision; an empty output or a polling timeout is not a result.
-   - `annotated` → fix as annotated and open the diff again; do not run simplify a second time.
+2. Open the diff in the background with the CLI, even when the `plannotator` tool is available: the tool can select neither the uncommitted view nor a patch file and may show the whole branch. Wait for the final decision; an empty output or a polling timeout is not a result.
+   - No merge in step 5 → the uncommitted diff: `plannotator review --diff-type uncommitted --gate --json`.
+   - After a merge (`MERGE_HEAD` exists) never open the uncommitted diff: it is full of base-branch changes. Show only what differs from the automatic merge, that is the conflict resolution and the other fixes of step 5:
+
+     ```bash
+     git add -N -- <new files created in step 5>   # skip when there are none; without it they are missing from the patch
+     T=$(git merge-tree --write-tree HEAD MERGE_HEAD | head -1)
+     git diff "$T" > tmp/drafts/forgejo-pr-feedback-<N>-merge.patch
+     plannotator review --patch-file tmp/drafts/forgejo-pr-feedback-<N>-merge.patch --gate --json
+     ```
+
+     A submodule the merge moved without a conflict shows up in the patch until `git submodule update <path>` checks out the merged commit; run it first. An empty patch (the resolution equals what git kept by itself, as in a binary or delete/modify conflict) → do not open it: say in the chat which version of each conflicted file was kept and ask to approve that.
+   - `annotated` → fix as annotated, rebuild the patch after a merge, and open the diff again; do not run simplify a second time.
    - `approved` → continue with the step that follows in step 5.
    - anything else → post nothing and do not offer to; leave the changes in the working tree, say so, then step 7.
 
