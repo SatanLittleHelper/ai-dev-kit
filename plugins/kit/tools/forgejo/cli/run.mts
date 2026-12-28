@@ -25,7 +25,7 @@ const FAILURE_CODE = 1
 const MARKED: readonly string[] = ['route', 'context', 'plan', 'next', 'feedback', 'threads', 'ci', 'reply']
 const MERGE_METHODS: readonly MergeMethod[] = ['merge', 'squash', 'rebase']
 const isMergeMethod = (value: unknown): value is MergeMethod => MERGE_METHODS.includes(value as MergeMethod)
-const VALUE_FLAGS: readonly string[] = ['key', 'file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'wait', 'show', 'patch', 'seen', 'carry', 'snapshot', 'title', 'message-file', 'head-sha']
+const VALUE_FLAGS: readonly string[] = ['key', 'file', 'host', 'owner', 'repo', 'state', 'head', 'method', 'format', 'digest', 'out', 'url', 'show', 'carry', 'title', 'message-file', 'head-sha']
 const BOOLEAN_FLAGS: readonly string[] = ['confirm', 'no-approval', 'full', 'checkout']
 const USAGE = `Использование:
   whoami
@@ -46,9 +46,8 @@ const USAGE = `Использование:
   pr reply <N> --file replies.json [--confirm --digest <отпечаток из dry-run>]
   pr session prepare <N> [--show <категории через запятую>] [--full] [--checkout]
   pr session start <N> --title <заголовок>
-  pr session watch --url <адрес сессии> --patch <файл патча> --seen <файл> [--snapshot <файл>] [--wait <сек>]
   pr session answer --url <адрес сессии> --file <ответы.json>
-  pr session collect (--url <адрес сессии> [--snapshot <файл>] [--seen <файл>] | --message-file <вывод фоновой команды ревью>) [--out <файл>] [--carry <файл>]
+  pr session collect (--url <адрес сессии> | --message-file <вывод фоновой команды ревью>) [--out <файл>] [--carry <файл>]
   pr session brief <N> --file <черновик-ревью.json> --out <бриф.md>
 Репозиторий — из git remote origin или флагов --host --owner --repo. Токен — переменная FORGEJO_TOKEN или GITEA_TOKEN.`
 
@@ -59,7 +58,6 @@ export interface Io {
   remoteUrl(): string
   readFile(path: string): string
   writeFile?(path: string, text: string): void
-  removeFile?(path: string): void
   git?(args: string[]): { code: number; stdout: string }
   listDir?(path: string): string[]
   out(text: string): void
@@ -67,7 +65,6 @@ export interface Io {
   createProvider(config: Config): ForgeProvider
   beforeCreate?(draft: PullDraft): void | Promise<void>
   sessionHttp?(method: string, url: string, body?: string): Promise<{ status: number; text: string }>
-  sleep?(ms: number): Promise<void>
 }
 
 export interface Args {

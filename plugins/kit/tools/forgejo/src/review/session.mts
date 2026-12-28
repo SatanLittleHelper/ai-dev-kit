@@ -1,5 +1,3 @@
-import { codeAround } from './filter-patch.mts'
-
 export interface Annotation {
   id: string
   filePath?: string
@@ -24,22 +22,10 @@ export interface Out {
   text: string
 }
 
-export interface WatchItem {
-  id: string
-  filePath: string
-  lineStart: number
-  lineEnd: number
-  side: 'new' | 'old'
-  text: string
-  code: string
-}
-
 export interface SessionIo {
   sessionHttp?(method: string, url: string, body?: string): Promise<{ status: number; text: string }>
-  sleep?(ms: number): Promise<void>
 }
 
-const POLL_MS = 1000
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]']
 
 // Сессия Plannotator всегда локальная: чужой адрес не принимаем, чтобы не отправлять код наружу.
@@ -72,42 +58,6 @@ export interface Draft {
   draftGeneration: number
 }
 
-// Запись seen-файла: аннотация ревьюера, просмотренная watch'ем (без кода из патча).
-export interface SeenEntry {
-  id: string
-  filePath: string
-  lineStart: number
-  lineEnd: number
-  side: 'new' | 'old'
-  text: string
-}
-
-const isSeenEntry = (value: unknown): value is SeenEntry => {
-  const entry = value as SeenEntry | null
-  return typeof entry === 'object' && entry !== null && typeof entry.id === 'string' && typeof entry.filePath === 'string' &&
-    Number.isInteger(entry.lineStart) && Number.isInteger(entry.lineEnd) && (entry.side === 'new' || entry.side === 'old') && typeof entry.text === 'string'
-}
-
-// Мусор или старый формат (массив id) читаются как пустой seen: совместимость не нужна (скилл удаляет файлы прошлой сессии).
-export function parseSeen(text: string): SeenEntry[] {
-  try {
-    const parsed = JSON.parse(text) as unknown
-    return Array.isArray(parsed) ? parsed.filter(isSeenEntry) : []
-  } catch {
-    return []
-  }
-}
-
-// Черновик авторитетен: seen дополняет его аннотациями, которые исчезли из черновика (отвеченные вопросы).
-export function mergeSeen(draft: Annotation[], seen: SeenEntry[]): Annotation[] {
-  const known = new Set(draft.map(annotation => annotation.id))
-  return [...draft, ...seen.filter(entry => !known.has(entry.id)).map(entry => ({ id: entry.id, filePath: entry.filePath, lineStart: entry.lineStart, lineEnd: entry.lineEnd, side: entry.side, text: entry.text }))]
-}
-
-// Seen-запись из item'а watch: те же поля без `code` (код вокруг строк нужен агенту в ответе, но не в хранилище).
-export const toSeenEntry = (item: WatchItem): SeenEntry =>
-  ({ id: item.id, filePath: item.filePath, lineStart: item.lineStart, lineEnd: item.lineEnd, side: item.side, text: item.text })
-
 export async function readDraft(io: SessionIo, base: string): Promise<Draft> {
   const text = await request(io, 'GET', `${base}/api/draft`)
   // Пока черновика нет, Plannotator отвечает 204 и пустым телом: это «аннотаций нет».
@@ -126,32 +76,6 @@ export async function postAnnotation(io: SessionIo, base: string, out: Out): Pro
   await request(io, 'POST', `${base}/api/external-annotations`, JSON.stringify({ source: out.source, ...(out.source === 'claude-context' ? { role: 'context' } : {}), type: 'comment', scope: 'line', filePath: out.filePath, lineStart: out.lineStart, lineEnd: out.lineEnd, side: out.side, text: out.text }))
 }
 
-// Вопрос ревьюера к агенту: своя аннотация (без source), с номерами строк и без предложения кода.
-export const isQuestion = (annotation: Annotation): boolean =>
-  annotation.source === undefined && annotation.suggestedCode === undefined && typeof annotation.filePath === 'string' &&
-  typeof annotation.lineStart === 'number' && typeof annotation.lineEnd === 'number'
-
-// Ждёт до `waitSec` секунд новых вопросов и возвращает их; просмотренные ведёт seen-файл (cli), куда watch пишет полные items.
-export async function watchOnce(io: SessionIo, base: string, patch: string, seen: Set<string>, waitSec: number, saveSnapshot?: (draft: Draft) => void): Promise<WatchItem[]> {
-  const polls = Math.max(0, Math.floor((waitSec * 1000) / POLL_MS))
-  const sleep = io.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)))
-  for (let poll = 0; ; poll++) {
-    const draft = await readDraft(io, base)
-    saveSnapshot?.(draft)
-    const fresh = draft.codeAnnotations.filter(annotation => isQuestion(annotation) && !seen.has(annotation.id))
-    if (fresh.length > 0 || poll >= polls) {
-      return fresh.map((annotation): WatchItem => {
-        const side = annotation.side ?? 'new'
-        const filePath = annotation.filePath as string
-        const lineStart = annotation.lineStart as number
-        const lineEnd = annotation.lineEnd as number
-        return { id: annotation.id, filePath, lineStart, lineEnd, side, text: annotation.text ?? '', code: codeAround(patch, filePath, side, lineStart, lineEnd) }
-      })
-    }
-    await sleep(POLL_MS)
-  }
-}
-
 export const CONTEXT_NOTE_PREFIX = 'Ваш прошлый комментарий:'
 
 const MESSAGE_TAIL = /\n+Treat the findings above[\s\S]*$/
@@ -159,7 +83,7 @@ const MESSAGE_FILE = /^## (.+)$/
 const MESSAGE_LINE = /^### Lines? (\d+)(?:\s*[-–]\s*(\d+))?(?:\s*\((new|old)\))?\s*$/
 
 // Итоговое сообщение Plannotator (`{decision, message}` в stdout фоновой команды) хранит все аннотации ревьюера в тексте:
-// после вердикта сервер сессии закрыт, а слепок `watch` мог устареть. Берём оттуда то, что слепок не сохранил.
+// после вердикта сервер сессии закрыт, поэтому берём их оттуда.
 // В тексте нет `source`, поэтому подложенный контекст прошлого ревью (`seedOf`) отсеиваем по префиксу.
 export function annotationsFromMessage(output: string): Annotation[] {
   const decisionLine = output.split('\n').reverse().find(line => line.startsWith('{"decision"'))

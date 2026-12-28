@@ -6,7 +6,6 @@ import { pull } from './helpers.mts'
 
 export interface Calls {
   git: string[][]
-  removed: string[]
   http: Array<{ method: string; url: string; body?: string }>
   written: Record<string, string>
 }
@@ -19,14 +18,13 @@ export interface HarnessOptions {
   files?: Record<string, string>
   git?: GitFn
   session?: SessionFn
-  sleeps?: number[]
 }
 
 export function harness(options: HarnessOptions = {}) {
   const fake = fakeProvider({ me: 'me', admin: true, pulls: [pull({ number: 42, author: 'bob', headRef: 'feature', baseRef: 'main', headSha: 'h2' })], ...options.data })
   const out: string[] = []
   const err: string[] = []
-  const calls: Calls = { git: [], removed: [], http: [], written: {} }
+  const calls: Calls = { git: [], http: [], written: {} }
   const files: Record<string, string> = { ...(options.files ?? {}) }
   const io: Io = {
     env: name => (name === 'FORGEJO_TOKEN' ? 'SECRET' : undefined),
@@ -43,16 +41,11 @@ export function harness(options: HarnessOptions = {}) {
       calls.git.push(args)
       return options.git ? options.git(args) : { code: 0, stdout: '' }
     },
-    removeFile: path => {
-      calls.removed.push(path)
-      delete files[path]
-    },
     sessionHttp: async (method, url, body) => {
       calls.http.push({ method, url, body })
       if (!options.session) throw new Error('connect ECONNREFUSED')
       return options.session(method, url, body)
     },
-    sleep: async ms => { options.sleeps?.push(ms) },
     out: text => { out.push(text) },
     err: text => { err.push(text) },
     createProvider: () => fake,

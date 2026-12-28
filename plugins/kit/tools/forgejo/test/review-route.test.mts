@@ -29,7 +29,6 @@ test('участник без админских прав получает об�
 test('прямой запуск подкоманд сессии доступен только администратору', async () => {
   const commands = [
     ['prepare', '42'],
-    ['watch', '--url', 'http://localhost:51000', '--patch', 'review.patch', '--seen', 'seen.json'],
     ['answer', '--url', 'http://localhost:51000', '--file', 'answers.json'],
     ['collect', '--url', 'http://localhost:51000'],
   ]

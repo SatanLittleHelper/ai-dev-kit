@@ -1,7 +1,7 @@
 import { prepare } from '../src/review/prepare.mts'
 import { CATEGORY_ORDER } from '../src/review/classify.mts'
 import type { Category } from '../src/review/classify.mts'
-import { annotationsFromMessage, collectFrom, loopbackBase, mergeSeen, parseSeen, postAnnotation, readDraft, toSeenEntry, watchOnce } from '../src/review/session.mts'
+import { annotationsFromMessage, collectFrom, loopbackBase, postAnnotation, readDraft } from '../src/review/session.mts'
 import type { Annotation, Out, Source } from '../src/review/session.mts'
 import { renderBrief } from '../src/review/brief.mts'
 import { parseDraft } from './draft.mts'
@@ -87,45 +87,11 @@ function parseAnswers(text: string): Out[] {
   })
 }
 
-const watchHandler: Handler = async (args, io) => {
-  const base = baseOf(args)
-  const patch = readText(io, flag(args, 'patch'))
-  const seenPath = flag(args, 'seen')
-  const seen = parseSeenSafe(io, seenPath)
-  const wait = typeof args.flags.wait === 'string' ? Number(args.flags.wait) : 0
-  if (!Number.isFinite(wait) || wait < 0) throw new CliError('--wait: неотрицательное число секунд', USAGE_CODE)
-  // Слепок нужен `collect`: после вердикта Plannotator закрывает сервер и живого черновика уже нет.
-  const snapshot = args.flags.snapshot
-  const items = await watchOnce(io, base, patch, new Set(seen.map(entry => entry.id)), wait, typeof snapshot === 'string'
-    ? draft => io.writeFile?.(snapshot, JSON.stringify(draft))
-    : undefined)
-  // Seen-файл хранит аннотации ревьюера целиком: отвеченный вопрос исчезает из черновика, и только seen не даёт ему потеряться.
-  io.writeFile?.(seenPath, JSON.stringify([...seen, ...items.map(toSeenEntry)]))
-  print(io, items)
-}
-
-function parseSeenSafe(io: Io, path: string) {
-  try {
-    return parseSeen(io.readFile(path))
-  } catch {
-    return []
-  }
-}
-
 const answerHandler: Handler = async (args, io) => {
   const base = baseOf(args)
   const answers = parseAnswers(readText(io, flag(args, 'file')))
   for (const answer of answers) await postAnnotation(io, base, answer)
   print(io, { posted: answers.length })
-}
-
-function readSnapshot(io: Io, path: string): Annotation[] | undefined {
-  try {
-    const parsed = JSON.parse(io.readFile(path)) as { codeAnnotations?: unknown }
-    return Array.isArray(parsed.codeAnnotations) ? (parsed.codeAnnotations as Annotation[]) : undefined
-  } catch {
-    return undefined
-  }
 }
 
 const collectHandler: Handler = async (args, io) => {
@@ -136,18 +102,7 @@ const collectHandler: Handler = async (args, io) => {
     annotations = annotationsFromMessage(readText(io, messageFile))
     return printCollected(args, io, annotations)
   }
-  const base = baseOf(args)
-  try {
-    annotations = (await readDraft(io, base)).codeAnnotations
-  } catch (error) {
-    // После вердикта Plannotator закрывает сервер: тогда берём последний слепок `watch --snapshot`.
-    const snapshot = typeof args.flags.snapshot === 'string' && (error as Error).message.startsWith('сессия Plannotator недоступна') ? readSnapshot(io, args.flags.snapshot) : undefined
-    if (snapshot === undefined) throw error
-    annotations = snapshot
-  }
-  // Seen-файл возвращает аннотации, исчезнувшие из черновика (отвеченные вопросы); черновик авторитетен при пересечении id.
-  const seenPath = args.flags.seen
-  if (typeof seenPath === 'string') annotations = mergeSeen(annotations, parseSeenSafe(io, seenPath))
+  annotations = (await readDraft(io, baseOf(args))).codeAnnotations
   return printCollected(args, io, annotations)
 }
 
@@ -179,19 +134,14 @@ const startHandler: Handler = async (args, io) => {
   } catch {
     throw new CliError(`pr session start: нет ${patchPath} — сначала pr session prepare ${number}`, USAGE_CODE)
   }
-  // Ставшие файлами имена — один источник истины здесь; скилл берёт их из вывода, а не держит в прозе.
-  const seenPath = `tmp/drafts/pr-${number}-seen.json`
-  const snapshotPath = `tmp/drafts/pr-${number}-draft.json`
-  io.removeFile?.(seenPath)
-  io.removeFile?.(snapshotPath)
-  print(io, { patchPath, seenPath, snapshotPath, reviewCommand: ['plannotator', 'review', '--patch-file', patchPath, '--title', title, '--gate', '--json'] })
+  print(io, { patchPath, reviewCommand: ['plannotator', 'review', '--patch-file', patchPath, '--title', title, '--gate', '--json'] })
 }
 
-export const SUBCOMMANDS: Record<string, Handler> = { prepare: prepareHandler, start: startHandler, watch: watchHandler, answer: answerHandler, collect: collectHandler, brief: briefHandler }
+export const SUBCOMMANDS: Record<string, Handler> = { prepare: prepareHandler, start: startHandler, answer: answerHandler, collect: collectHandler, brief: briefHandler }
 
 export async function sessionCommand(sub: string | undefined, args: Args, io: Io, makeProvider: () => ForgeProvider): Promise<void> {
   if (sub === undefined || !Object.hasOwn(SUBCOMMANDS, sub)) {
-    throw new CliError('pr session: нужна подкоманда prepare, start, watch, answer, collect или brief', USAGE_CODE)
+    throw new CliError('pr session: нужна подкоманда prepare, start, answer, collect или brief', USAGE_CODE)
   }
   const provider = makeProvider()
   if (!(await provider.isRepoAdmin())) {

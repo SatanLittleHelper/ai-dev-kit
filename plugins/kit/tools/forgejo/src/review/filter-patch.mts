@@ -82,17 +82,6 @@ export function touches(patch: string, path: string, line: number): boolean {
   return block !== undefined && numberedLines(block.text).some(item => item.new === line)
 }
 
-// Код размеченного диапазона и `margin` строк вокруг; строки вида «<номер>: <текст>».
-export function codeAround(patch: string, path: string, side: 'new' | 'old', start: number, end: number, margin = 3): string {
-  const block = blockOf(patch, path)
-  if (!block) return ''
-  return numberedLines(block.text)
-    .map(item => ({ n: side === 'new' ? item.new : item.old, text: item.text }))
-    .filter((item): item is { n: number; text: string } => item.n !== null && item.n >= start - margin && item.n <= end + margin)
-    .map(item => `${item.n}: ${item.text}`)
-    .join('\n')
-}
-
 // Куда переехала строка по диффу `git diff -U0` одного файла. `changed` — саму строку заменили или удалили.
 export function mapLine(diff: string, line: number): { line: number; changed: boolean } {
   let shift = 0
