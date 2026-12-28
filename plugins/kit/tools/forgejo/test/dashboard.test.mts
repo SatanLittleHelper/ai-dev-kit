@@ -112,3 +112,30 @@ test('U64: строка дашборда несёт ссылку на PR и во
   assert.equal(by(1)?.url, 'https://git.example.org/team/app/pulls/1')
   assert.deepEqual([1, 2, 3, 4].map(n => by(n)?.activity), ['5 мин', '3 ч', '2 дн', ''])
 })
+
+test('U126: чужие PR с конфликтом — в конце своей группы, как бы давно они ни лежали', async () => {
+  const data = {
+    me: 'me',
+    pulls: [
+      pull({ number: 1, conflicted: true, updatedAt: idle(90) }),
+      pull({ number: 2, updatedAt: idle(1) }),
+      pull({ number: 3, author: 'me', conflicted: true, updatedAt: idle(10) }),
+      pull({ number: 4, conflicted: true, updatedAt: idle(80) }),
+      pull({ number: 5, updatedAt: idle(1) }),
+    ],
+    reviews: { 3: [review({ author: 'dave' })], 4: [review({ state: 'changes' })], 5: [review()] },
+  }
+  assert.deepEqual(await order(data), [3, 2, 1, 5, 4])
+})
+
+test('U127: стек уходит в конец, только если чужой конфликт у его корня', async () => {
+  assert.deepEqual(await order({
+    me: 'me',
+    pulls: [
+      pull({ number: 1, headRef: 'a', conflicted: true, updatedAt: idle(90) }),
+      pull({ number: 2, baseRef: 'a', updatedAt: idle(1) }),
+      pull({ number: 3, headRef: 'c', updatedAt: idle(1) }),
+      pull({ number: 4, baseRef: 'c', conflicted: true, updatedAt: idle(1) }),
+    ],
+  }), [3, 4, 1, 2])
+})

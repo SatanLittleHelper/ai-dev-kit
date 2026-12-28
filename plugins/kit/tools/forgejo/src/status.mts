@@ -331,6 +331,7 @@ function tierOf(row: ListRow, now: number): number {
 
 // Сначала группа «требует действия», затем «ждёт других». Стек внутри группы идёт цепочкой от корня к потомкам, а не россыпью:
 // PR, который можно влить только после родителя, не поднимается выше него. Цепочка берёт лучший ярус и самую долгую тишину своих PR.
+// Цепочка с чужим конфликтом в корне уходит в конец группы: пока автор его не решит, влить из неё нечего.
 function stackOrder(rows: readonly ListRow[], now: number): ListRow[] {
   const byNumber = new Map(rows.map(row => [row.number, row]))
   const depth = new Map(rows.map(row => [row.number, depthOf(row, byNumber)]))
@@ -352,13 +353,15 @@ function stackOrder(rows: readonly ListRow[], now: number): ListRow[] {
       chains.set(root, [...(chains.get(root) ?? []), row])
     }
     return [...chains.entries()]
-      .map(([root, members]) => ({
+      .map(([root, unsorted]) => ({ root, members: [...unsorted].sort((a, b) => (depth.get(a.number) ?? 0) - (depth.get(b.number) ?? 0) || a.number - b.number) }))
+      .map(({ root, members }) => ({
         root,
-        members: [...members].sort((a, b) => (depth.get(a.number) ?? 0) - (depth.get(b.number) ?? 0) || a.number - b.number),
+        members,
+        blocked: members[0].conflicted && !members[0].isOwn,
         tier: Math.min(...members.map(tier)),
         idle: Math.max(...members.map(row => idleOf(row, now))),
       }))
-      .sort((a, b) => a.tier - b.tier || b.idle - a.idle || a.root - b.root)
+      .sort((a, b) => Number(a.blocked) - Number(b.blocked) || a.tier - b.tier || b.idle - a.idle || a.root - b.root)
       .flatMap(chain => chain.members)
   }
   return [...order(rows.filter(isDue), row => tierOf(row, now)), ...order(rows.filter(row => !isDue(row)), () => 0)]
