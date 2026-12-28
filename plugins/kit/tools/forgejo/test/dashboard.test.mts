@@ -8,7 +8,7 @@ const NOW = Date.parse('2026-10-10T12:00:00Z')
 const idle = (hours: number): string => new Date(NOW - hours * 3_600_000).toISOString()
 const order = async (data: Parameters<typeof fakeProvider>[0], required = 1) => (await pullRows(fakeProvider(data), NOW, required)).rows.map(row => row.number)
 
-test('U44: требующие действия — по ярусам: слить, открыть слияние, остальное', async () => {
+test('U44: требующие действия — мои раньше чужих: слить, затем остальные свои, затем чужие', async () => {
   assert.deepEqual(await order({
     me: 'me',
     pulls: [
@@ -18,10 +18,10 @@ test('U44: требующие действия — по ярусам: слить
     ],
     reviews: { 3: [review({ author: 'dave' })] },
     threads: { 1: { threads: [thread({ comments: [comment()] })], general: [] } },
-  }), [3, 2, 1])
+  }), [3, 1, 2])
 })
 
-test('U121: внутри яруса выше PR, где дольше тишина; свои и чужие вперемешку', async () => {
+test('U121: мой PR выше чужих, среди чужих выше тот, где дольше тишина', async () => {
   assert.deepEqual(await order({
     me: 'me',
     pulls: [
@@ -30,7 +30,7 @@ test('U121: внутри яруса выше PR, где дольше тишин�
       pull({ number: 3, author: 'me', conflicted: true, updatedAt: idle(10) }),
     ],
     reviews: { 3: [review({ author: 'dave' })] },
-  }), [2, 3, 1])
+  }), [3, 2, 1])
 })
 
 test('U122: чужой PR открывается моим апрувом, только если после него не ждать никого ещё', async () => {
@@ -50,7 +50,7 @@ test('U122: чужой PR открывается моим апрувом, тол
   }, 2), [5, 1, 2, 3, 4])
 })
 
-test('U123: два дня тишины поднимают PR из третьего яруса во второй, но не выше слияния', async () => {
+test('U123: свой конфликт выше чужих и без двух дней тишины, но не выше слияния', async () => {
   assert.deepEqual(await order({
     me: 'me',
     pulls: [
@@ -60,10 +60,10 @@ test('U123: два дня тишины поднимают PR из третьег
       pull({ number: 4, author: 'me', updatedAt: idle(0) }),
     ],
     reviews: { 4: [review({ author: 'dave' })] },
-  }), [4, 2, 1, 3])
+  }), [4, 2, 3, 1])
 })
 
-test('U124: «ждёт других» — только по времени тишины, без преимущества готовых и своих', async () => {
+test('U124: «ждёт других» — сначала мои, затем по времени тишины', async () => {
   assert.deepEqual(await order({
     me: 'me',
     pulls: [
@@ -72,7 +72,7 @@ test('U124: «ждёт других» — только по времени ти�
       pull({ number: 3, updatedAt: idle(90) }),
     ],
     reviews: { 1: [review()], 3: [review({ state: 'changes' })] },
-  }), [3, 2, 1])
+  }), [2, 3, 1])
 })
 
 test('U125: стек получает лучший ярус и самую долгую тишину своих PR в группе', async () => {
@@ -138,4 +138,33 @@ test('U127: стек уходит в конец, только если чужо�
       pull({ number: 4, baseRef: 'c', conflicted: true, updatedAt: idle(1) }),
     ],
   }), [3, 4, 1, 2])
+})
+
+test('U128: свой PR с упавшим CI — сразу после готовых к слиянию, выше чужих, даже свежий и без апрува', async () => {
+  assert.deepEqual(await order({
+    me: 'me',
+    pulls: [
+      pull({ number: 1, updatedAt: idle(90) }),
+      pull({ number: 2, updatedAt: idle(20) }),
+      pull({ number: 3, author: 'me', headSha: 'red', updatedAt: idle(1) }),
+      pull({ number: 4, author: 'me', updatedAt: idle(1) }),
+    ],
+    ci: { red: { state: 'failure', failed: ['build'] } },
+    reviews: { 2: [review({ author: 'dave' })], 4: [review({ author: 'dave' })] },
+  }, 1), [4, 3, 1, 2])
+})
+
+test('U129: свой PR с конфликтом — в одном ярусе с красным CI, выше своих замечаний; стек с моим PR не уходит в конец', async () => {
+  assert.deepEqual(await order({
+    me: 'me',
+    pulls: [
+      pull({ number: 1, author: 'me', updatedAt: idle(90) }),
+      pull({ number: 2, author: 'me', conflicted: true, updatedAt: idle(1) }),
+      pull({ number: 3, headRef: 'a', conflicted: true, updatedAt: idle(1) }),
+      pull({ number: 4, author: 'me', baseRef: 'a', headSha: 'red', updatedAt: idle(1) }),
+      pull({ number: 5, updatedAt: idle(90) }),
+    ],
+    ci: { red: { state: 'failure', failed: ['build'] } },
+    threads: { 1: { threads: [thread({ comments: [comment()] })], general: [] } },
+  }), [2, 3, 4, 1, 5])
 })
