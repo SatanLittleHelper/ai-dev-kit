@@ -235,6 +235,11 @@
       "source": "./plugins/kit/tools/sidecar"
     },
     {
+      "id": "tool:smoke",
+      "kind": "tool",
+      "source": "./plugins/kit/tools/smoke"
+    },
+    {
       "id": "tool:split-pr",
       "kind": "tool",
       "source": "./plugins/kit/tools/split-pr"

@@ -152,7 +152,7 @@ test('E1 хуки I7: обычный хук старой версии (толь�
   const dir = repo();
   assert.equal(install(dir).status, 0);
   const hook = hookPath(dir);
-  const block = readFileSync(hook, 'utf8').split('\nif [ -f')[0];
+  const [block] = readFileSync(hook, 'utf8').split(/(?<=# <<< ai-dev-kit flow-guard <<<)\n/);
 
   writeFileSync(hook, `${block}\n`);
   assert.equal(install(dir).status, 0);
