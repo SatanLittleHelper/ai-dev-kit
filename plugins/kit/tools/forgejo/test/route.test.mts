@@ -34,7 +34,7 @@ test('U66: stackParentOf — открытый PR из этого репозит�
   assert.equal(stackParentOf(pull({ number: 8, headRef: 'y', baseRef: 'main' }), all), null)
 })
 
-test('U67: готовые к слиянию идут первыми в порядке стека; родитель выше ребёнка, даже с большим номером', async () => {
+test('U67: при равной тишине цепочки идут по номеру корня; родитель выше ребёнка, даже с большим номером', async () => {
   const provider = fakeProvider({
     me: 'me',
     pulls: [
