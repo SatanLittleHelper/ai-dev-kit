@@ -323,15 +323,19 @@ const idleOf = (row: ListRow, now: number): number => {
   return Number.isNaN(at) ? 0 : now - at
 }
 
-// Ярус строки «требует действия»: слить сейчас, мой шаг открывает слияние (или PR застоялся), остальное.
+// Ярус строки «требует действия». Мои PR всегда выше чужих: слить сейчас, починить красный CI или конфликт (без этого PR
+// дальше не двинется), мой шаг открывает слияние (или PR застоялся), остальное. Чужие: открывают слияние или застоялись, остальное.
 function tierOf(row: ListRow, now: number): number {
-  if (row.isOwn && row.status === READY && row.stackParent === null) return 0
-  return row.unlocksMerge || idleOf(row, now) >= STALE_MS ? 1 : 2
+  const urgent = row.unlocksMerge || idleOf(row, now) >= STALE_MS
+  if (!row.isOwn) return urgent ? 4 : 5
+  if (row.status === READY && row.stackParent === null) return 0
+  if (row.ci === 'failure' || row.conflicted) return 1
+  return urgent ? 2 : 3
 }
 
 // Сначала группа «требует действия», затем «ждёт других». Стек внутри группы идёт цепочкой от корня к потомкам, а не россыпью:
 // PR, который можно влить только после родителя, не поднимается выше него. Цепочка берёт лучший ярус и самую долгую тишину своих PR.
-// Цепочка с чужим конфликтом в корне уходит в конец группы: пока автор его не решит, влить из неё нечего.
+// Цепочка с чужим конфликтом в корне уходит в конец группы: пока автор его не решит, влить из неё нечего. Если в ней есть мой PR, она не опускается.
 function stackOrder(rows: readonly ListRow[], now: number): ListRow[] {
   const byNumber = new Map(rows.map(row => [row.number, row]))
   const depth = new Map(rows.map(row => [row.number, depthOf(row, byNumber)]))
@@ -357,14 +361,14 @@ function stackOrder(rows: readonly ListRow[], now: number): ListRow[] {
       .map(({ root, members }) => ({
         root,
         members,
-        blocked: members[0].conflicted && !members[0].isOwn,
+        blocked: members[0].conflicted && members.every(row => !row.isOwn),
         tier: Math.min(...members.map(tier)),
         idle: Math.max(...members.map(row => idleOf(row, now))),
       }))
       .sort((a, b) => Number(a.blocked) - Number(b.blocked) || a.tier - b.tier || b.idle - a.idle || a.root - b.root)
       .flatMap(chain => chain.members)
   }
-  return [...order(rows.filter(isDue), row => tierOf(row, now)), ...order(rows.filter(row => !isDue(row)), () => 0)]
+  return [...order(rows.filter(isDue), row => tierOf(row, now)), ...order(rows.filter(row => !isDue(row)), row => row.isOwn ? 0 : 1)]
 }
 
 // «Требует действия»: сценарий из ACTIONABLE, свой PR с открытыми диалогами при готовом остальном, а также свой PR, который уже можно влить (готов и не стоит на открытом родителе): слить его — действие пользователя.
