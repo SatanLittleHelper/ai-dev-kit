@@ -11,7 +11,9 @@ const kit = fileURLToPath(new URL('../..', import.meta.url));
 function repo(spec) {
   const dir = mkdtempSync(join(tmpdir(), 'pre-push-smoke-'));
   spawnSync('git', ['init', '-q'], { cwd: dir });
-  cpSync(join(kit, 'plugins/kit/tools'), join(dir, '.claude/ai-dev-kit/plugins/kit/tools'), { recursive: true });
+  mkdirSync(join(dir, '.shared-rules/configs'), { recursive: true });
+  cpSync(join(kit, 'configs/smoke.mjs'), join(dir, '.shared-rules/configs/smoke.mjs'));
+  mkdirSync(join(dir, '.claude'));
   writeFileSync(join(dir, '.claude/dev-conventions.json'), JSON.stringify({ testing: { smoke: { specs: ['e2e/*.spec.ts'] } } }));
   mkdirSync(join(dir, 'e2e'));
   writeFileSync(join(dir, 'e2e/a.spec.ts'), spec);

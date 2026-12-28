@@ -35,6 +35,12 @@ const syntaxOk = (root: string, path: string) =>
 const BASE = { typescript: '5', eslint: '9', 'typescript-eslint': '8' }
 
 describe('lint-configs: одиночный проект', () => {
+  test('проверка smoke копируется в .shared-rules вместе с конфигами', () => {
+    const root = repo({ 'package.json': pkg(BASE), '.claude/ai-dev-kit/configs/smoke.mjs': 'process.exitCode = 0\n' })
+    connectLintConfigs(root)
+    assert.equal(read(root, '.shared-rules/configs/smoke.mjs'), 'process.exitCode = 0\n')
+  })
+
   test('чистый checkout запускает ESLint и загружает Prettier без исходного кита', t => {
     const root = repo({ 'package.json': pkg({ ...BASE, prettier: '3' }), 'sample.ts': 'const answer = 42;\n' }, false)
     const kit = fileURLToPath(new URL('../../../../../', import.meta.url))
