@@ -6,9 +6,8 @@ const SMOKE_TAG = /\btag:\s*(?:\[[^\]]*)?['"`]@smoke\b/;
 
 const readJson = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {});
 
-const smoke = CONFIG_FILES.map((file) => readJson(join(process.cwd(), file)).testing?.smoke)
-  .filter(Boolean)
-  .reduce((merged, part) => ({ ...merged, ...part }), null);
+const [shared, local] = CONFIG_FILES.map((file) => readJson(join(process.cwd(), file)).testing?.smoke);
+const smoke = (shared || local) && { ...shared, ...local };
 
 if (smoke) {
   const unmatched = [];
